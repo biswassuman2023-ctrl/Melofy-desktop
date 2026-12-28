@@ -62,23 +62,18 @@ impl HttpClient {
 
     /// Fetches a small answer completely. More than `max_bytes` is [`NetError::TooLarge`].
     pub fn get(&self, address: &Address, max_bytes: usize) -> Result<Answer, NetError> {
-        let mut response = self.send(address, None, Limit::WholeCall(WHOLE_CALL))?;
-        check_status(&response)?;
-        let limit = max_bytes as u64;
-        if response.body().content_length().is_some_and(|length| length > limit) {
-            return Err(NetError::TooLarge);
+        read(self.send(address, None, Limit::WholeCall(WHOLE_CALL))?, max_bytes)
+    }
+
+    /// Sends a small JSON document and fetches the answer completely. A redirect is an error,
+    /// because the document was meant for this server only.
+    pub fn post_json(&self, address: &Address, json: &[u8], max_bytes: usize) -> Result<Answer, NetError> {
+        let url = guard::parse(&address.url)?;
+        let mut request = self.agent.post(url.as_str()).header("Content-Type", "application/json");
+        for (name, value) in &address.headers {
+            request = request.header(name, value);
         }
-        let mut bytes = Vec::new();
-        response
-            .body_mut()
-            .as_reader()
-            .take(limit + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|e| NetError::from(ureq::Error::from(e)))?;
-        if bytes.len() > max_bytes {
-            return Err(NetError::TooLarge);
-        }
-        Ok(Answer { content_type: content_type(&response), bytes })
+        read(request.config().timeout_global(Some(WHOLE_CALL)).build().send(json)?, max_bytes)
     }
 
     /// Sends a GET request, following a few redirects, and returns whatever status comes back.
@@ -122,6 +117,25 @@ impl HttpClient {
         }
         Err(NetError::Redirect)
     }
+}
+
+fn read(mut response: Response<Body>, max_bytes: usize) -> Result<Answer, NetError> {
+    check_status(&response)?;
+    let limit = max_bytes as u64;
+    if response.body().content_length().is_some_and(|length| length > limit) {
+        return Err(NetError::TooLarge);
+    }
+    let mut bytes = Vec::new();
+    response
+        .body_mut()
+        .as_reader()
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| NetError::from(ureq::Error::from(e)))?;
+    if bytes.len() > max_bytes {
+        return Err(NetError::TooLarge);
+    }
+    Ok(Answer { content_type: content_type(&response), bytes })
 }
 
 #[derive(Clone, Copy)]

@@ -13,7 +13,7 @@ flowchart TB
   core[melofy-core: session, queue] --> api & engine & papi & net
   library[melofy-library: database, scan, covers] --> api & content
   content[melofy-content: tags, lyrics, colours] --> api
-  providers[melofy-providers: local, OpenSubsonic] --> papi & net & content
+  providers[melofy-providers: local, OpenSubsonic, YouTube Music] --> papi & net & content
   engine[melofy-engine: decode, join, output]
   platform[melofy-platform: Windows]
   net[melofy-net: HTTP]
@@ -32,7 +32,7 @@ Arrows mean "depends on". `engine`, `platform`, `net`, `provider-api` and `api` 
 | `melofy-content` | Tags, lyrics files, search text, colours. Everything read from untrusted files |
 | `melofy-ui` | Slint files, view logic, keyboard, test driver |
 | `melofy-platform` | Window frame, folder window, display rhythm, system state |
-| `melofy-provider-api`, `-providers`, `-net` | Sources of music. **Tested, not yet connected to the window** (Phase 8) |
+| `melofy-provider-api`, `-providers`, `-net` | Sources of music. **Tested, not yet connected to the window** |
 | `melofy-demo` | An invented library of 50,000 songs. Never part of `melofy.exe` |
 | `tools/lab` | Makes and checks test audio. Never part of `melofy.exe` |
 

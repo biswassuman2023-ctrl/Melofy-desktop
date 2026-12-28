@@ -1,6 +1,6 @@
 # Known issues, limits and postponed tests
 
-28 December 2026. Each entry names the [phase](ROADMAP.md) that deals with it.
+28 December 2026. The phase numbers are those of the roadmap before 28 December 2026, unless marked "new".
 
 ## Faults
 
@@ -9,11 +9,14 @@
 | A shortened Ogg file ends early without a message ([playback.md](../reports/playback.md)) | 4 |
 | Real full screen keeps an 8-pixel border. The window does not use it yet ([framework.md](../reports/framework.md)) | 7 |
 | A second start opens a second window on the same library. Only one should run | 7 |
+| The test `a_thousand_random_commands` failed once and then passed seven times: after many commands at once, no sound was heard. The cause is unknown | new 1 |
 
 ## Missing or limited
 
 | Limit | Phase |
 |---|---|
+| Songs from YouTube Music are found but cannot be played, see [ROADMAP.md](ROADMAP.md). The catalogue is not connected to the window | new 1 |
+| YouTube Music: podcasts, moods and "show all" of an artist are left out; the home page shows only its first shelves | new 1 |
 | New files are found at the start or with "Look for new songs" | 3 |
 | A renamed or moved file counts as a new song | 3 |
 | Search compares beginnings of names; it does not forgive typing mistakes | 3 |

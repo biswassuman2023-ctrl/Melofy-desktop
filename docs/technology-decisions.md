@@ -90,6 +90,8 @@
 
 ## 7. Music sources
 
+> **Changed by the owner on 28 December 2026:** YouTube Music becomes the first online source, although its terms do not allow unofficial access. See [ROADMAP.md](ROADMAP.md). The text below is the earlier decision.
+
 **Status:** **Accepted by the owner on 27 December 2026.** Local files and OpenSubsonic form version 1; other authorised providers must be addable independently.
 
 - **Context:** no lawful, open access to the mainstream catalogue exists for an independent app.

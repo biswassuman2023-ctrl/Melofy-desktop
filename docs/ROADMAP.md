@@ -31,6 +31,9 @@ Three searches and three songs, without an account, on 28 December 2026:
 |---|---|
 | Search in YouTube Music | Works, 0.4 to 0.6 seconds |
 | Address of the audio, asked directly (InnerTube, `VISIONOS` client) | Refused three times: "Sign in to confirm you're not a bot" |
+| The same, repeated later | Refused again |
+
+**Built:** the catalogue, `crates/melofy-providers/src/youtube`: search with filters, home page, artists, albums, whole playlists, song radio, covers. Checked with the real service. **Missing:** playing, and the connection to the window.
 
 **Open decision of the owner:** how songs from YouTube are played.
 

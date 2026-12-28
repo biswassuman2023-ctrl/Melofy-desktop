@@ -1,5 +1,7 @@
 # 06. Melofy audio source strategy
 
+> **Changed by the owner on 28 December 2026:** YouTube Music is the first online source. See [ROADMAP.md](ROADMAP.md). This study stays as the description of the obstacles.
+
 **Status: approved on 27 December 2026.** Version 1 supports local files and OpenSubsonic servers. Further authorised providers can be added independently through the provider contract.
 
 ## The situation
