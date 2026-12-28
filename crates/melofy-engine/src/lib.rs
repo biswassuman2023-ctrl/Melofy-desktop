@@ -19,15 +19,21 @@ mod control;
 mod deck;
 mod decode;
 mod engine;
+mod loudness;
 mod output;
 mod padding;
 mod render;
 mod resample;
 mod source;
+mod stretch;
+mod tone;
 
-pub use engine::{Clock, Config, Engine, Event, OpenSource, State, Track, Warning};
+pub use engine::{Between, Clock, Config, Engine, Event, OpenSource, Sound, State, Track, Warning};
 pub use output::{
-    CpalOutput, MakeRenderer, MemoryOutput, MemoryProbe, OnLost, OutputBackend, OutputError, OutputStream,
+    CpalOutput, Device, MakeRenderer, MemoryOutput, MemoryProbe, OnLost, OutputBackend, OutputError, OutputStream,
+    devices,
 };
 pub use render::{Renderer, STEREO};
-pub use source::{Cancel, FileSource, Reason, Source};
+pub use source::{Cancel, FileSource, Loudness, Reason, Source};
+pub use stretch::{FASTEST, SLOWEST};
+pub use tone::{BANDS, CENTRES, RANGE};

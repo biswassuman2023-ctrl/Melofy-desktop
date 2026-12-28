@@ -1,8 +1,9 @@
 import { AboutSlint, Palette } from "std-widgets.slint";
 import { Tokens } from "tokens.slint";
 import { Ui, SettingLine } from "types.slint";
-import { Pill, Scrubber, FlexTitle, Line } from "components.slint";
-import { Switch, Choice, Field, FolderRow, Logo } from "forms.slint";
+import { Press, Pill, Scrubber, FlexTitle, Line } from "components.slint";
+import { Switch, Choice, Field, FolderRow, Logo, Tabs, Band } from "forms.slint";
+import { Icon, Glyphs } from "icons.slint";
 import { Wordmark } from "brand.slint";
 
 component SettingRow inherits Rectangle {
@@ -15,8 +16,8 @@ component SettingRow inherits Rectangle {
     accessible-role: AccessibleRole.groupbox;
     accessible-label: line.title;
     if line.kind == 0: Line { x: 4px; y: 26px; width: parent.width - 8px; text: line.title; size: Tokens.heading; weight: Tokens.bold; }
-    if line.kind != 0: Rectangle { y: 0; height: line.height - 8px; border-radius: 20px; background: Tokens.room.field; }
-    if line.kind != 0 && line.kind != 4 && line.kind != 6: Rectangle {
+    if line.kind != 0 && line.kind != 10: Rectangle { y: 0; height: line.height - 8px; border-radius: 20px; background: Tokens.room.field; }
+    if (line.kind > 0 && line.kind < 4) || line.kind == 5 || line.kind == 7: Rectangle {
         x: root.pad;
         width: root.w;
         property <length> name-w: root.narrow && line.kind != 2 ? root.w : root.w * 0.5;
@@ -51,17 +52,18 @@ component SettingRow inherits Rectangle {
             }
             if line.kind == 3: Scrubber {
                 x: root.narrow ? 0px : parent.width - self.width;
-                width: min(260px, parent.width) - 52px;
+                width: min(260px, parent.width - 40px) - 52px;
                 always: true;
                 label: line.title;
                 value: line.value;
                 value-text: line.value-text;
-                step: 0.05;
+                step: line.step;
+                centred: line.id == "balance";
                 moved-to(at) => { Ui.setting-slide(root.line.id, at); }
                 Line {
-                    x: -60px + (root.narrow ? parent.width + 68px : 0px);
-                    width: 48px;
-                    align: right;
+                    x: root.narrow ? parent.width + 14px : -96px;
+                    width: 84px;
+                    align: root.narrow ? left : right;
                     text: line.value-text;
                     size: Tokens.detail;
                     ink: Tokens.room.muted;
@@ -82,6 +84,56 @@ component SettingRow inherits Rectangle {
         action: line.action;
         act => { Ui.setting-act(root.line.id); }
     }
+    // The equaliser: its shapes, and one slider for each band.
+    if line.kind == 8: Rectangle {
+        Tabs {
+            x: root.pad - 3px;
+            y: 16px;
+            width: root.w + 6px;
+            columns: 5;
+            label: "Shape of the sound";
+            options: Ui.shapes;
+            chosen: Ui.shape;
+            picked(at) => { Ui.shape-picked(at); }
+        }
+        for value[i] in Ui.bands: Band {
+            x: root.pad + i * root.w / 10;
+            y: 106px;
+            width: root.w / 10;
+            height: 222px;
+            on: Ui.equaliser;
+            value: value;
+            label: ["31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"][i];
+            moved(to) => { Ui.band-moved(i, to); }
+        }
+    }
+    if line.kind == 9: Press {
+        y: 0;
+        height: line.height - 8px;
+        corner: 20px;
+        ring-gap: -2px;
+        label: line.title;
+        checkable: true;
+        checked: line.on;
+        accessible-role: radio-button;
+        clicked => { Ui.setting-act(root.line.id); }
+        Rectangle { border-radius: 20px; background: parent.hover ? Tokens.room.hover : transparent; }
+        Line { x: root.pad; y: line.note == "" ? 13.5px : 5px; width: root.w - 40px; text: line.title; weight: line.on ? Tokens.strong : 400; }
+        if line.note != "": Line { x: root.pad; y: 25px; width: root.w - 40px; text: line.note; size: Tokens.detail; ink: Tokens.room.muted; }
+        if line.on: Icon { x: parent.width - root.pad - 20px; glyph: Glyphs.check; side: 20px; line: 2.2; }
+    }
+    if line.kind == 10: Rectangle {
+        Line { x: root.pad; width: root.w - keys.width - 12px; text: line.title; }
+        keys := Rectangle {
+            x: parent.width - self.width - root.pad;
+            width: key.preferred-width + 24px;
+            height: 30px;
+            border-radius: 10px;
+            background: Tokens.room.field;
+            key := Text { text: line.value-text; font-size: Tokens.detail; font-weight: Tokens.strong; color: Tokens.room.ink; }
+        }
+        Rectangle { x: root.pad; y: parent.height - 1px; width: root.w; height: 1px; background: Tokens.room.line; }
+    }
     if line.kind == 6: Rectangle {
         Logo { x: root.pad; y: 20px; side: 72px; }
         Wordmark { x: root.pad + 92px; y: 26px; height: 40px; }
@@ -91,7 +143,7 @@ component SettingRow inherits Rectangle {
             y: 108px;
             width: min(480px, root.w);
             wrap: word-wrap;
-            text: "Plays the music you own. Reads your folders and changes nothing in them.";
+            text: "Plays YouTube Music and the music on this computer. Reads your folders and changes nothing in them.";
             font-size: Tokens.body;
             color: Tokens.room.muted;
         }
@@ -108,14 +160,16 @@ export component SettingsPage inherits Rectangle {
     changed light => { Palette.color-scheme = Tokens.light ? ColorScheme.light : ColorScheme.dark; }
     property <length> w: min(760px, root.width);
     public function focus-field() { find.focus-field(); }
+    property <length> tabs-y: root.narrow ? 106px : 60px;
+    property <length> from: root.tabs-y + tabs.height + 18px;
     Flickable {
         width: 100%;
         height: 100%;
         content-width: self.width;
-        content-height: max(self.height, Ui.settings-height + (root.narrow ? 104px : 56px));
+        content-height: max(self.height, Ui.settings-height + root.from);
         mouse-drag-pan-enabled: false;
         property <int> serial: Ui.settings-serial;
-        changed serial => { self.content-y = -min(Ui.settings-target, self.content-height - self.height); }
+        changed serial => { self.content-y = 0; }
         FlexTitle {
             x: 2px;
             y: 2px;
@@ -124,6 +178,16 @@ export component SettingsPage inherits Rectangle {
             text: "Settings";
             accessible-role: AccessibleRole.text;
             accessible-label: "Settings";
+        }
+        tabs := Tabs {
+            y: root.tabs-y;
+            x: 0;
+            width: root.w;
+            columns: self.width < 700px ? 4 : 8;
+            label: "Parts of the settings";
+            options: Ui.setting-groups;
+            chosen: Ui.setting-group;
+            picked(at) => { Ui.setting-show(at); }
         }
         find := Field {
             x: root.narrow ? 0px : root.w - self.width;
@@ -135,14 +199,14 @@ export component SettingsPage inherits Rectangle {
         }
         for line in Ui.settings: SettingRow {
             x: 0;
-            y: (root.narrow ? 90px : 42px) + line.y;
+            y: root.from + line.y;
             width: root.w;
             line: line;
             narrow: root.narrow;
         }
         if Ui.settings.length == 0: Text {
             x: 4px;
-            y: 122px;
+            y: root.from + 12px;
             text: "No setting has such a name.";
             font-size: Tokens.body;
             color: Tokens.room.muted;

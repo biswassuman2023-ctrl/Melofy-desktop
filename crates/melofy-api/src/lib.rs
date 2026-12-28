@@ -116,6 +116,14 @@ pub trait Library: Send + Sync {
     /// Where the song can be read, for the entries that are playable.
     fn file(&self, id: SongId) -> Option<PathBuf>;
 
+    /// A text in one line that stands for the song after a restart as well.
+    fn lasting_name(&self, id: SongId) -> Option<String> {
+        self.song(id).map(|song| song.id.0.to_string())
+    }
+    fn song_named(&self, name: &str) -> Option<SongId> {
+        name.parse().ok().map(SongId).filter(|id| self.song(*id).is_some())
+    }
+
     /// The online part, if this library has one.
     fn online(&self) -> Option<&dyn Online> {
         None
@@ -137,6 +145,8 @@ pub enum LibraryCommand {
     ForgetFolder(PathBuf),
     /// Looks for new, changed and missing files in every folder.
     Rescan,
+    /// Leaves songs with explicit words out of every online list.
+    HideExplicit(bool),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -251,6 +261,17 @@ pub enum Command {
     SetVolume(f32),
     SetShuffle(bool),
     SetRepeat(Repeat),
+    /// The settings have changed. The player takes what concerns it.
+    Configure(Box<Settings>),
+    /// `None` stops the timer.
+    Sleep(Option<Sleep>),
+}
+
+/// When the music stops by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sleep {
+    After(Duration),
+    EndOfSong,
 }
 
 // ---- Snapshots -------------------------------------------------------------------------------
@@ -272,11 +293,19 @@ pub struct PositionRef {
     pub position: Duration,
     pub at: Instant,
     pub running: bool,
+    /// Seconds of the song in one second.
+    pub speed: f32,
 }
 
 impl PositionRef {
     pub fn now(&self) -> Duration {
-        if self.running { self.position + self.at.elapsed() } else { self.position }
+        if !self.running {
+            self.position
+        } else if self.speed == 1.0 {
+            self.position + self.at.elapsed()
+        } else {
+            self.position + self.at.elapsed().mul_f32(self.speed)
+        }
     }
 }
 
@@ -318,6 +347,13 @@ pub struct PlayerSnapshot {
     pub shuffle: bool,
     pub repeat: Repeat,
     pub notice: Option<Notice>,
+    pub sleep: Option<SleepTimer>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SleepTimer {
+    At(Instant),
+    EndOfSong,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -347,6 +383,10 @@ pub trait Player: Send + Sync {
     fn send(&self, command: Command);
     fn player(&self) -> Arc<PlayerSnapshot>;
     fn queue(&self) -> Arc<QueueSnapshot>;
+    /// Where the sound can go. Takes some milliseconds: call it from a worker.
+    fn outputs(&self) -> Vec<OutputDevice> {
+        Vec::new()
+    }
     /// Called from a core thread after any snapshot has changed. Must return quickly.
     fn on_change(&self, notify: Box<dyn Fn() + Send + Sync>);
 }

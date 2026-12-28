@@ -42,10 +42,11 @@ export struct MenuLine { text: string, keys: string, checked: bool, gap: bool }
 export struct FindLine {
     kind: int, y: length, title: string, note: string, more: string, fill: color, cover: image, playable: bool,
 }
-// 0 heading, 1 one of a few, 2 switch, 3 slider, 4 music folder, 5 action, 6 about Melofy, 7 text
+// 0 heading, 1 one of a few, 2 switch, 3 slider, 4 music folder, 5 action, 6 about Melofy, 7 text,
+// 8 the equaliser, 9 one of a list, 10 a key
 export struct SettingLine {
     kind: int, id: string, y: length, height: length, title: string, note: string,
-    options: [string], chosen: int, on: bool, value: float, value-text: string, action: string,
+    options: [string], chosen: int, on: bool, value: float, step: float, value-text: string, action: string,
 }
 
 export struct LyricWord {
@@ -83,6 +84,9 @@ export global Ui {
     callback seek(float);
     callback seek-by(int);
     callback set-volume(float);
+    // A sleep timer runs, or the speed is not the usual one.
+    in property <bool> timer-on;
+    callback timer-menu(length, length);
     callback clock(float) -> string;
 
     // ---- Covers -----------------------------------------------------------------------------
@@ -227,15 +231,27 @@ export global Ui {
     callback found-hover(int);
     // Line, and whether to play instead of opening it.
     callback found-pick(int, bool);
+    // Enter: searches at once, or takes the chosen line.
+    callback found-enter(bool);
 
     // ---- Settings ---------------------------------------------------------------------------
     in property <[SettingLine]> settings;
     in property <length> settings-height;
-    // Scrolls the page so that this is at the top, each time the number changes.
-    in property <length> settings-target;
+    // The page returns to its top each time the number changes.
     in property <int> settings-serial;
     in-out property <string> setting-query;
     in property <string> version;
+    // The parts of the settings, and the open one. -1 while something is searched.
+    in property <[string]> setting-groups;
+    in property <int> setting-group;
+    in property <bool> equaliser;
+    // Heights from 0 to 1, and the shape that they make, if it has a name.
+    in property <[float]> bands;
+    in property <[string]> shapes;
+    in property <int> shape;
+    callback setting-show(int);
+    callback band-moved(int, float);
+    callback shape-picked(int);
     callback setting-edited(string);
     callback setting-choose(string, int);
     callback setting-switch(string);

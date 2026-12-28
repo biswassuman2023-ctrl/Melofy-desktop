@@ -3,6 +3,10 @@
 //! Everything here runs on the audio thread of the system, which must never wait. The rules: no
 //! allocation, no lock, no input or output. The renderer only reads atomics and two wait-free
 //! single-producer rings.
+//!
+//! ```text
+//! ring ── cuts, dip around a jump ── speed ── equaliser, mono, balance ── pause, volume ── device
+//! ```
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::*};
@@ -11,13 +15,20 @@ use std::time::Instant;
 
 use rtrb::Consumer;
 
+use crate::stretch::Stretch;
+use crate::tone::{Tone, Wishes};
+
 /// The engine works in stereo throughout.
 pub const STEREO: usize = 2;
 /// Pause, resume and volume. 10 ms is short enough to feel immediate and long enough not to click.
 const LEVEL_SECONDS: f32 = 0.010;
+/// Pause and resume, if the user wants them soft.
+const SOFT_SECONDS: f32 = 0.250;
 /// The dip around a seek or skip, in each direction.
 const DIP_SECONDS: f32 = 0.005;
 const MAX_CUTS: usize = 16;
+/// Largest piece worked on at once, so that every step needs only a fixed buffer.
+const PIECE_FRAMES: usize = 512;
 
 /// Leave out the frames from `from` up to `to`. The samples on both sides belong together.
 #[derive(Clone, Copy, Debug)]
@@ -31,6 +42,10 @@ pub struct Cut {
 pub struct Shared {
     pub playing: AtomicBool,
     volume: AtomicU32,
+    speed: AtomicU32,
+    /// Fade slowly when pausing.
+    pub soft: AtomicBool,
+    pub tone: Wishes,
     /// Everything before this frame is obsolete (seek, skip, stop).
     pub jump_to: AtomicU64,
     /// No audio will follow after this frame. `u64::MAX` while more is expected.
@@ -57,6 +72,9 @@ impl Default for Shared {
         Self {
             playing: AtomicBool::new(false),
             volume: AtomicU32::new(1.0f32.to_bits()),
+            speed: AtomicU32::new(1.0f32.to_bits()),
+            soft: AtomicBool::new(false),
+            tone: Wishes::default(),
             jump_to: AtomicU64::new(0),
             finish: AtomicU64::new(0),
             song_start: AtomicU64::new(u64::MAX),
@@ -82,6 +100,15 @@ impl Shared {
         f32::from_bits(self.volume.load(Acquire))
     }
 
+    pub fn set_speed(&self, speed: f32) {
+        let speed = if speed.is_finite() { speed.clamp(crate::stretch::SLOWEST, crate::stretch::FASTEST) } else { 1.0 };
+        self.speed.store(speed.to_bits(), Release);
+    }
+
+    pub fn speed(&self) -> f32 {
+        f32::from_bits(self.speed.load(Acquire))
+    }
+
     pub fn is_running(&self) -> bool {
         self.playing.load(Acquire) && !self.holding.load(Acquire)
     }
@@ -89,13 +116,16 @@ impl Shared {
     /// The ring frame that is audible now.
     pub fn audible(&self, rate: u32) -> u64 {
         let read = self.read.load(Acquire);
+        let speed = self.speed();
+        // Exact at the usual speed.
+        let of_song = |frames: u64| if speed == 1.0 { frames } else { (frames as f64 * f64::from(speed)) as u64 };
         let mut at = self.callback_frame.load(Acquire);
         if self.is_running() {
             let now = self.epoch.elapsed().as_nanos() as u64;
             let since = now.saturating_sub(self.callback_at.load(Acquire));
-            at += (u128::from(since) * u128::from(rate) / 1_000_000_000) as u64;
+            at += of_song((u128::from(since) * u128::from(rate) / 1_000_000_000) as u64);
         }
-        at.min(read).saturating_sub(u64::from(self.latency.load(Relaxed)))
+        at.min(read).saturating_sub(of_song(u64::from(self.latency.load(Relaxed))))
     }
 }
 
@@ -116,7 +146,13 @@ pub struct Renderer {
     level: f32,
     dip: f32,
     level_step: f32,
+    soft_step: f32,
     dip_step: f32,
+    rate: u32,
+    stretch: Stretch,
+    tone: Tone,
+    /// Stereo frames on their way from the ring to the channels of the device.
+    piece: Vec<f32>,
     /// Set when a cut arrived too late to be exact.
     late_jump: u64,
 }
@@ -157,7 +193,12 @@ impl Renderer {
             level: if shared.playing.load(Acquire) { 1.0 } else { 0.0 },
             dip: 1.0,
             level_step: step(LEVEL_SECONDS),
+            soft_step: step(SOFT_SECONDS),
             dip_step: step(DIP_SECONDS),
+            rate,
+            stretch: Stretch::new(rate),
+            tone: Tone::new(rate, &shared.tone),
+            piece: vec![0.0; PIECE_FRAMES * STEREO],
             late_jump: 0,
             shared,
         }
@@ -166,17 +207,103 @@ impl Renderer {
     /// Fills one device buffer with `channels` interleaved channels. Missing audio is silence.
     pub fn render(&mut self, out: &mut [f32], channels: usize) {
         let shared = self.shared.clone();
-        shared.callback_frame.store(self.read, Release);
+        shared.callback_frame.store(self.read - (self.stretch.held() as u64).min(self.read), Release);
         shared.callback_at.store(shared.epoch.elapsed().as_nanos() as u64, Release);
         out.fill(0.0);
         if channels == 0 {
             return;
         }
         let playing = shared.playing.load(Acquire);
-        let volume = shared.volume();
-        let frames = out.len() / channels;
+        // Taken out only so that both can be borrowed; an empty list needs no memory.
+        let mut piece = std::mem::take(&mut self.piece);
+        for part in out.chunks_mut(PIECE_FRAMES * channels) {
+            let frames = part.len() / channels;
+            let stereo = &mut piece[..frames * STEREO];
+            stereo.fill(0.0);
+            self.fill(stereo, playing);
+            for (frame, src) in part.chunks_exact_mut(channels).zip(stereo.chunks_exact(STEREO)) {
+                if channels == 1 {
+                    frame[0] = (src[0] + src[1]) * 0.5;
+                } else {
+                    frame[..STEREO].copy_from_slice(src);
+                }
+            }
+        }
+        self.piece = piece;
+        shared.read.store(self.read, Release);
+        shared.holding.store(self.holding, Release);
+    }
+
+    /// Fills `out` as far as there is anything to hear.
+    fn fill(&mut self, out: &mut [f32], playing: bool) {
+        let shared = self.shared.clone();
+        let (volume, speed) = (shared.volume(), shared.speed());
+        let step = if shared.soft.load(Relaxed) { self.soft_step } else { self.level_step };
         let mut done = 0;
-        while done < frames {
+        while done < out.len() {
+            let mut rest = &mut out[done..];
+            if !playing {
+                // Not one frame more than the fade needs, so that nothing of the song is lost.
+                let frames = self.frames_to_silence(rest.len() / STEREO, step);
+                rest = &mut rest[..frames * STEREO];
+            }
+            let given = if self.stretch.is_busy(speed) {
+                // Looks for jumps and for enough audio to begin.
+                self.take(&mut [], playing, volume, speed);
+                let speed = if self.holding { 1.0 } else { speed };
+                self.stretched(rest, speed, playing, volume)
+            } else {
+                self.take(rest, playing, volume, speed)
+            };
+            let Some(given) = given else { return };
+            let heard = &mut out[done..done + given * STEREO];
+            self.tone.apply(heard, &shared.tone);
+            let level_to = f32::from(u8::from(playing));
+            for frame in heard.chunks_exact_mut(STEREO) {
+                self.volume = approach(self.volume, volume, self.level_step);
+                self.level = approach(self.level, level_to, step);
+                let gain = self.volume * self.level;
+                frame[0] *= gain;
+                frame[1] *= gain;
+            }
+            done += given * STEREO;
+        }
+    }
+
+    fn frames_to_silence(&self, most: usize, step: f32) -> usize {
+        let (mut level, mut frames) = (self.level, 0);
+        while level > 0.0 && frames < most {
+            level = approach(level, 0.0, step);
+            frames += 1;
+        }
+        frames
+    }
+
+    /// Fills `out` at another speed. Holes in the ring become silence.
+    fn stretched(&mut self, out: &mut [f32], speed: f32, playing: bool, volume: f32) -> Option<usize> {
+        if out.is_empty() {
+            return None;
+        }
+        // Taken out only so that both can be borrowed; an idle one needs no memory.
+        let mut stretch = std::mem::replace(&mut self.stretch, Stretch::idle());
+        stretch.fill(out, speed, |more| {
+            let mut done = 0;
+            while done < more.len() {
+                match self.take(&mut more[done..], playing, volume, speed) {
+                    Some(frames) => done += frames * STEREO,
+                    None => return more[done..].fill(0.0),
+                }
+            }
+        });
+        self.stretch = stretch;
+        Some(out.len() / STEREO)
+    }
+
+    /// Takes the next frames of the song out of the ring, up to the next change. `None` while there
+    /// is nothing to play.
+    fn take(&mut self, out: &mut [f32], playing: bool, volume: f32, speed: f32) -> Option<usize> {
+        let shared = self.shared.clone();
+        loop {
             // The order matters: a cut is always published before the audio behind it.
             let available = self.ring.slots() / STEREO;
             self.collect_cuts();
@@ -184,11 +311,15 @@ impl Renderer {
             let jumping = jump > self.read;
             if jumping && (self.holding || self.level == 0.0 || self.dip == 0.0 || available == 0) {
                 self.drop_until(jump);
+                if self.level == 0.0 {
+                    // Nobody hears anything now, so the old place must not come back later.
+                    self.stretch.clear();
+                }
                 self.holding = true;
                 self.need = self.start_frames;
                 continue;
             }
-            let mut limit = frames - done;
+            let mut limit = out.len() / STEREO;
             if !jumping && let Some(cut) = self.next_cut() {
                 if cut.from == self.read {
                     self.drop_until(cut.to);
@@ -201,16 +332,16 @@ impl Renderer {
                 limit = limit.min((cut.from - self.read) as usize);
             }
             if !playing && self.level == 0.0 {
-                break;
+                return None;
             }
             let finish = shared.finish.load(Acquire);
             if self.holding {
                 // Nothing sounds, so nothing needs a fade.
                 self.volume = volume;
                 let complete = self.read + (available as u64) >= finish;
-                if available == 0 || (available < self.need && !complete) {
+                if available == 0 || (available < self.needed(speed) && !complete) {
                     self.level = f32::from(u8::from(playing));
-                    break;
+                    return None;
                 }
                 self.holding = false;
                 // The first note of a song must not be softened. Everywhere else the music begins
@@ -221,6 +352,9 @@ impl Renderer {
                     self.level = f32::from(u8::from(playing));
                 }
             }
+            if out.is_empty() {
+                return None;
+            }
             if available == 0 {
                 self.holding = true;
                 if self.read < finish {
@@ -229,35 +363,36 @@ impl Renderer {
                 } else {
                     self.need = self.start_frames;
                 }
-                break;
+                return None;
             }
-            let n = limit.min(available);
-            done += self.copy(&mut out[done * channels..], channels, n, jumping, playing, volume);
+            return Some(self.copy(out, limit.min(available), jumping));
         }
-        shared.read.store(self.read, Release);
-        shared.holding.store(self.holding, Release);
     }
 
-    /// Copies up to `n` frames with the gains applied. Stops early when a dip or fade is complete.
-    fn copy(&mut self, out: &mut [f32], channels: usize, n: usize, jumping: bool, playing: bool, volume: f32) -> usize {
+    /// Audio that must wait in the ring before the song starts. Another speed takes it in larger
+    /// pieces.
+    fn needed(&self, speed: f32) -> usize {
+        if speed == 1.0 { self.need } else { self.need.max(Stretch::need(self.rate, speed, self.start_frames / 2)) }
+    }
+
+    /// Copies up to `n` frames. Stops early when the dip before a jump is complete.
+    fn copy(&mut self, out: &mut [f32], n: usize, jumping: bool) -> usize {
         let Ok(chunk) = self.ring.read_chunk(n * STEREO) else { return n };
         let (a, b) = chunk.as_slices();
-        let (dip_to, level_to) = (f32::from(u8::from(!jumping)), f32::from(u8::from(playing)));
-        let mut used = 0;
-        for (frame, src) in out.chunks_exact_mut(channels).zip(pairs(a, b)).take(n) {
-            self.volume = approach(self.volume, volume, self.level_step);
-            self.level = approach(self.level, level_to, self.level_step);
-            self.dip = approach(self.dip, dip_to, self.dip_step);
-            let gain = self.volume * self.level * self.dip;
-            if channels == 1 {
-                frame[0] = (src[0] + src[1]) * 0.5 * gain;
-            } else {
-                frame[0] = src[0] * gain;
-                frame[1] = src[1] * gain;
-            }
-            used += 1;
-            if (jumping && self.dip == 0.0) || (!playing && self.level == 0.0) {
-                break;
+        let dip_to = f32::from(u8::from(!jumping));
+        let mut used = n;
+        if self.dip == dip_to {
+            out[..a.len()].copy_from_slice(a);
+            out[a.len()..a.len() + b.len()].copy_from_slice(b);
+        } else {
+            for (i, (frame, src)) in out.chunks_exact_mut(STEREO).zip(pairs(a, b)).enumerate() {
+                self.dip = approach(self.dip, dip_to, self.dip_step);
+                frame[0] = src[0] * self.dip;
+                frame[1] = src[1] * self.dip;
+                if jumping && self.dip == 0.0 {
+                    used = i + 1;
+                    break;
+                }
             }
         }
         chunk.commit(used * STEREO);
@@ -315,6 +450,11 @@ impl Renderer {
         }
         let cut: u64 = self.pending[..self.pending_len].iter().map(|c| c.to.saturating_sub(c.from.max(start))).sum();
         let useful = end.saturating_sub(start).saturating_sub(cut) as usize;
+        let speed = shared.speed();
+        if speed != 1.0 {
+            let most = most.min(256);
+            return (useful >= self.needed(speed).max(Stretch::need(self.rate, speed, most))).then_some(most);
+        }
         let need = if self.holding { self.need } else { 1 };
         (useful >= need).then(|| most.min(useful))
     }

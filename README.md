@@ -6,7 +6,7 @@ A light, polished Windows player for online music and for the music on this comp
 
 *The running program with invented albums. More pictures: [tests/pictures](tests/pictures).*
 
-**State:** in development, not released. Melofy searches and plays YouTube Music without an account, within [clear limits](docs/STREAMING.md). It also reads music folders and plays MP3, AAC and ALAC (M4A), FLAC, WAV, Ogg Vorbis and Opus. What comes next is in the [roadmap](docs/ROADMAP.md); what is missing is in [known issues](docs/KNOWN_ISSUES.md).
+**State:** in development, not released. Melofy searches and plays YouTube Music without an account, within [clear limits](docs/STREAMING.md). It also reads music folders and plays MP3, AAC and ALAC (M4A), FLAC, WAV, Ogg Vorbis and Opus. It has crossfade, an equaliser, equal loudness, speed, a sleep timer, media keys and a tray icon. What comes next is in the [roadmap](docs/ROADMAP.md); what is missing is in [known issues](docs/KNOWN_ISSUES.md).
 
 ## Build and run
 
@@ -17,7 +17,7 @@ Needs Windows 10 or 11 (64-bit) and a Rust GNU tool chain with gcc and cmake: [s
 .\target\release\melofy.exe
 ```
 
-Press Ctrl+K to search, or open Home. For your own files, choose the folder with your music. Melofy only reads there. Its own data is in `%LOCALAPPDATA%\Melofy`.
+Type in the field at the top to search YouTube Music, or open Home. F1 lists all keys. For your own files, choose the folder with your music. Melofy only reads there. Its own data is in `%LOCALAPPDATA%\Melofy`.
 
 Run the tests, after [making the test files](docs/DEVELOPMENT.md#tests) once:
 

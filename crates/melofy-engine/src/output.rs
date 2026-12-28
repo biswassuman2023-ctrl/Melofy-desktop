@@ -25,6 +25,8 @@ pub type OnLost = Box<dyn Fn() + Send + Sync>;
 
 /// Opened and used on the control thread only.
 pub trait OutputBackend: Send {
+    /// Takes effect with the next [`open`](Self::open).
+    fn choose(&mut self, _device: Option<String>) {}
     fn open(&mut self, make: MakeRenderer<'_>, lost: OnLost) -> Result<Box<dyn OutputStream>, OutputError>;
 }
 
@@ -36,6 +38,29 @@ pub trait OutputBackend: Send {
 pub struct CpalOutput {
     /// Runs around each callback; used by the device test to watch the audio thread.
     pub watch: Option<fn(entering: bool)>,
+    /// The device that the user chose; otherwise the one of Windows.
+    pub device: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Device {
+    /// Stays the same after a restart.
+    pub id: String,
+    pub name: String,
+}
+
+/// Speakers, headphones and the like that can be chosen. Takes some milliseconds.
+pub fn devices() -> Vec<Device> {
+    let Ok(found) = cpal::default_host().output_devices() else { return Vec::new() };
+    let known = |device: cpal::Device| {
+        let name = device.description().ok()?.name().to_owned();
+        Some(Device { id: device.id().ok()?.to_string(), name })
+    };
+    found.filter_map(known).collect()
+}
+
+fn wanted(id: &str) -> Option<cpal::Device> {
+    cpal::default_host().device_by_id(&id.parse().ok()?)
 }
 
 /// Largest piece rendered at once, so that conversion needs only a fixed buffer.
@@ -53,8 +78,13 @@ impl OutputStream for CpalStream {
 }
 
 impl OutputBackend for CpalOutput {
+    fn choose(&mut self, device: Option<String>) {
+        self.device = device;
+    }
+
     fn open(&mut self, make: MakeRenderer<'_>, lost: OnLost) -> Result<Box<dyn OutputStream>, OutputError> {
-        let device = cpal::default_host().default_output_device().ok_or(OutputError::NoDevice)?;
+        let chosen = self.device.as_deref().and_then(wanted);
+        let device = chosen.or_else(|| cpal::default_host().default_output_device()).ok_or(OutputError::NoDevice)?;
         let supported = device.default_output_config().map_err(|_| OutputError::NoDevice)?;
         let config: cpal::StreamConfig = supported.config();
         let renderer = make(config.sample_rate);

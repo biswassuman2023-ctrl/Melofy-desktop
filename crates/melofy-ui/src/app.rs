@@ -8,7 +8,8 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use melofy_api::{
-    AlbumId, Command, Library, LibraryStatus, Player, PlayerSnapshot, Preferences, QueueSnapshot, Settings, SongId,
+    AlbumId, BANDS, Command, Library, LibraryStatus, OutputDevice, Player, PlayerSnapshot, Preferences, QueueSnapshot,
+    Settings, SongId,
 };
 use slint::{ComponentHandle, Timer, VecModel};
 
@@ -62,8 +63,17 @@ pub struct App {
     pub was_hidden: Cell<bool>,
     /// While words run, the progress line waits for their next picture instead of asking for its own.
     pub progress_due: Cell<bool>,
+    /// Where the sound can go; asked when the settings open.
+    pub outputs: RefCell<Vec<OutputDevice>>,
+    /// Heights of the equaliser's sliders. One model for all time: a new one would build new sliders,
+    /// and the one under the mouse would be gone.
+    pub bands: Rc<VecModel<f32>>,
+    /// The group of settings that is open.
+    pub setting_group: Cell<usize>,
     #[cfg(windows)]
     pub frame: RefCell<Option<melofy_platform::frame::Frame>>,
+    #[cfg(windows)]
+    pub desk: RefCell<crate::desk::DeskState>,
 }
 
 pub enum Undo {
@@ -143,8 +153,13 @@ impl App {
             clock: RefCell::default(),
             was_hidden: Cell::new(false),
             progress_due: Cell::new(false),
+            outputs: RefCell::default(),
+            bands: Rc::new(VecModel::from(vec![0.5; BANDS])),
+            setting_group: Cell::new(0),
             #[cfg(windows)]
             frame: RefCell::default(),
+            #[cfg(windows)]
+            desk: RefCell::default(),
         });
         CURRENT.set(Rc::downgrade(&app));
         app.wire();
@@ -175,6 +190,7 @@ impl App {
         match done {
             Done::Song { album, small, backdrop } => self.song_cover_arrived(album, small, backdrop),
             Done::Cover { art, use_for, picture } => self.cover_arrived(art, use_for, picture),
+            Done::Card(album, file) => self.card_arrived(album, &file),
             Done::Lyrics(song, lyrics) => self.lyrics_arrived(song, lyrics),
             Done::List { serial, ids } => self.list_arrived(serial, ids),
             Done::Found { serial, query, found } => self.found(serial, &query, &found),

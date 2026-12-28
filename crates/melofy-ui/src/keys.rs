@@ -35,6 +35,9 @@ impl App {
             if !compact {
                 self.set_full(!self.ui().get_full());
             }
+        } else if is(text, Key::F1) {
+            self.set_full(false);
+            self.open_setting("Keyboard");
         } else if control && !alt {
             return self.control_key(text, shift, compact);
         } else if is(text, Key::Escape) {
@@ -86,6 +89,9 @@ impl App {
             '3' => self.go_and_leave_full(Page::Artists),
             '4' => self.go_and_leave_full(Page::Playlists),
             '5' if self.library.online().is_some() => self.go_and_leave_full(Page::Online),
+            '+' | '=' => self.zoom(1),
+            '-' => self.zoom(-1),
+            '0' => self.zoom(0),
             ',' => self.go_and_leave_full(Page::Settings),
             'f' if !self.ui().get_full() && self.collection.borrow().page == Page::Settings => {
                 self.window.invoke_focus_setting();

@@ -48,6 +48,47 @@ pub struct SongColumns {
     pub time: bool,
 }
 
+/// What happens where one song ends and the next one begins. Songs of one album always follow
+/// each other directly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Between {
+    /// Without a gap.
+    #[default]
+    Gapless,
+    /// Both are heard for `blend_seconds`.
+    Blend,
+    /// A second of silence.
+    Pause,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum StartPage {
+    /// The front page of the online service.
+    #[default]
+    Home,
+    Albums,
+    Songs,
+    Artists,
+    Playlists,
+}
+
+/// Speakers, headphones and the like.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutputDevice {
+    /// Stays the same after a restart.
+    pub id: String,
+    pub name: String,
+}
+
+/// Bands of the equaliser, from the deepest to the highest.
+pub const BANDS: usize = 10;
+/// How far a band can be moved up or down, in decibels.
+pub const BAND_RANGE: f32 = 12.0;
+pub const SPEEDS: std::ops::RangeInclusive<f32> = 0.5..=2.0;
+pub const BLENDS: std::ops::RangeInclusive<f32> = 1.0..=12.0;
+/// Size of everything in the window.
+pub const ZOOMS: std::ops::RangeInclusive<f32> = 0.8..=1.5;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub appearance: Appearance,
@@ -62,6 +103,36 @@ pub struct Settings {
     /// Start with `volume`; otherwise always with `start_volume`.
     pub keep_volume: bool,
     pub start_volume: f32,
+
+    pub equaliser: bool,
+    /// Decibels.
+    pub bands: [f32; BANDS],
+    /// All songs equally loud.
+    pub same_loudness: bool,
+    pub mono: bool,
+    /// -1.0 only left, 1.0 only right.
+    pub balance: f32,
+    /// `None`: the one that Windows uses.
+    pub device: Option<OutputDevice>,
+
+    pub between: Between,
+    pub blend_seconds: f32,
+    /// 1.0 is the usual speed.
+    pub speed: f32,
+    pub skip_silence: bool,
+    pub soft_pause: bool,
+    /// Goes on with similar songs when the queue has ended.
+    pub autoplay: bool,
+    /// Brings back the queue and the place in the song at the next start.
+    pub resume: bool,
+    pub hide_explicit: bool,
+
+    /// Closing the window leaves the music playing.
+    pub tray: bool,
+    /// Starts with Windows.
+    pub autostart: bool,
+    pub start_page: StartPage,
+    pub zoom: f32,
 }
 
 impl Default for Settings {
@@ -77,6 +148,24 @@ impl Default for Settings {
             volume: 0.6,
             keep_volume: true,
             start_volume: 0.6,
+            equaliser: false,
+            bands: [0.0; BANDS],
+            same_loudness: true,
+            mono: false,
+            balance: 0.0,
+            device: None,
+            between: Between::default(),
+            blend_seconds: 5.0,
+            speed: 1.0,
+            skip_silence: false,
+            soft_pause: true,
+            autoplay: true,
+            resume: true,
+            hide_explicit: false,
+            tray: false,
+            autostart: false,
+            start_page: StartPage::default(),
+            zoom: 1.0,
         }
     }
 }
@@ -88,7 +177,7 @@ pub trait Preferences: Send + Sync {
     fn set(&self, settings: Settings);
 }
 
-/// Where the texts of the settings are kept.
+/// Where the texts of the settings, and of what else is to be remembered, are kept.
 pub trait SettingStorage: Send + Sync {
     fn load(&self, name: &str) -> Option<String>;
     fn save(&self, name: &'static str, value: String);

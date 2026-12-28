@@ -65,6 +65,11 @@ Arrows mean "depends on". `engine`, `platform`, `net`, `provider-api` and `api` 
 
 Two decks decode ahead. The control thread joins them to the sample, converts the rate only if needed, and fills a ring buffer. It can take back the last 250 ms, so the next song may change in the final moments. Position counts what the device has really played. Details and measurements: [playback.md](../reports/playback.md).
 
+- **Between songs** (`control.rs`): joined to the sample, mixed while both decks run, or parted by silence. Songs of one album are always joined.
+- **Speed** (`stretch.rs`) lies behind the ring buffer, so a change is heard at once. It moves short pieces to where they fit best (WSOLA), which keeps the pitch.
+- **Tone** (`tone.rs`): ten filters, sides, mono and a soft limiter, in the callback. With everything at its usual value the samples pass unchanged.
+- **Loudness** (`loudness.rs`): the target is -14 LUFS. YouTube Music states the value of each song; files are measured on a thread of their own.
+
 ## Window
 
 - Lists hold only visible rows. Nothing is drawn while nothing changes.
@@ -88,6 +93,14 @@ Two decks decode ahead. The control thread joins them to the sample, converts th
 - `melofy-api::Settings` is one typed value. `SettingsService` in `melofy-core` knows the default, the limits and the version of each entry; `melofy-library` stores them as texts in the table `setting`.
 - The window gets them as `Preferences` (get, set) and applies a change at once. Unreadable or newer entries fall back to the default and are not overwritten until the user changes them.
 - A later phase adds its fields, its entry in the service and its lines in `melofy-ui/src/preferences.rs`.
+- What concerns sound and queue goes to the session as `Command::Configure`. The session also stores the queue and the place in the song, as two more texts in the same table.
+
+## Windows
+
+- `presence.rs` owns a hidden window for as long as the program runs. It carries the media controls, the icon beside the clock and the call of a second start.
+- One Melofy runs for each data folder: a named mutex decides, and the second start calls the window of the first.
+- The media controls are made with the first song. Until then they would only cost memory.
+- `desk.rs` in the window joins all of this with the player.
 
 ## Window
 

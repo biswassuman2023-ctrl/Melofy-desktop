@@ -54,10 +54,24 @@ fn data_folder() -> Result<PathBuf, String> {
     Ok(PathBuf::from(local).join("Melofy"))
 }
 
+/// The name of this Melofy: one for each data folder, so that a test never meets the real one.
+fn key(folder: &std::path::Path) -> String {
+    let folder = std::path::absolute(folder).unwrap_or_else(|_| folder.into());
+    let text = folder.to_string_lossy().to_lowercase();
+    // FNV-1a: the same in every version of Melofy.
+    let hash = text
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3));
+    format!("Melofy-{hash:016x}")
+}
+
 fn run() -> melofy_ui::Result<()> {
-    let (options, rest) = melofy_ui::Options::from_args(std::env::args().skip(1))?;
+    let (mut options, rest) = melofy_ui::Options::from_args(std::env::args().skip(1))?;
     let start = start_options(rest)?;
     let folder = start.data.map_or_else(data_folder, Ok)?;
+    let key = key(&folder);
+    let Some(_alone) = melofy_platform::presence::alone(&key) else { return Ok(()) };
+    options.key = Some(key);
     let library = Arc::new(LocalLibrary::open(&folder)?);
     if let Some(music) = start.folder {
         library.manage(LibraryCommand::AddFolder(music));
@@ -72,7 +86,10 @@ fn run() -> melofy_ui::Result<()> {
     let settings = Arc::new(SettingsService::new(library.clone()));
     let last = settings.get();
     let usual = if last.keep_volume { last.volume } else { last.start_volume };
+    lists.manage(LibraryCommand::HideExplicit(last.hide_explicit));
+    session.send(Command::Configure(Box::new(last)));
     session.send(Command::SetVolume(start.volume.unwrap_or(usual)));
+    session.remember(library.clone());
     if start.play
         && let Some(album) = library.albums("", Sort::RecentlyAdded).first()
     {

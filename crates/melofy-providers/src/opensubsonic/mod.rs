@@ -134,6 +134,7 @@ impl Provider for OpenSubsonic {
             container: song.suffix.as_deref().and_then(Container::from_extension),
             length: song.size,
             seekable: true,
+            gain: None,
         })
     }
 
@@ -250,6 +251,7 @@ fn song_item(song: json::Song) -> Item {
         track_number: song.track,
         duration: seconds(song.duration),
         artwork: cover_id(song.cover_art),
+        explicit: false,
     }
 }
 
@@ -263,5 +265,6 @@ fn album_item(album: json::Album) -> Item {
         track_number: None,
         duration: seconds(album.duration),
         artwork: cover_id(album.cover_art),
+        explicit: false,
     }
 }

@@ -1,18 +1,18 @@
 # Melofy Desktop roadmap
 
-**28 December 2026. Replaces the roadmap of the same day**, which stays in the history of this file. Older documents still use its phase numbers.
+**29 December 2026. Replaces the roadmap of 28 December 2026**, which stays in the history of this file. Older documents still use its phase numbers.
 
 Melofy is a player for **online music and for the music on this computer**.
 
 | Phase | What the owner gets |
 |---|---|
 | **1. Streaming architecture and source** | Search YouTube Music and play: songs, albums, artists, playlists, home page, song radio, queue |
-| **2. Settings and playback** | Playback, sound and equaliser, crossfade, lyrics, appearance, storage, network |
+| **2. Settings and playback** | **Built.** Playback, sound and equaliser, crossfade, sleep timer, media keys, tray, start with Windows, size of the window's contents |
 | **3. New interface** | **Built.** Light glass, chosen by the owner from pictures; main menu at the left or floating |
 | **4. Account and library** | Sign-in, liked songs, the user's playlists, history |
-| **5. Lyrics** | Synced lyrics from the internet, word by word, full screen |
-| **6. Extras** | Chosen by the owner: themes, mini player, Discord, Last.fm, listen together, Spotify transfer |
-| **7. Windows and release** | Media keys, tray, installer, updates, final tests |
+| **5. Lyrics** | Synced lyrics from the internet, word by word, translation, size and timing |
+| **6. Extras** | Chosen by the owner: Discord, Last.fm, listen together, Spotify transfer, statistics, smart shuffle |
+| **7. Windows and release** | Installer, updates, messages at a new song, final tests |
 
 **Kept from before:** audio engine, local library, provider contract, basic lyrics, search, storage of settings. **Rejected by the owner:** the look built as "Phase 2: UI and design system". It is gone since Phase 3.
 
@@ -23,6 +23,32 @@ Melofy is a player for **online music and for the music on this computer**.
 - No code from other players: [LICENSING.md](../LICENSING.md).
 - A phase is a complete piece of the product. There are no half phases.
 - Melofy does not get around bot checks, Premium limits or copy protection.
+
+## Phase 2: state
+
+Fifteen functions chosen by the owner from a comparison with other players, and the search:
+
+1. Similar songs follow when the queue has ended
+2. Crossfade of 1 to 12 seconds
+3. No gap, crossfade or a short pause between songs
+4. The queue and the place in the song come back after a restart
+5. Equaliser with ten bands and ten shapes
+6. Same loudness for all songs
+7. Choice of the output device
+8. Speed from 0.5 to 2 with the same pitch
+9. Sleep timer
+10. Silence at the end is skipped, and pausing is soft
+11. Mono, and left and right
+12. Explicit songs can be hidden
+13. Media keys and the media controls of Windows
+14. Tray, start with Windows, choice of the first page
+15. Size of everything, and a list of all keys
+
+**Search:** the field at the top asks YouTube Music directly. Its songs come first, then its albums, artists and playlists, then the music on this computer, then commands.
+
+Media keys, tray and starting with Windows were moved here from Phase 7. **After this** comes a round of polish for the interface, at the owner's wish.
+
+**Done when** the owner has tried it.
 
 ## Phase 3: state
 

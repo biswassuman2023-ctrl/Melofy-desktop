@@ -13,6 +13,7 @@ mod columns;
 mod covers;
 #[cfg(test)]
 mod design;
+mod desk;
 mod driver;
 mod geometry;
 mod keys;
@@ -56,23 +57,27 @@ pub fn run(
     preferences: Arc<dyn Preferences>,
     options: Options,
 ) -> Result<()> {
-    choose_renderer(options.renderer, options.test.passive)?;
+    choose_renderer(&options)?;
 
     let window = AppWindow::new()?;
     let size = driver::start_size(&options);
     window.window().set_size(slint::LogicalSize::new(size.0, size.1));
 
+    let options_tray = options.tray && options.key.is_some();
     let app = app::App::create(window, player, library, preferences, options)?;
     app.first_backdrop();
     app.settings_changed();
     app.start_page();
     app.load_list(true);
+    app.start_desk();
     app.follow_player();
     app.follow_library();
-    app.window.show()?;
-    app.follow_window();
-    app.when_ready(driver::start);
-    slint::run_event_loop()?;
+    app.follow_close();
+    if !options_tray {
+        app.open_window()?;
+    }
+    // The window may be closed while the music plays, so its end is not the end of the loop.
+    slint::run_event_loop_until_quit()?;
     Ok(())
 }
 
@@ -80,17 +85,25 @@ pub fn run(
 /// times per second. Measured: 110 times at 1920×1080 on a laptop of 2020.
 const MOST_WITHOUT_CARD: u32 = 2560 * 1600;
 
-/// `passive`: the window does not take the focus.
-fn choose_renderer(renderer: Option<Renderer>, passive: bool) -> Result<()> {
+/// Also decides what else a window must know before it is made.
+fn choose_renderer(options: &Options) -> Result<()> {
+    let passive = options.test.passive;
+    let place = driver::start_place(options);
     let light = screen_pixels() <= MOST_WITHOUT_CARD;
-    let renderer = renderer.unwrap_or(if light { Renderer::Software } else { Renderer::FemtoVg });
+    let renderer = options.renderer.unwrap_or(if light { Renderer::Software } else { Renderer::FemtoVg });
     BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name(match renderer {
             Renderer::FemtoVg => "femtovg".into(),
             Renderer::Software => "software".into(),
         })
-        .with_winit_window_attributes_hook(move |attributes| attributes.with_active(!passive))
+        .with_winit_window_attributes_hook(move |attributes| {
+            let attributes = attributes.with_active(!passive);
+            match place {
+                Some((x, y)) => attributes.with_position(slint::winit_030::winit::dpi::PhysicalPosition::new(x, y)),
+                None => attributes,
+            }
+        })
         .select()?;
     Ok(())
 }

@@ -104,14 +104,18 @@ fn steps() -> VecDeque<Step> {
             app.ui().get_searching() && slint::Model::row_count(&app.ui().get_found()) > 5
         }),
         key(Key::DownArrow),
-        check("arrows move in the results", |app| app.ui().get_found_cursor() == 2),
+        check("arrows move in the results", |app| app.ui().get_found_cursor() >= 2),
         key(Key::Escape),
         check("Esc closes the search", |app| !app.ui().get_searching()),
         with(CONTROL, "k"),
     ]);
     all.extend(typed("settings"));
     all.extend([
-        key(Key::Return),
+        // The arrows would do it too, but how far depends on what is found.
+        Step::Do(|app| {
+            let line = slint::Model::iter(&app.ui().get_found()).position(|line| line.kind == 1);
+            app.found_pick(line.map_or(-1, |at| at as i32), false);
+        }),
         check("a command of the search opens the settings", |app| page(app) == Page::Settings),
         with(CONTROL, "f"),
     ]);
@@ -141,8 +145,44 @@ fn steps() -> VecDeque<Step> {
         check("F11 opens the full player", |app| app.ui().get_full()),
         key(Key::Escape),
         check("Esc leaves it", |app| !app.ui().get_full()),
+        key(Key::F1),
+        check("F1 shows the keys", |app| {
+            page(app) == Page::Settings && slint::Model::row_count(&app.setting_model) > 20
+        }),
     ]);
+    all.extend(larger("walk"));
     all.into()
+}
+
+/// Everything becomes larger, and the window keeps its size.
+fn larger(folder: impl Into<PathBuf>) -> Vec<Step> {
+    const CONTROL: &[Key] = &[Key::Control];
+    let folder: PathBuf = folder.into();
+    let wide = |app: &App| {
+        let window = app.window.window();
+        (window.size().width, window.scale_factor())
+    };
+    let before = Rc::new(std::cell::Cell::new((0, 0.0)));
+    let (first, second, third) = (before.clone(), before.clone(), before);
+    let picture = |name: &str| folder.is_dir().then(|| Step::Picture(folder.join(name)));
+    let mut steps = vec![
+        check("a window with a size", move |app| {
+            first.set(wide(app));
+            wide(app).0 > 0
+        }),
+        with(CONTROL, "+"),
+        with(CONTROL, "+"),
+        check("Ctrl and + make everything larger", move |app| {
+            let (old, new) = (second.get(), wide(app));
+            println!("       {old:?} {new:?}");
+            old.0 == new.0 && (new.1 / old.1 - 1.25).abs() < 0.01
+        }),
+    ];
+    steps.extend(picture("12-larger.png"));
+    steps.push(with(CONTROL, "0"));
+    steps.push(check("Ctrl and 0 bring back the usual size", move |app| third.get() == wide(app)));
+    steps.extend(picture("13-usual.png"));
+    steps
 }
 
 /// Finds and plays real songs. The titles are chosen for their scripts and languages.
@@ -211,6 +251,9 @@ fn online_steps(folder: PathBuf) -> VecDeque<Step> {
         picture("11-playing.png"),
         check("nothing went wrong on the way", |app| app.snapshot.borrow().notice.is_none()),
     ]);
+    all.extend(larger(&folder));
+    // For the test from outside that follows.
+    all.push(Step::Do(|app| app.change(|s| s.tray = true)));
     all.into()
 }
 

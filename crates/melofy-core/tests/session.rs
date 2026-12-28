@@ -61,7 +61,7 @@ impl Library for Shelf {
         Arc::new([])
     }
     fn songs(&self, _: &str, _: Sort) -> Arc<[SongId]> {
-        Arc::new([])
+        (0..8).map(SongId).collect()
     }
     fn artists(&self, _: &str) -> Arc<[ArtistId]> {
         Arc::new([])
@@ -191,6 +191,107 @@ fn songs_in(audio: &[f32]) -> Vec<(u32, usize)> {
         }
     }
     list.iter().filter(|x| x.0 > 0 && x.1 > 500).map(|&(n, c)| (n - 1, c)).collect()
+}
+
+/// The storage of the settings, in memory.
+#[derive(Default)]
+struct Drawer(Mutex<std::collections::HashMap<&'static str, String>>);
+impl SettingStorage for Drawer {
+    fn load(&self, name: &str) -> Option<String> {
+        self.0.lock().unwrap().get(name).cloned()
+    }
+    fn save(&self, name: &'static str, value: String) {
+        self.0.lock().unwrap().insert(name, value);
+    }
+}
+
+fn settings() -> Settings {
+    Settings { autoplay: false, same_loudness: false, soft_pause: false, ..Settings::default() }
+}
+
+fn configure(settings: Settings) -> Command {
+    Command::Configure(Box::new(settings))
+}
+
+#[test]
+fn similar_songs_follow_when_the_queue_ends() {
+    let b = Bench::new();
+    b.send(configure(Settings { autoplay: true, ..settings() }));
+    b.send(album(0));
+    // Songs 4 to 7 are in the library and not on the album.
+    b.until("more songs", |_, q| q.current.is_some_and(|e| e.song.0 == 3) && q.upcoming.len() == 4);
+    let mut more: Vec<u32> = b.session.queue().upcoming.iter().map(|e| e.song.0).collect();
+    more.sort_unstable();
+    assert_eq!(more, [4, 5, 6, 7]);
+    // Who clears the queue wants the music to end.
+    b.send(Command::ClearUpcoming);
+    b.until("the end", |p, q| p.state == PlayState::Idle && q.upcoming.is_empty());
+}
+
+#[test]
+fn the_queue_comes_back_after_a_restart() {
+    let drawer = Arc::new(Drawer::default());
+    {
+        let b = Bench::new();
+        b.send(configure(settings()));
+        b.session.remember(drawer.clone());
+        b.send(Command::SetRepeat(Repeat::All));
+        b.send(album(0));
+        b.send(Command::Next);
+        b.send(Command::AddToQueue(SongId(20)));
+        b.song(1);
+        b.send(Command::Pause);
+        b.send(Command::SeekTo(Duration::from_millis(600)));
+        b.until("the place", |p, _| p.state == PlayState::Paused && p.position.position.as_millis() == 600);
+    }
+    let b = Bench::new();
+    b.send(configure(settings()));
+    b.session.remember(drawer.clone());
+    b.until("the old queue", |p, q| p.state == PlayState::Paused && q.current.is_some_and(|e| e.song.0 == 1));
+    let (p, q) = (b.session.player(), b.session.queue());
+    assert_eq!((p.position.position.as_millis(), p.repeat, p.position.running), (600, Repeat::All, false));
+    assert_eq!(q.upcoming.iter().map(|e| e.song.0).collect::<Vec<_>>(), [20, 2, 3]);
+    assert_eq!(b.probe.opened(), 0, "nothing is opened before the user wants to hear it");
+    b.send(Command::Play);
+    b.until("it plays on", |p, _| p.position.running && p.position.now() >= Duration::from_millis(600));
+
+    // Without the wish, nothing comes back.
+    let b = Bench::new();
+    b.send(configure(Settings { resume: false, ..settings() }));
+    b.session.remember(drawer);
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(b.session.queue().current.is_none());
+}
+
+#[test]
+fn the_sleep_timer_stops_the_music() {
+    let b = Bench::new();
+    b.send(album(0));
+    b.song(0);
+    b.send(Command::Sleep(Some(Sleep::After(Duration::from_millis(300)))));
+    b.until("the timer", |p, _| matches!(p.sleep, Some(SleepTimer::At(_))));
+    b.until("silence", |p, _| p.state == PlayState::Paused && p.sleep.is_none());
+    b.send(Command::Play);
+    b.until("music again", |p, _| p.position.running);
+    // At the full volume, although it was turned down before.
+    let tape = b.probe.pull(4_800);
+    assert!(tape.iter().any(|s| *s > 0.0099), "{:?}", &tape[9_000..9_010]);
+
+    b.send(Command::Sleep(Some(Sleep::EndOfSong)));
+    let song = b.session.queue().current.unwrap().song.0;
+    b.until("the next song waits", |p, q| {
+        p.state == PlayState::Paused && p.sleep.is_none() && q.current.is_some_and(|e| e.song.0 == song + 1)
+    });
+    b.send(Command::Play);
+    b.until("it plays", |p, _| p.position.running);
+}
+
+#[test]
+fn the_clock_knows_the_speed() {
+    let b = Bench::new();
+    b.send(configure(Settings { speed: 2.0, ..settings() }));
+    b.send(album(0));
+    b.until("playing", |p, _| p.position.running && p.position.speed == 2.0);
 }
 
 fn album(n: u32) -> Command {

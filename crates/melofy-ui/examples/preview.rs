@@ -19,6 +19,7 @@ struct Inner {
     shuffle: bool,
     repeat: Repeat,
     notice: Option<Notice>,
+    sleep: Option<SleepTimer>,
     version: u64,
     ids: u64,
     /// For undo: the entries as they were before the last removal.
@@ -45,6 +46,7 @@ impl ClockPlayer {
             shuffle: false,
             repeat: Repeat::Off,
             notice: None,
+            sleep: None,
             version: 1,
             ids: 0,
             before: Vec::new(),
@@ -103,6 +105,11 @@ impl Inner {
 }
 
 impl Player for ClockPlayer {
+    fn outputs(&self) -> Vec<OutputDevice> {
+        let device = |name: &str| OutputDevice { id: name.into(), name: name.into() };
+        vec![device("Speakers"), device("Headphones")]
+    }
+
     fn send(&self, command: Command) {
         let mut guard = self.inner.lock().unwrap();
         let inner = &mut *guard;
@@ -173,6 +180,13 @@ impl Player for ClockPlayer {
             Command::SetVolume(volume) => inner.volume = volume,
             Command::SetShuffle(on) => inner.shuffle = on,
             Command::SetRepeat(repeat) => inner.repeat = repeat,
+            Command::Configure(_) => {}
+            Command::Sleep(sleep) => {
+                inner.sleep = sleep.map(|sleep| match sleep {
+                    Sleep::After(time) => SleepTimer::At(Instant::now() + time),
+                    Sleep::EndOfSong => SleepTimer::EndOfSong,
+                })
+            }
         }
         let silent = self.song(inner).is_some_and(|song| !song.playable);
         if silent && matches!(command, Command::PlayAlbum { .. } | Command::PlaySong(_) | Command::PlayPlaylist { .. })
@@ -198,11 +212,17 @@ impl Player for ClockPlayer {
                 (_, false) => PlayState::Paused,
             },
             song,
-            position: PositionRef { position: inner.position, at: inner.since, running: inner.playing && !inner.still },
+            position: PositionRef {
+                position: inner.position,
+                at: inner.since,
+                running: inner.playing && !inner.still,
+                speed: 1.0,
+            },
             volume: inner.volume,
             shuffle: inner.shuffle,
             repeat: inner.repeat,
             notice: inner.notice.clone(),
+            sleep: inner.sleep,
         })
     }
 

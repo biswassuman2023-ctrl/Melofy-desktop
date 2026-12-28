@@ -109,6 +109,8 @@ impl Worker {
                 self.show()?;
             }
             LibraryCommand::Rescan => {}
+            // Files on this computer say nothing about it.
+            LibraryCommand::HideExplicit(_) => return Ok(()),
         }
         self.tell_folders()
     }

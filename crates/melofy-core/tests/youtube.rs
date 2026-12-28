@@ -50,7 +50,7 @@ fn whole_songs() {
             let _ = send.send(event);
         })
         .unwrap();
-        engine.load(Track { ticket: 1, open: opener(media, client.clone()) }, Duration::ZERO);
+        engine.load(Track { ticket: 1, open: opener(media, client.clone()), follows: false }, Duration::ZERO);
         engine.play();
         let begin = Instant::now();
         let mut first = None;
@@ -107,7 +107,7 @@ fn jumps() {
             let _ = send.send(event);
         })
         .unwrap();
-        engine.load(Track { ticket: 1, open: opener(media, client.clone()) }, Duration::ZERO);
+        engine.load(Track { ticket: 1, open: opener(media, client.clone()), follows: false }, Duration::ZERO);
         engine.play();
         probe.pull(4_800);
         for (i, second) in [100u64, 30, 170, 101, 5, 150, 151, 60, 190, 0, 120, 45].into_iter().enumerate() {

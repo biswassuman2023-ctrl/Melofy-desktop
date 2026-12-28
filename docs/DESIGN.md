@@ -69,6 +69,7 @@ Names are 600 heavy, headings 700. A title that does not fit becomes smaller in 
 - **Menu, floating:** a pill at the top with names. Library opens a panel below it. Settings, Appearance, Main menu changes the place.
 - **Page:** search field on top, then the parts of the library, then the list.
 - **Side panel:** lyrics or what plays next. From 1080 px of width on it stands beside the page and is remembered; below that it lies over the page and is closed at first.
+- **Settings:** eight parts as tabs, one of which is open. While something is searched, all parts are searched and show their names.
 - **Player:** always at the foot. Its cover opens the full player with the lyrics.
 - Smallest window 480×560. Below 900 px the spaces are 10 instead of 16 and the rail is 58 wide; below 820 the player has two lines.
 - Rows: songs 56 high, artists 60. Covers at least 148 wide with 20 between them. Corners: panels 28, menus 22, rows 15, covers 12 % of their side, small ones 22 %.
@@ -95,8 +96,9 @@ Names are 600 heavy, headings 700. A title that does not fit becomes smaller in 
 - **Menus** always have the same order: Play, Play next, Add to queue, then ways to other places.
 - **Back** (arrow, Alt+Left, back button of the mouse) returns to the same position, with the same album open. Esc closes the topmost thing and leaves an inner page, but never a main place.
 - **What can be undone is not asked first.** It happens, and a message offers *Undo* for nine seconds.
-- **Search** (Ctrl+K, or just typing) finds music, places and commands. A new command belongs into `search.rs`.
-- **Ctrl+J** shows what plays next, **Ctrl+L** the lyrics, **F11** the full player.
+- **Search** (Ctrl+K, or just typing) asks YouTube Music first, then looks at this computer, then at places and commands. Enter searches at once, and then plays the first song. A new command belongs into `search.rs`.
+- **Ctrl+J** shows what plays next, **Ctrl+L** the lyrics, **F11** the full player, **F1** all keys. A new key belongs into the list in `preferences.rs`.
+- **The clock in the player** holds the sleep timer and the speed. A dot below it says that one of them is at work.
 - **Empty places** say what is missing and offer the one step that helps.
 
 ## Words

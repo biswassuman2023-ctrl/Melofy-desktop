@@ -49,6 +49,7 @@ pub struct Audio {
     pub format: u64,
     pub container: Container,
     pub length: Option<u64>,
+    pub gain: Option<f32>,
 }
 
 /// `format`: the same file again, for a new address in the middle of a song.
@@ -80,7 +81,16 @@ pub fn audio(api: &Api, rest: &Rest, video: &str, format: Option<u64>) -> Result
         }
         return Err(error);
     }
-    pick(&answer["streamingData"], format).ok_or(ProviderError::Unsupported)
+    let mut audio = pick(&answer["streamingData"], format).ok_or(ProviderError::Unsupported)?;
+    audio.gain = audio.gain.or_else(|| gain(&answer["playerConfig"]["audioConfig"]));
+    Ok(audio)
+}
+
+/// YouTube states how much louder the song is than its own target, which is the same -14 LUFS.
+/// It stands with each format, and in some answers with the whole song.
+fn gain(place: &Value) -> Option<f32> {
+    let above = place["loudnessDb"].as_f64()?;
+    Some(-above as f32).filter(|gain| gain.is_finite())
 }
 
 fn refusal(status: &Value) -> Option<ProviderError> {
@@ -109,7 +119,7 @@ fn pick(data: &Value, format: Option<u64>) -> Option<Audio> {
             address.headers = vec![("User-Agent".into(), AGENT.into())];
             address.expires = expires;
             let length = entry["contentLength"].as_str().and_then(|n| n.parse().ok());
-            Some(Audio { address, format: *number, container: *container, length })
+            Some(Audio { address, format: *number, container: *container, length, gain: gain(entry) })
         },
     )
 }
@@ -128,6 +138,12 @@ mod tests {
         assert_eq!(of("UNPLAYABLE", "Music Premium members only"), Some(ProviderError::NotPermitted));
         assert_eq!(of("ERROR", "This video is unavailable"), Some(ProviderError::NotFound));
         assert_eq!(refusal(&Value::Null), Some(ProviderError::Unsupported));
+    }
+
+    #[test]
+    fn a_loud_song_is_turned_down() {
+        assert_eq!(gain(&json!({ "loudnessDb": 5.25 })), Some(-5.25));
+        assert_eq!(gain(&json!({})), None);
     }
 
     #[test]

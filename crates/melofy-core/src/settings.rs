@@ -6,7 +6,10 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use melofy_api::{Appearance, MenuPlace, Motion, Preferences, SettingStorage, Settings, Side, SongColumns, Sort};
+use melofy_api::{
+    Appearance, BAND_RANGE, BLENDS, Between, MenuPlace, Motion, OutputDevice, Preferences, SPEEDS, SettingStorage,
+    Settings, Side, SongColumns, Sort, StartPage, ZOOMS,
+};
 
 struct Entry {
     name: &'static str,
@@ -15,7 +18,31 @@ struct Entry {
     write: fn(&Settings) -> String,
 }
 
-const ENTRIES: [Entry; 10] = [
+/// An entry for something that is on or off.
+macro_rules! switch {
+    ($name:literal, $field:ident) => {
+        Entry {
+            name: $name,
+            version: 1,
+            read: |s, text| pick(&YES_NO, text).map(|value| s.$field = value),
+            write: |s| name(&YES_NO, s.$field),
+        }
+    };
+}
+
+/// An entry for a number.
+macro_rules! amount {
+    ($name:literal, $field:ident) => {
+        Entry {
+            name: $name,
+            version: 1,
+            read: |s, text| number(text).map(|value| s.$field = value),
+            write: |s| s.$field.to_string(),
+        }
+    };
+}
+
+const ENTRIES: [Entry; 28] = [
     Entry {
         name: "appearance",
         version: 1,
@@ -63,26 +90,66 @@ const ENTRIES: [Entry; 10] = [
         write: |s| name(&SIDES, s.side),
     },
     // The first Melofy kept this one already, without a version.
+    amount!("volume", volume),
+    switch!("keep volume", keep_volume),
+    amount!("start volume", start_volume),
+    switch!("equaliser", equaliser),
     Entry {
-        name: "volume",
+        name: "bands",
         version: 1,
-        read: |s, text| number(text).map(|value| s.volume = value),
-        write: |s| s.volume.to_string(),
+        read: |s, text| {
+            let all: Option<Vec<f32>> = text.split(' ').map(number).collect();
+            all.and_then(|all| all.try_into().ok()).map(|bands| s.bands = bands)
+        },
+        write: |s| s.bands.map(|band| band.to_string()).join(" "),
+    },
+    switch!("same loudness", same_loudness),
+    switch!("mono", mono),
+    amount!("balance", balance),
+    Entry {
+        name: "device",
+        version: 1,
+        read: |s, text| {
+            let device = text.split_once('\t').map(|(id, name)| OutputDevice { id: id.into(), name: name.into() });
+            s.device = device;
+            Some(())
+        },
+        write: |s| s.device.as_ref().map_or_else(String::new, |device| format!("{}\t{}", device.id, device.name)),
     },
     Entry {
-        name: "keep volume",
+        name: "between songs",
         version: 1,
-        read: |s, text| pick(&[("yes", true), ("no", false)], text).map(|value| s.keep_volume = value),
-        write: |s| name(&[("yes", true), ("no", false)], s.keep_volume),
+        read: |s, text| pick(&BETWEEN, text).map(|value| s.between = value),
+        write: |s| name(&BETWEEN, s.between),
     },
+    amount!("blend seconds", blend_seconds),
+    amount!("speed", speed),
+    switch!("skip silence", skip_silence),
+    switch!("soft pause", soft_pause),
+    switch!("autoplay", autoplay),
+    switch!("resume", resume),
+    switch!("hide explicit", hide_explicit),
+    switch!("tray", tray),
+    switch!("start with windows", autostart),
     Entry {
-        name: "start volume",
+        name: "start page",
         version: 1,
-        read: |s, text| number(text).map(|value| s.start_volume = value),
-        write: |s| s.start_volume.to_string(),
+        read: |s, text| pick(&PAGES, text).map(|value| s.start_page = value),
+        write: |s| name(&PAGES, s.start_page),
     },
+    amount!("zoom", zoom),
 ];
 
+const YES_NO: [(&str, bool); 2] = [("yes", true), ("no", false)];
+const BETWEEN: [(&str, Between); 3] =
+    [("gapless", Between::Gapless), ("blend", Between::Blend), ("pause", Between::Pause)];
+const PAGES: [(&str, StartPage); 5] = [
+    ("home", StartPage::Home),
+    ("albums", StartPage::Albums),
+    ("songs", StartPage::Songs),
+    ("artists", StartPage::Artists),
+    ("playlists", StartPage::Playlists),
+];
 const APPEARANCES: [(&str, Appearance); 3] =
     [("system", Appearance::System), ("dark", Appearance::Dark), ("light", Appearance::Light)];
 const MOTIONS: [(&str, Motion); 3] = [("system", Motion::System), ("full", Motion::Full), ("less", Motion::Less)];
@@ -120,9 +187,17 @@ fn columns(text: &str) -> Option<SongColumns> {
 }
 
 fn limited(mut settings: Settings) -> Settings {
-    let part = |value: f32, instead: f32| if value.is_finite() { value.clamp(0.0, 1.0) } else { instead };
-    settings.volume = part(settings.volume, 0.6);
-    settings.start_volume = part(settings.start_volume, 0.6);
+    let usual = Settings::default();
+    let within = |value: &mut f32, limits: &std::ops::RangeInclusive<f32>, usual: f32| {
+        *value = if value.is_finite() { value.clamp(*limits.start(), *limits.end()) } else { usual };
+    };
+    within(&mut settings.volume, &(0.0..=1.0), usual.volume);
+    within(&mut settings.start_volume, &(0.0..=1.0), usual.start_volume);
+    settings.bands.iter_mut().for_each(|band| within(band, &(-BAND_RANGE..=BAND_RANGE), 0.0));
+    within(&mut settings.balance, &(-1.0..=1.0), usual.balance);
+    within(&mut settings.blend_seconds, &BLENDS, usual.blend_seconds);
+    within(&mut settings.speed, &SPEEDS, usual.speed);
+    within(&mut settings.zoom, &ZOOMS, usual.zoom);
     settings
 }
 
@@ -176,6 +251,7 @@ impl Preferences for SettingsService {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use melofy_api::BANDS;
     use std::collections::HashMap;
 
     #[derive(Default)]
@@ -213,6 +289,24 @@ mod tests {
             volume: 0.35,
             keep_volume: false,
             start_volume: 0.2,
+            equaliser: true,
+            bands: std::array::from_fn(|i| i as f32 - 4.5),
+            same_loudness: false,
+            mono: true,
+            balance: -0.25,
+            device: Some(OutputDevice { id: "wasapi:{0.0.0}.{x}".into(), name: "Headphones | (USB)".into() }),
+            between: Between::Blend,
+            blend_seconds: 7.5,
+            speed: 1.25,
+            skip_silence: true,
+            soft_pause: false,
+            autoplay: false,
+            resume: false,
+            hide_explicit: true,
+            tray: true,
+            autostart: true,
+            start_page: StartPage::Songs,
+            zoom: 1.1,
         };
         SettingsService::new(drawer.clone()).set(all.clone());
         assert_eq!(SettingsService::new(drawer).get(), all);
@@ -241,8 +335,17 @@ mod tests {
     #[test]
     fn values_stay_within_their_limits() {
         let service = SettingsService::temporary();
-        service.set(Settings { volume: 7.0, start_volume: f32::NAN, ..Settings::default() });
+        let bands = [90.0; BANDS];
+        service.set(Settings {
+            volume: 7.0,
+            start_volume: f32::NAN,
+            speed: 0.1,
+            zoom: 9.0,
+            bands,
+            ..Settings::default()
+        });
         let now = service.get();
-        assert_eq!((now.volume, now.start_volume), (1.0, 0.6));
+        assert_eq!((now.volume, now.start_volume, now.speed, now.zoom), (1.0, 0.6, 0.5, 1.5));
+        assert_eq!(now.bands, [BAND_RANGE; BANDS]);
     }
 }

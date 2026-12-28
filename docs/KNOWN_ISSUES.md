@@ -1,6 +1,6 @@
 # Known issues, limits and postponed tests
 
-28 December 2026. The phase numbers are those of the roadmap before 28 December 2026, unless marked "new".
+29 December 2026. The phase numbers are those of the roadmap before 28 December 2026, unless marked "new".
 
 ## Faults
 
@@ -8,7 +8,6 @@
 |---|---|
 | A shortened Ogg file ends early without a message ([playback.md](../reports/playback.md)) | 4 |
 | Real full screen keeps an 8-pixel border. The window does not use it yet ([framework.md](../reports/framework.md)) | 7 |
-| A second start opens a second window on the same library. Only one should run | 7 |
 | The test `a_thousand_random_commands` failed once and then passed seven times: after many commands at once, no sound was heard. The cause is unknown | new 1 |
 
 ## Missing or limited
@@ -25,12 +24,14 @@
 | Search compares beginnings of names; it does not forgive typing mistakes | 3 |
 | "Undo" after forgetting a folder reads it again, so its songs count as newly added | 3 |
 | A changed cover shows in the cover grid only after a restart or after much scrolling | 3 |
-| Loudness, equaliser, crossfade, choice of device | 4 |
+| Loudness of a file on this computer is measured at ten places when it is loaded, not over the whole song | stays |
+| At most 30 seconds of silence at the end are skipped; a longer pause counts as part of the song | stays |
+| The media controls of Windows name the program by its file until there is an installer | 10 |
 | M4A files without padding data keep 5 to 51 ms of silence at the end; the file does not say more | 4 |
-| No playlists; the queue is lost on closing | 5 |
+| No playlists of one's own | 5 |
 | The full lyrics view uses about 8 % of one processor core at 1440×900, the target. Not yet measured on a slow computer | 6 |
 | A theme changed in Windows while Melofy runs is followed; high contrast is not | 7 |
-| No media keys, tray, "Open with" or drag and drop | 7 |
+| No "Open with" or drag and drop from the Explorer | 7 |
 | OpenSubsonic was tested only against our own fake server, without HTTPS, and is not connected to the window. Its calls must be compared with the full specification | 8 |
 | The program file contains the name of the folder in which it was built. Release builds must replace it | 10 |
 

@@ -68,6 +68,8 @@ With little space on the disk, set `CARGO_INCREMENTAL=0`; the compiler then keep
 
 `--only albums,settings` takes some of them; `--approve` makes the new pictures the approved ones, after the owner has agreed.
 
+Set `MELOFY_TEST_PLACE=RIGHT,TOP` to open test windows on another screen. The numbers are the place of their upper right corner in pixels.
+
 ## Workflow
 
 - GitHub runs [the checks](../.github/workflows/checks.yml) for every push and pull request: formatting, lint, tests, release build. Run the first two before a commit:

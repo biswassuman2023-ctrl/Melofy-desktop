@@ -154,6 +154,41 @@ impl Queue {
         }
     }
 
+    /// What was played shortly before, the current entry and what follows: enough to go on after a
+    /// restart. The number is the place of the current one.
+    pub fn around(&self, before: usize, after: usize) -> (Vec<QueueEntry>, usize) {
+        let Some(at) = self.at else { return (Vec::new(), 0) };
+        let from = at.saturating_sub(before);
+        let entries = self.entries[from..].iter().take(at - from + 1 + after);
+        (entries.map(|e| e.shown).collect(), at - from)
+    }
+
+    /// Goes on with a queue of an earlier start.
+    pub fn restore(&mut self, songs: &[(SongId, Origin)], at: usize) {
+        self.entries.clear();
+        self.taken = None;
+        self.source = songs.iter().copied().filter(|(_, origin)| *origin != Origin::User).collect();
+        let new = songs.iter().enumerate().map(|(rank, &(song, origin))| {
+            let rank = if origin == Origin::User { u32::MAX } else { rank as u32 };
+            self.last_id += 1;
+            Entry { shown: QueueEntry { id: EntryId(self.last_id), song, origin }, rank, broken: false }
+        });
+        self.entries = new.collect();
+        self.at = Some(at).filter(|at| *at < self.entries.len());
+    }
+
+    pub fn holds(&self, song: SongId) -> bool {
+        self.entries.iter().any(|e| e.shown.song == song)
+    }
+
+    /// For a choice that nobody made.
+    pub fn any_of(&mut self, songs: &mut Vec<SongId>) -> Option<SongId> {
+        (!songs.is_empty()).then(|| {
+            let at = self.below(songs.len());
+            songs.swap_remove(at)
+        })
+    }
+
     fn after_user_block(&self) -> usize {
         let from = self.at.map_or(0, |i| i + 1);
         from + self.entries[from..].iter().take_while(|e| e.shown.origin == Origin::User).count()
@@ -276,6 +311,23 @@ mod tests {
 
     fn songs(n: u32) -> Vec<SongId> {
         (0..n).map(SongId).collect()
+    }
+
+    #[test]
+    fn a_queue_comes_back_after_a_restart() {
+        let mut q = Queue::new(1);
+        q.replace(&songs(9), ALBUM, Some(5));
+        q.add(SongId(50));
+        let (kept, at) = q.around(2, 3);
+        assert_eq!((kept.iter().map(|e| e.song.0).collect::<Vec<_>>(), at), (vec![3, 4, 5, 50, 6, 7], 2));
+        let mut again = Queue::new(1);
+        again.restore(&kept.iter().map(|e| (e.song, e.origin)).collect::<Vec<_>>(), at);
+        assert_eq!(again.current().unwrap().song.0, 5);
+        again.add(SongId(51));
+        assert_eq!(ids(&again), [50, 51, 6, 7]);
+        assert_eq!(again.before().unwrap().song.0, 4);
+        again.restore(&[], 0);
+        assert_eq!(again.current(), None);
     }
 
     #[test]

@@ -33,6 +33,11 @@ impl App {
             let Some(app) = app.upgrade() else { return EventResult::Propagate };
             match event {
                 WindowEvent::ThemeChanged(_) => app.apply_look(),
+                // Slint takes the scale of the new screen after this event.
+                WindowEvent::ScaleFactorChanged { .. } => {
+                    let zoom = app.on(|app, ()| app.apply_zoom());
+                    slint::Timer::single_shot(std::time::Duration::ZERO, move || zoom(()));
+                }
                 WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Back, .. } => {
                     app.step_back();
                 }

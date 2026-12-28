@@ -3,7 +3,9 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use melofy_api::{AlbumId, Appearance, Command, LibraryCommand, MenuPlace, Motion, Side, SongId, Sort};
+use std::time::Duration;
+
+use melofy_api::{AlbumId, Appearance, Command, LibraryCommand, MenuPlace, Motion, Side, Sleep, SongId, Sort};
 use slint::{ComponentHandle, VecModel};
 
 use crate::app::App;
@@ -39,6 +41,11 @@ pub enum Action {
     Setting(&'static str),
     Sort(Sort),
     Column(usize),
+    Sleep(Option<Sleep>),
+    Speed(f32),
+    /// The size of everything: larger, smaller, or 0 for the usual one.
+    Zoom(i32),
+    Quit,
     /// Play, play next, add or clear: numbers of `selection_act`.
     Chosen(i32),
 }
@@ -70,6 +77,8 @@ impl App {
             app.open_menu(x, y, all.into_iter().enumerate().map(entry).collect());
         });
         ui.on_columns_menu(move |x, y| columns((x, y)));
+        let timer = self.on(|app, (x, y): (f32, f32)| app.timer_menu(x, y));
+        ui.on_timer_menu(move |x, y| timer((x, y)));
         let row = self.on(|app, (index, x, y): (i32, f32, f32)| app.row_menu(index as usize, x, y));
         ui.on_row_menu(move |index, x, y| row((index, x, y)));
         let card = self.on(|app, (shelf, card, x, y): (i32, i32, f32, f32)| {
@@ -124,6 +133,28 @@ impl App {
         ui.set_menu_x(x);
         ui.set_menu_y(y);
         ui.set_menu_open(true);
+    }
+
+    /// When the music stops, and how fast it runs.
+    fn timer_menu(&self, x: f32, y: f32) {
+        let minutes = |minutes: u64| Action::Sleep(Some(Sleep::After(Duration::from_secs(minutes * 60))));
+        let mut entries = vec![
+            (line("Stop in 15 minutes", ""), minutes(15)),
+            (line("Stop in 30 minutes", ""), minutes(30)),
+            (line("Stop in 1 hour", ""), minutes(60)),
+            (line("Stop after this song", ""), Action::Sleep(Some(Sleep::EndOfSong))),
+        ];
+        if let Some(timer) = self.snapshot.borrow().sleep {
+            let text = format!("Cancel: stops {}", crate::desk::rest(timer));
+            entries.push((line(&text, ""), Action::Sleep(None)));
+        }
+        let now = self.settings.borrow().speed;
+        for (at, rate) in crate::desk::RATES.into_iter().enumerate().filter(|(_, rate)| *rate > 0.5) {
+            let text = if rate == 1.0 { "Usual speed".into() } else { format!("Speed {rate}×") };
+            let entry = MenuLine { checked: rate == now, gap: at == 1, ..line(&text, "") };
+            entries.push((entry, Action::Speed(rate)));
+        }
+        self.open_menu(x, y, entries);
     }
 
     pub fn close_menu(&self) {
@@ -225,6 +256,13 @@ impl App {
             Action::Side(side) => self.toggle_side(side),
             Action::Menu(place) => self.change(|s| s.menu = place),
             Action::Look(appearance) => self.change(|s| s.appearance = appearance),
+            Action::Sleep(sleep) => self.sleep(sleep),
+            Action::Speed(speed) => self.change(|s| s.speed = speed),
+            Action::Zoom(step) => self.zoom(step),
+            Action::Quit => {
+                // Fails only if the loop has ended already.
+                let _ = slint::quit_event_loop();
+            }
             Action::Setting(group) => self.open_setting(group),
             Action::Sort(sort) => self.sort_by(sort),
             Action::Column(number) => self.change(|s| {

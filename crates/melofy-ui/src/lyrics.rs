@@ -271,7 +271,7 @@ impl App {
             _ if self.was_hidden.get() => Duration::from_secs(1),
             // Only without a clock: before it starts, and on systems other than Windows.
             _ if new.part.is_some() => Duration::from_millis(16),
-            Some(next) => next.saturating_sub(now) + Duration::from_millis(1),
+            Some(next) => next.saturating_sub(now).div_f32(position.speed) + Duration::from_millis(1),
             None => return,
         };
         let again = self.on(|app, ()| app.lyrics_tick());

@@ -40,8 +40,10 @@ fn wav(frames: u32) -> Vec<u8> {
 fn row(video: &str) -> Value {
     let column =
         |text: &str| json!({ "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": text }] } } });
+    let badge = json!([{ "musicInlineBadgeRenderer": { "icon": { "iconType": "MUSIC_EXPLICIT_BADGE" } } }]);
     json!({ "musicResponsiveListItemRenderer": {
-        "flexColumns": [column(video), column("Somebody")], "playlistItemData": { "videoId": video } } })
+        "flexColumns": [column(video), column("Somebody")], "playlistItemData": { "videoId": video },
+        "badges": if video == "blue" { badge } else { json!([]) } } })
 }
 
 fn rows(videos: &[&str]) -> Value {
@@ -53,6 +55,7 @@ fn answer(method: &str, document: &Value, address: &str, count: usize) -> Value 
     let mut answer = match (method, document["browseId"].as_str().unwrap_or(video)) {
         ("search", _) => rows(&["one", "two", "three"]),
         ("browse", "MPREsix") => rows(&["one", "gone", "two", "old", "three", "four"]),
+        ("browse", "MPREblue") => rows(&["one", "blue", "two"]),
         ("browse", "MPREpart") => rows(&["part", "one", "two"]),
         ("browse", "MPREbot") => rows(&["bot", "one", "two"]),
         // The mix takes its time; the song itself must not wait for it.
@@ -301,6 +304,44 @@ fn a_service_that_keeps_back_the_rest_of_a_song_is_left_alone() {
         b.until("another notice", |p, _| p.notice.as_ref().unwrap().serial > notice.serial);
         assert_eq!(b.session.player().notice.as_ref().unwrap().problem, Problem::Withheld);
     }
+}
+
+#[test]
+fn explicit_songs_can_be_hidden_and_come_back() {
+    let b = Bench::new();
+    let list = b.album("MPREblue");
+    let titles = || {
+        let songs = b.library.playlist_songs(list);
+        songs.iter().filter_map(|id| b.library.song(*id)).map(|song| song.title.to_string()).collect::<Vec<_>>()
+    };
+    let begin = Instant::now();
+    while titles().len() < 3 && begin.elapsed() < Duration::from_secs(5) {
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(titles(), ["one", "blue", "two"]);
+    b.library.manage(LibraryCommand::HideExplicit(true));
+    assert_eq!(titles(), ["one", "two"]);
+    b.library.manage(LibraryCommand::HideExplicit(false));
+    assert_eq!(titles().len(), 3);
+}
+
+#[test]
+fn an_online_song_is_known_again_after_a_restart() {
+    let (first, second) = (Bench::new(), Bench::new());
+    let list = first.album("MPREblue");
+    let begin = Instant::now();
+    while first.library.playlist_songs(list).is_empty() && begin.elapsed() < Duration::from_secs(5) {
+        thread::sleep(Duration::from_millis(5));
+    }
+    let song = first.library.playlist_songs(list)[1];
+    let name = first.library.lasting_name(song).unwrap();
+    assert!(!name.contains('\n'));
+    // The other library has never asked for anything.
+    let again = second.library.song_named(&name).unwrap();
+    let (old, new) = (first.library.song(song).unwrap(), second.library.song(again).unwrap());
+    assert_eq!((&new.title, &new.artist, new.length), (&old.title, &old.artist, old.length));
+    assert_eq!(second.library.lasting_name(again).unwrap(), name);
+    assert!(second.library.song_named("song:x").is_none());
 }
 
 #[test]

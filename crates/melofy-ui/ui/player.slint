@@ -24,6 +24,14 @@ component VolumeButton inherits IconButton {
     }
 }
 
+component TimerButton inherits IconButton {
+    glyph: Glyphs.timer;
+    side: 20px;
+    label: "Sleep timer and speed";
+    dot: Ui.timer-on;
+    clicked => { Ui.timer-menu(self.absolute-position.x, self.absolute-position.y - 8px); }
+}
+
 // Upright slider above the volume symbol.
 export component VolumePanel inherits Popover {
     width: 52px;
@@ -131,13 +139,13 @@ export component PlayerBar inherits Glass {
     out property <length> cover-y: root.small ? 10px : 14px;
     property <length> text-x: root.cover-x + root.cover-side + 14px;
     property <length> controls-w: controls.width;
-    property <length> extras-w: root.small ? 38px : 164px;
+    property <length> extras-w: root.small ? 38px : 206px;
     property <length> text-w: root.small ? root.width - self.text-x - root.controls-w - root.extras-w - 28px : clamp(root.width * 0.19, 130px, 260px);
     property <length> controls-x: root.small ? root.width - root.extras-w - root.controls-w - 14px : root.text-x + root.text-w + 18px;
     property <length> extras-x: root.width - root.extras-w - 14px;
     property <length> middle: root.small ? 36px : root.height / 2;
     out property <length> line-w: position.line-w;
-    out property <length> volume-x: root.extras-x + 84px;
+    out property <length> volume-x: root.extras-x + 126px;
     height: 88px;
 
     Press {
@@ -190,8 +198,9 @@ export component PlayerBar inherits Glass {
         dot: Ui.queue-open;
         clicked => { Ui.toggle-queue(); }
     }
-    if !root.small: VolumeButton { x: root.extras-x + 84px; side: 20px; clicked => { root.volume-open = !root.volume-open; } }
-    if !root.small: IconButton { x: root.extras-x + 126px; glyph: Glyphs.full; side: 20px; label: "Full player"; enabled: Ui.has-song; clicked => { Ui.toggle-full(); } }
+    if !root.small: TimerButton { x: root.extras-x + 84px; }
+    if !root.small: VolumeButton { x: root.extras-x + 126px; side: 20px; clicked => { root.volume-open = !root.volume-open; } }
+    if !root.small: IconButton { x: root.extras-x + 168px; glyph: Glyphs.full; side: 20px; label: "Full player"; enabled: Ui.has-song; clicked => { Ui.toggle-full(); } }
 }
 
 // The song alone: cover, position and words over the whole window.
@@ -245,6 +254,7 @@ export component FullPlayer inherits Rectangle {
     }
     position := Position { x: root.under-x - 6px; y: root.under-y + 6px; width: root.under-w + 12px; thick: 6px; }
     Controls { x: root.under-x + (root.under-w - self.width) / 2; y: root.under-y + 48px; disc: 60px; gap: root.under-w < 380px ? 4px : 12px; }
+    TimerButton { x: root.under-x; y: root.under-y + 59px; visible: root.under-w > 380px; }
     VolumeButton { x: root.under-x + root.under-w - 38px; y: root.under-y + 59px; side: 20px; visible: root.under-w > 380px; clicked => { root.volume-open = !root.volume-open; } }
     // Only one place at a time shows the words, so that their lines are measured there.
     if root.words && Ui.full: LyricsView {

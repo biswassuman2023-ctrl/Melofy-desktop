@@ -7,7 +7,11 @@ pub mod dialog;
 pub mod display;
 
 #[cfg(windows)]
+pub mod autostart;
+#[cfg(windows)]
 pub mod frame;
+#[cfg(windows)]
+pub mod presence;
 #[cfg(windows)]
 pub mod system;
 #[cfg(windows)]

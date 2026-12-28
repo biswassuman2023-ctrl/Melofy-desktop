@@ -105,6 +105,7 @@ impl Provider for LocalFolder {
             container: Some(container),
             length: Some(length),
             seekable: true,
+            gain: None,
         })
     }
 
@@ -225,6 +226,7 @@ fn item(entry: Entry) -> Item {
             track_number: None,
             duration: None,
             artwork: Some(id.clone()),
+            explicit: false,
             id,
         };
     }
@@ -238,6 +240,7 @@ fn item(entry: Entry) -> Item {
         track_number: tags.track,
         duration: tags.duration,
         artwork: Some(id.clone()),
+        explicit: false,
         id,
     }
 }

@@ -9,9 +9,9 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::WindowsAndMessaging::{
     GW_HWNDPREV, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST, ICON_BIG, ICON_SMALL,
-    IMAGE_ICON, IsIconic, IsWindowVisible, LR_SHARED, LoadImageW, SM_CXICON, SM_CXSMICON, SW_SHOWNOACTIVATE,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SendMessageW, SetWindowPos, ShowWindow, WM_SETICON, WS_EX_LAYERED,
-    WS_EX_NOREDIRECTIONBITMAP, WS_EX_TRANSPARENT,
+    IMAGE_ICON, IsIconic, IsWindowVisible, LR_SHARED, LoadImageW, SM_CXICON, SM_CXSMICON, SW_RESTORE,
+    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SendMessageW, SetForegroundWindow, SetWindowPos,
+    ShowWindow, WM_SETICON, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TRANSPARENT,
 };
 use windows::core::PCWSTR;
 
@@ -108,6 +108,18 @@ pub fn set_topmost(hwnd: isize, topmost: bool) -> bool {
     let place = if topmost { HWND_TOPMOST } else { HWND_NOTOPMOST };
     // SAFETY: changes only the order of a window, whose handle may be stale.
     unsafe { SetWindowPos(handle(hwnd), Some(place), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) }.is_ok()
+}
+
+/// Puts a visible window in front of the others and gives it the keyboard, also a minimised one.
+pub fn bring_to_front(hwnd: isize) {
+    // SAFETY: asks and changes the state of a window, whose handle may be stale. Windows may refuse
+    // the front to a program that the user is not working with; then the taskbar shows it.
+    unsafe {
+        if IsIconic(handle(hwnd)).as_bool() {
+            let _ = ShowWindow(handle(hwnd), SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(handle(hwnd));
+    }
 }
 
 /// Shows a window, also a minimised one, and leaves the focus where it is.

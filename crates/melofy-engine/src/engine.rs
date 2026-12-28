@@ -12,6 +12,7 @@ use crate::control::{Command, Control, Timeline};
 use crate::output::{OutputBackend, OutputError};
 use crate::render::Shared;
 use crate::source::{Cancel, FileSource, Reason, Source};
+use crate::tone::BANDS;
 
 pub type OpenSource = dyn Fn(&Cancel) -> io::Result<Box<dyn Source>> + Send + Sync;
 
@@ -21,11 +22,13 @@ pub struct Track {
     /// Chosen by the caller and repeated in every event. Must be different for every load.
     pub ticket: u64,
     pub open: Arc<OpenSource>,
+    /// Belongs directly behind the song before it, as on an album: no blending and no pause.
+    pub follows: bool,
 }
 
 impl Track {
     pub fn new(ticket: u64, open: impl Fn(&Cancel) -> io::Result<Box<dyn Source>> + Send + Sync + 'static) -> Self {
-        Self { ticket, open: Arc::new(open) }
+        Self { ticket, open: Arc::new(open), follows: false }
     }
 
     pub fn file(ticket: u64, path: impl Into<PathBuf>) -> Self {
@@ -85,6 +88,51 @@ pub enum Event {
     OutputBack {
         rate: u32,
     },
+}
+
+/// What happens where one song ends and the next one begins.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Between {
+    /// The next song follows on the sample.
+    #[default]
+    Gapless,
+    /// Both are heard for this long.
+    Blend(Duration),
+    Silence(Duration),
+}
+
+/// Everything about the sound that the user can choose. The default changes nothing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sound {
+    /// Decibels for each band of the equaliser. `None` while it is off.
+    pub bands: Option<[f32; BANDS]>,
+    /// -1.0 only left, 1.0 only right.
+    pub balance: f32,
+    pub mono: bool,
+    /// Brings all songs to the same loudness.
+    pub level: bool,
+    pub between: Between,
+    /// 0.5 to 2.0, without another pitch.
+    pub speed: f32,
+    /// Leaves out silence at the end of a song.
+    pub skip_silence: bool,
+    /// Fades out and in when pausing.
+    pub soft_pause: bool,
+}
+
+impl Default for Sound {
+    fn default() -> Self {
+        Self {
+            bands: None,
+            balance: 0.0,
+            mono: false,
+            level: false,
+            between: Between::Gapless,
+            speed: 1.0,
+            skip_silence: false,
+            soft_pause: false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -183,6 +231,19 @@ impl Engine {
     /// 0.0 to 1.0, as a factor for the samples.
     pub fn set_volume(&self, volume: f32) {
         self.shared.set_volume(volume);
+    }
+
+    pub fn set_sound(&self, sound: Sound) {
+        self.shared.set_speed(sound.speed);
+        self.shared.soft.store(sound.soft_pause, Release);
+        self.shared.tone.set(sound.bands, sound.balance, sound.mono, sound.level);
+        self.send(Command::Sound(sound));
+    }
+
+    /// Plays through the device with this name from [`devices`](crate::devices), and through the one
+    /// that Windows uses while it is missing. `None`: always as Windows.
+    pub fn set_device(&self, id: Option<String>) {
+        self.send(Command::Device(id));
     }
 
     pub fn clock(&self) -> Clock {

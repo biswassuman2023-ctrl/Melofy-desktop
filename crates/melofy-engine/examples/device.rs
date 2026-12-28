@@ -73,7 +73,7 @@ fn main() {
     files.sort();
     let (tx, rx) = channel();
     let begin = Instant::now();
-    let output = Box::new(CpalOutput { watch: Some(watch) });
+    let output = Box::new(CpalOutput { watch: Some(watch), device: None });
     let engine = Engine::new(output, Config::default(), move |e| {
         let _ = tx.send((Instant::now(), e));
     })

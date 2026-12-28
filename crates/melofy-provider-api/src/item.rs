@@ -36,6 +36,8 @@ pub struct Item {
     pub duration: Option<Duration>,
     /// Hand this to [`crate::Provider::artwork`]. Present does not promise that there is a picture.
     pub artwork: Option<ItemId>,
+    /// The source warns of explicit words.
+    pub explicit: bool,
 }
 
 /// One page of a list.

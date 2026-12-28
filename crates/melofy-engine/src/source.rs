@@ -16,6 +16,20 @@ use symphonia::core::io::MediaSource;
 pub trait Source: Read + Seek + Send + Sync {
     fn byte_len(&self) -> Option<u64>;
     fn is_seekable(&self) -> bool;
+    fn loudness(&self) -> Loudness {
+        Loudness::Unknown
+    }
+}
+
+/// What a source knows about how loud its song is.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Loudness {
+    #[default]
+    Unknown,
+    /// Decibels that bring the song to the usual loudness.
+    Gain(f32),
+    /// Reading is quick, so the engine may listen to some places of the song itself.
+    Measure,
 }
 
 /// A closed list of reasons why a song cannot be played (further).
@@ -83,6 +97,9 @@ impl Source for FileSource {
     }
     fn is_seekable(&self) -> bool {
         true
+    }
+    fn loudness(&self) -> Loudness {
+        Loudness::Measure
     }
 }
 

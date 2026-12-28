@@ -54,7 +54,13 @@ impl Shelf {
     fn add_file(&mut self, path: &Path) {
         let title = path.file_stem().unwrap_or_default().to_string_lossy();
         let container = path.extension().and_then(|e| Container::from_extension(&e.to_string_lossy()));
-        let media = MediaHandle { location: MediaLocation::File(path.into()), container, length: None, seekable: true };
+        let media = MediaHandle {
+            location: MediaLocation::File(path.into()),
+            container,
+            length: None,
+            seekable: true,
+            gain: None,
+        };
         self.add(&title, "", Duration::ZERO, media);
     }
 

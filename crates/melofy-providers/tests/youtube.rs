@@ -210,3 +210,19 @@ fn the_real_service() {
     show("look up", &[music.look_up(&[songs[0].id.clone(), albums[0].id.clone()]).remove(1).unwrap()]);
     show("look up song", &[music.look_up(&[songs[0].id.clone()]).remove(0).unwrap()]);
 }
+
+/// What the settings "Same loudness" and "Hide explicit songs" need.
+#[test]
+#[ignore = "needs the internet and the real service"]
+fn songs_say_how_loud_and_how_explicit_they_are() {
+    let music = YouTubeMusic::new(HttpClient::new());
+    for text in ["blinding lights the weeknd", "clair de lune debussy", "tum hi ho arijit singh"] {
+        let song = music.find(text, Filter::Songs, 5).unwrap().remove(0);
+        let gain = music.open(&song.id).unwrap().gain;
+        println!("{}: {gain:?} dB, explicit {}", song.title, song.explicit);
+        assert!(gain.is_some_and(|gain| gain.abs() < 30.0), "{text}");
+    }
+    let songs = music.find("wap cardi b", Filter::Songs, 20).unwrap();
+    println!("explicit: {} of {}", songs.iter().filter(|song| song.explicit).count(), songs.len());
+    assert!(songs.iter().any(|song| song.explicit));
+}

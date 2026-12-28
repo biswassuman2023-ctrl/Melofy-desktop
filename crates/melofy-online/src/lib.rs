@@ -14,7 +14,7 @@ use std::sync::{Arc, PoisonError};
 
 use melofy_api::*;
 use melofy_core::{Resolve, opener};
-use melofy_engine::{Cancel, OpenSource, Source, Track};
+use melofy_engine::{Cancel, Loudness, OpenSource, Source, Track};
 use melofy_library::picture;
 use melofy_net::HttpClient;
 use melofy_provider_api::{Item, ItemId, ItemKind, Provider, ProviderError};
@@ -121,6 +121,10 @@ impl Source for Watched {
     fn is_seekable(&self) -> bool {
         self.inner.is_seekable()
     }
+
+    fn loudness(&self) -> Loudness {
+        self.inner.loudness()
+    }
 }
 
 /// For tests: numbers without a search before.
@@ -140,6 +144,7 @@ impl OnlineLibrary {
             track_number: None,
             duration: None,
             artwork: None,
+            explicit: false,
         })
     }
 }
@@ -220,6 +225,14 @@ impl Library for OnlineLibrary {
         if id.is_online() { None } else { self.local.file(id) }
     }
 
+    fn lasting_name(&self, id: SongId) -> Option<String> {
+        if id.is_online() { self.shared.known().lasting_name(id) } else { self.local.lasting_name(id) }
+    }
+
+    fn song_named(&self, name: &str) -> Option<SongId> {
+        if name.contains('\t') { self.shared.known().song_named(name) } else { self.local.song_named(name) }
+    }
+
     fn online(&self) -> Option<&dyn Online> {
         Some(self)
     }
@@ -230,7 +243,15 @@ impl Library for OnlineLibrary {
     }
 
     fn manage(&self, command: LibraryCommand) {
-        self.local.manage(command);
+        match command {
+            LibraryCommand::HideExplicit(hide) => {
+                let changed = self.shared.known().hide_explicit(hide);
+                if changed {
+                    self.shared.changed();
+                }
+            }
+            command => self.local.manage(command),
+        }
     }
 
     fn on_change(&self, notify: Box<dyn Fn() + Send + Sync>) {

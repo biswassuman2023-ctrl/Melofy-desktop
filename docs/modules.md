@@ -85,7 +85,7 @@ Two tools sit next to these: `melofy-lab` (signal tests, benchmarks) and `melofy
 
 ### `platform`
 
-One interface per ability, such as `MediaControls` or `SecretStore`. Each has a Windows implementation and a fake for tests.
+Plain functions and small types for Windows: the frame, dialogs, state of the system, the hidden window with media controls and tray (`presence.rs`), and starting with Windows (`autostart.rs`).
 
 ## Example: the user presses "play album"
 

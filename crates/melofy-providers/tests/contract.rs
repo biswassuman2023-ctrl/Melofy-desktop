@@ -183,6 +183,7 @@ impl TicketShop {
             track_number: None,
             duration: None,
             artwork: None,
+            explicit: false,
         }
     }
 }
@@ -219,6 +220,7 @@ impl Provider for TicketShop {
             container: Some(Container::Wav),
             length: Some(wav(500, &[]).len() as u64),
             seekable: true,
+            gain: None,
         })
     }
     fn search(&self, text: &str, limit: usize) -> Result<Vec<Item>, ProviderError> {

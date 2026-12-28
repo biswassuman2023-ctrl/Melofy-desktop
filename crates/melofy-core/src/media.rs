@@ -3,7 +3,7 @@
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::Arc;
 
-use melofy_engine::{Cancel, FileSource, OpenSource, Source};
+use melofy_engine::{Cancel, FileSource, Loudness, OpenSource, Source};
 use melofy_net::{Address, HttpClient, HttpSource, SourceOptions};
 use melofy_provider_api::{HttpAddress, MediaHandle, MediaLocation};
 
@@ -24,7 +24,7 @@ pub fn opener(media: MediaHandle, client: HttpClient) -> Arc<OpenSource> {
                 SourceOptions::default(),
                 Arc::new(move || cancel.is_cancelled()),
             )?;
-            Ok(Box::new(Remote(source)) as Box<dyn Source>)
+            Ok(Box::new(Remote(source, media.gain)) as Box<dyn Source>)
         }
         MediaLocation::Live(_) => Err(io::ErrorKind::Unsupported.into()),
     })
@@ -34,7 +34,8 @@ fn address(a: HttpAddress) -> Address {
     Address { url: a.url, headers: a.headers, expires: a.expires }
 }
 
-struct Remote(HttpSource);
+/// With what the service says about the loudness.
+struct Remote(HttpSource, Option<f32>);
 
 impl Read for Remote {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
@@ -55,5 +56,10 @@ impl Source for Remote {
 
     fn is_seekable(&self) -> bool {
         self.0.is_seekable()
+    }
+
+    /// Never measured: that would load the song a second time.
+    fn loudness(&self) -> Loudness {
+        self.1.map_or(Loudness::Unknown, Loudness::Gain)
     }
 }

@@ -253,6 +253,8 @@ export component Scrubber inherits Rectangle {
     in property <bool> always: false;
     in property <bool> enabled: true;
     in property <length> thick: 5px;
+    // The line is drawn from the middle, for a value with two sides.
+    in property <bool> centred: false;
     property <float> held;
     property <float> shown: touch.pressed ? root.held : root.value;
     property <bool> live: touch.has-hover || touch.pressed || root.always;
@@ -299,8 +301,8 @@ export component Scrubber inherits Rectangle {
         border-radius: root.thick / 2;
         background: Tokens.room.line;
         Rectangle {
-            x: 0;
-            width: max(root.enabled ? root.thick : 0px, parent.width * root.shown);
+            x: root.centred ? parent.width * min(0.5, root.shown) : 0px;
+            width: root.centred ? parent.width * abs(root.shown - 0.5) : max(root.enabled ? root.thick : 0px, parent.width * root.shown);
             border-radius: root.thick / 2;
             background: root.enabled ? Tokens.room.ink : transparent;
         }

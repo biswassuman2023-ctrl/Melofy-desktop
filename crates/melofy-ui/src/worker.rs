@@ -31,6 +31,8 @@ pub enum Job {
         side: u32,
         use_for: CoverUse,
     },
+    /// The cover as a file for the media controls of Windows.
+    Card(AlbumId),
     Lyrics(SongId),
     List {
         serial: u64,
@@ -110,6 +112,7 @@ pub struct Found {
 pub enum Done {
     Song { album: AlbumId, small: Option<Picture>, backdrop: SharedPixelBuffer<Rgb8Pixel> },
     Cover { art: Art, use_for: CoverUse, picture: Option<Picture> },
+    Card(AlbumId, Vec<u8>),
     Lyrics(SongId, Option<Arc<Lyrics>>),
     List { serial: u64, ids: Ids },
     Found { serial: u64, query: String, found: Found },
@@ -143,7 +146,11 @@ impl Workers {
     }
 
     pub fn send(&self, job: Job) {
-        let to = if matches!(job, Job::Song { .. } | Job::Cover { .. }) { &self.covers } else { &self.others };
+        let to = if matches!(job, Job::Song { .. } | Job::Cover { .. } | Job::Card(_)) {
+            &self.covers
+        } else {
+            &self.others
+        };
         // Fails only if the thread is gone, and then nobody waits for the answer.
         let _ = to.send(job);
     }
@@ -166,6 +173,7 @@ fn replaces(later: &Job, earlier: &Job) -> bool {
     match (later, earlier) {
         (Job::Cover { use_for: a, .. }, Job::Cover { use_for: b, .. }) => a == b,
         (Job::Song { .. }, Job::Song { .. })
+        | (Job::Card(_), Job::Card(_))
         | (Job::Lyrics(_), Job::Lyrics(_))
         | (Job::List { .. }, Job::List { .. })
         | (Job::Find { .. }, Job::Find { .. }) => true,
@@ -212,6 +220,10 @@ fn run(library: &dyn Library, job: &Job) -> Done {
         Job::Cover { art, side, use_for } => {
             let rounding = if *use_for == CoverUse::Page { art::ROUND_TILE } else { art::ROUND_LARGE };
             Done::Cover { art: *art, use_for: *use_for, picture: art::load(library, *art, *side, rounding) }
+        }
+        Job::Card(album) => {
+            let cover = library.cover(*album, crate::desk::CARD);
+            Done::Card(*album, cover.as_ref().map(crate::desk::bitmap).unwrap_or_default())
         }
         Job::Lyrics(song) => {
             let lyrics = library.lyrics(*song).filter(|lyrics| !lyrics.lines.is_empty());

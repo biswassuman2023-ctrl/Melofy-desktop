@@ -187,6 +187,7 @@ impl YouTubeMusic {
                 track_number: None,
                 duration: None,
                 artwork,
+                explicit: false,
             }
         };
         read::shelves(answer).into_iter().enumerate().map(|(n, shelf)| folder((first + n, shelf))).collect()
@@ -254,6 +255,7 @@ impl Provider for YouTubeMusic {
             container: Some(audio.container),
             length: audio.length,
             seekable: true,
+            gain: audio.gain,
         })
     }
 

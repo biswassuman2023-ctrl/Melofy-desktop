@@ -37,14 +37,14 @@ export component FindField inherits Rectangle {
             if (event.text == Key.Escape) { Ui.close-search(); return accept; }
             if (event.text == Key.DownArrow) { Ui.found-move(1); return accept; }
             if (event.text == Key.UpArrow) { Ui.found-move(-1); return accept; }
-            if (event.text == Key.Return) { Ui.found-pick(Ui.found-cursor, event.modifiers.control); return accept; }
+            if (event.text == Key.Return) { Ui.found-enter(event.modifiers.control); return accept; }
             return reject;
         }
     }
     if find.text == "": Line {
         x: 46px;
         width: parent.width - 100px;
-        text: "Songs, albums, artists";
+        text: Ui.online-name != "" ? "Search " + Ui.online-name : "Songs, albums, artists";
         ink: Tokens.room.muted;
     }
     if !Ui.searching && root.width > 300px: Line {

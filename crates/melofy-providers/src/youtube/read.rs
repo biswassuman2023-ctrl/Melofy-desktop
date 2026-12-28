@@ -112,6 +112,7 @@ pub fn header(page: &Value, id: &ItemId, kind: ItemKind) -> Option<Item> {
                 track_number: None,
                 duration: None,
                 artwork: picture(&header["thumbnail"]),
+                explicit: false,
             });
         }
     });
@@ -162,6 +163,15 @@ fn item(name: &str, row: &Value) -> Option<Item> {
         track_number: text(&row["index"]).and_then(|n| n.parse().ok()).filter(|_| kind == ItemKind::Track),
         duration: pieces.iter().find_map(|p| duration(&p.text)).filter(|_| kind == ItemKind::Track),
         artwork: picture(art),
+        explicit: is_explicit(row),
+    })
+}
+
+fn is_explicit(row: &Value) -> bool {
+    // Rows in lists and tiles on shelves have their badges in different places.
+    let badges = [&row["badges"], &row["subtitleBadges"]];
+    badges.into_iter().filter_map(Value::as_array).flatten().any(|badge| {
+        badge["musicInlineBadgeRenderer"]["icon"]["iconType"].as_str().is_some_and(|icon| icon.contains("EXPLICIT"))
     })
 }
 

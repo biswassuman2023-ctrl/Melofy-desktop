@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use melofy_api::{AlbumId, Command, LibraryStatus, MusicFolder, ScanProgress, Side, SongId, Timing};
+use melofy_api::{AlbumId, Between, Command, LibraryStatus, MusicFolder, ScanProgress, Side, Sleep, SongId, Timing};
 use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::app::App;
@@ -21,6 +21,17 @@ pub fn start_size(options: &Options) -> (f32, f32) {
         Some(Scene::Large) => (1920.0, 1080.0),
         _ => (1280.0, 800.0),
     })
+}
+
+/// Where test windows open: `MELOFY_TEST_PLACE=RIGHT,TOP` names their upper right corner in physical
+/// pixels, so that a wide one never reaches into the screen beside it.
+pub fn start_place(options: &Options) -> Option<(i32, i32)> {
+    let place = std::env::var("MELOFY_TEST_PLACE").ok()?;
+    let (right, top) = place.split_once(',')?;
+    let (right, top): (i32, i32) = (right.trim().parse().ok()?, top.trim().parse().ok()?);
+    let width = start_size(options).0 * options.test.scale_factor.unwrap_or(1.0);
+    // The invisible border of Windows counts as well.
+    Some((right - width.ceil() as i32 - 16, top))
 }
 
 pub fn start(app: &Rc<App>) {
@@ -176,6 +187,26 @@ fn show(app: &Rc<App>, scene: Scene) {
             app.go(Page::Settings);
         }
         Scene::About => app.open_setting("About"),
+        Scene::Playback => {
+            app.change(|s| s.between = Between::Blend);
+            app.open_setting("Playback");
+        }
+        Scene::Sound => app.open_setting("Sound"),
+        Scene::Equaliser => {
+            app.open_setting("Equaliser");
+            ui.invoke_shape_picked(5);
+        }
+        Scene::Outside => app.open_setting("Windows"),
+        Scene::Keyboard => app.open_setting("Keyboard"),
+        Scene::Timer => {
+            app.send(Command::Sleep(Some(Sleep::After(Duration::from_secs(29 * 60 + 30)))));
+            app.change(|s| s.speed = 1.25);
+            later(app, 200, |app| {
+                let window = app.window.window();
+                let size = window.size().to_logical(window.scale_factor());
+                app.ui().invoke_timer_menu(size.width - 220.0, app.window.get_bar_y() + 18.0);
+            });
+        }
         Scene::Search => app.open_search(Some("low")),
         Scene::Filtered => app.go_filtered(Page::Songs, "low"),
         Scene::Undo => app.say_undo("Lantern Street left the queue.", crate::app::Undo::Queue),

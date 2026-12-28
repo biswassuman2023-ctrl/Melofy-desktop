@@ -312,12 +312,6 @@ impl App {
     // ---- Which list ----------------------------------------------------------------------------
 
     /// Melofy opens with the front page of the online service, or with the albums without one.
-    pub fn start_page(&self) {
-        if self.library.online().is_some() {
-            self.collection.borrow_mut().page = Page::Online;
-        }
-    }
-
     fn hour(&self) -> u16 {
         // Two pictures of the same scene must be equal.
         if self.options.test.snapshot.is_some() { 20 } else { crate::local_hour() }

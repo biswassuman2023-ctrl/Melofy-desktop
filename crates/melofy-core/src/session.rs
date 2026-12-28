@@ -13,7 +13,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use melofy_api::*;
-use melofy_engine::{Config, Engine, Event, OpenSource, OutputBackend, Reason, State, Track, Warning};
+use melofy_engine::{Config, Engine, Event, OpenSource, OutputBackend, Reason, Sound, State, Track, Warning};
 
 use crate::queue::Queue;
 
@@ -29,6 +29,21 @@ const DRIFT: Duration = Duration::from_millis(15);
 /// Tickets of songs that may still be named by an event under way.
 const REMEMBERED: usize = 32;
 const START_VOLUME: f32 = 0.8;
+const PAUSE_BETWEEN: Duration = Duration::from_secs(1);
+/// The sleep timer turns the music down over this time.
+const FALL_ASLEEP: Duration = Duration::from_secs(12);
+const FALL_STEP: Duration = Duration::from_millis(100);
+/// Songs of this computer that are added at once when the queue has ended.
+const MORE_SONGS: usize = 25;
+/// Entries of the queue that are remembered for the next start.
+const KEEP_BEFORE: usize = 20;
+const KEEP_AFTER: usize = 200;
+/// The place in the song is remembered this often.
+const KEEP_PLACE: Duration = Duration::from_secs(15);
+const QUEUE: &str = "queue";
+const PLACE: &str = "queue place";
+/// A list of an earlier start, whose number means nothing any more.
+const LOST_LIST: PlaylistId = PlaylistId(u32::MAX);
 
 /// Finds the audio of a song. `None` for entries without audio.
 pub type Resolve = dyn Fn(SongId) -> Option<Arc<OpenSource>> + Send + Sync;
@@ -38,6 +53,7 @@ enum Message {
     Event(Event),
     /// The library has changed.
     Library,
+    Remember(Arc<dyn SettingStorage>),
     Quit,
 }
 
@@ -49,6 +65,8 @@ struct Growing {
     from: Option<usize>,
     /// The song that a radio began with, before the radio itself was there.
     radio: Option<SongId>,
+    /// Songs that are in the queue already are left out.
+    only_new: bool,
 }
 
 struct Published {
@@ -87,11 +105,12 @@ impl Session {
                 version: 0,
                 state: PlayState::Idle,
                 song: None,
-                position: PositionRef { position: Duration::ZERO, at: Instant::now(), running: false },
+                position: PositionRef { position: Duration::ZERO, at: Instant::now(), running: false, speed: 1.0 },
                 volume,
                 shuffle: false,
                 repeat: Repeat::Off,
                 notice: None,
+                sleep: None,
             })),
             queue: RwLock::default(),
             listeners: Mutex::default(),
@@ -126,9 +145,23 @@ impl Session {
             notices: 0,
             version: 0,
             queue_version: 0,
+            // Until the settings are known, nothing happens that nobody has asked for.
+            settings: Settings { autoplay: false, resume: false, device: None, ..Settings::default() },
+            storage: None,
+            place: None,
+            place_kept: Instant::now(),
+            tried: None,
+            sleep: None,
+            asleep: 1.0,
         };
         let thread = std::thread::Builder::new().name("melofy-session".into()).spawn(move || worker.run(&messages))?;
         Ok(Self { inbox, published, thread: Some(thread) })
+    }
+
+    /// Keeps the queue there from now on, and brings back the last one if the settings say so. Send
+    /// the settings first.
+    pub fn remember(&self, storage: Arc<dyn SettingStorage>) {
+        let _ = self.inbox.send(Message::Remember(storage));
     }
 }
 
@@ -143,6 +176,11 @@ impl Player for Session {
 
     fn queue(&self) -> Arc<QueueSnapshot> {
         self.published.queue.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn outputs(&self) -> Vec<OutputDevice> {
+        let found = melofy_engine::devices().into_iter();
+        found.map(|device| OutputDevice { id: device.id, name: device.name }).collect()
     }
 
     fn on_change(&self, notify: Box<dyn Fn() + Send + Sync>) {
@@ -175,6 +213,23 @@ fn problem(reason: Reason) -> Problem {
     }
 }
 
+fn sound(settings: &Settings) -> Sound {
+    Sound {
+        bands: settings.equaliser.then_some(settings.bands),
+        balance: settings.balance,
+        mono: settings.mono,
+        level: settings.same_loudness,
+        between: match settings.between {
+            Between::Gapless => melofy_engine::Between::Gapless,
+            Between::Blend => melofy_engine::Between::Blend(Duration::from_secs_f32(settings.blend_seconds)),
+            Between::Pause => melofy_engine::Between::Silence(PAUSE_BETWEEN),
+        },
+        speed: settings.speed,
+        skip_silence: settings.skip_silence,
+        soft_pause: settings.soft_pause,
+    }
+}
+
 struct Worker {
     engine: Engine,
     library: Arc<dyn Library>,
@@ -199,6 +254,17 @@ struct Worker {
     notices: u64,
     version: u64,
     queue_version: u64,
+    settings: Settings,
+    /// Where the queue is kept for the next start.
+    storage: Option<Arc<dyn SettingStorage>>,
+    /// The entry of an earlier start, and the place in it. Nothing is loaded for it yet.
+    place: Option<(EntryId, Duration)>,
+    place_kept: Instant,
+    /// The song for which similar ones were looked for already.
+    tried: Option<EntryId>,
+    sleep: Option<SleepTimer>,
+    /// How far the sleep timer has turned the music down. 1.0: not at all.
+    asleep: f32,
 }
 
 impl Worker {
@@ -212,19 +278,152 @@ impl Worker {
                 Ok(Message::Command(c)) => self.obey(c),
                 Ok(Message::Event(e)) => self.follow(e),
                 Ok(Message::Library) => self.grow(),
+                Ok(Message::Remember(storage)) => {
+                    if self.settings.resume && self.queue.current().is_none() {
+                        self.bring_back(&*storage);
+                    }
+                    self.storage = Some(storage);
+                }
                 Err(RecvTimeoutError::Timeout) => {}
-                Ok(Message::Quit) | Err(RecvTimeoutError::Disconnected) => return,
+                Ok(Message::Quit) | Err(RecvTimeoutError::Disconnected) => return self.keep_place(),
             }
+            self.watch_sleep();
             self.publish();
         }
     }
 
     fn patience(&self) -> Option<Duration> {
-        match self.state {
+        let usual = match self.state {
             State::Playing if self.engine.clock().running => Some(REANCHOR),
             State::Playing => Some(SOON),
             _ => None,
+        };
+        let Some(SleepTimer::At(end)) = self.sleep else { return usual };
+        let left = end.saturating_duration_since(Instant::now());
+        // Small steps while it becomes quieter, and otherwise just when that begins.
+        let step = left.checked_sub(FALL_ASLEEP).filter(|left| !left.is_zero()).unwrap_or(FALL_STEP);
+        Some(usual.map_or(step, |usual| usual.min(step)))
+    }
+
+    // ---- Sleep timer -------------------------------------------------------------------------
+
+    fn set_sleep(&mut self, sleep: Option<Sleep>) {
+        self.sleep = sleep.map(|sleep| match sleep {
+            Sleep::After(time) => SleepTimer::At(Instant::now() + time),
+            Sleep::EndOfSong => SleepTimer::EndOfSong,
+        });
+        self.wake();
+        // At the end of the song nothing may follow, or it may again.
+        self.plan_next();
+    }
+
+    fn wake(&mut self) {
+        self.asleep = 1.0;
+        self.engine.set_volume(gain(self.volume));
+    }
+
+    fn watch_sleep(&mut self) {
+        let Some(SleepTimer::At(end)) = self.sleep else { return };
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            self.sleep = None;
+            // The volume comes back with the next "play", when nobody hears the step.
+            self.pause();
+        } else if left < FALL_ASLEEP {
+            self.asleep = left.as_secs_f32() / FALL_ASLEEP.as_secs_f32();
+            self.engine.set_volume(gain(self.volume * self.asleep));
         }
+    }
+
+    // ---- The next start ----------------------------------------------------------------------
+
+    /// One line for the queue itself, then one for each entry.
+    fn keep_queue(&self) {
+        let Some(storage) = &self.storage else { return };
+        let (entries, at) = self.queue.around(KEEP_BEFORE, KEEP_AFTER);
+        let shuffle = if self.queue.shuffle { "shuffle" } else { "order" };
+        let repeat = match self.queue.repeat {
+            Repeat::Off => "off",
+            Repeat::All => "all",
+            Repeat::One => "one",
+        };
+        // Entries that cannot be named are left out, and must not move the current one.
+        let mut place = at;
+        let mut text = String::new();
+        for (i, entry) in entries.iter().enumerate() {
+            let origin = match entry.origin {
+                Origin::User => "user".into(),
+                Origin::Album(album) if !album.is_online() => format!("album {}", album.0),
+                Origin::Playlist(list) if !list.is_online() => format!("list {}", list.0),
+                Origin::Album(_) | Origin::Playlist(_) => "lost".into(),
+            };
+            match self.library.lasting_name(entry.song) {
+                Some(name) => text += &format!("\n{origin}|{name}"),
+                None if i < at => place -= 1,
+                None => {}
+            }
+        }
+        storage.save(QUEUE, format!("{place} {shuffle} {repeat}{text}"));
+        self.keep_place();
+    }
+
+    fn keep_place(&self) {
+        let Some(storage) = &self.storage else { return };
+        let place = match (self.loaded, self.place) {
+            (Some(_), _) => self.engine.clock().position,
+            (None, Some((_, place))) => place,
+            (None, None) => Duration::ZERO,
+        };
+        storage.save(PLACE, place.as_millis().to_string());
+    }
+
+    fn bring_back(&mut self, storage: &dyn SettingStorage) {
+        let Some(text) = storage.load(QUEUE) else { return };
+        let mut lines = text.lines();
+        let mut head = lines.next().unwrap_or_default().split(' ');
+        let at: usize = head.next().and_then(|at| at.parse().ok()).unwrap_or(0);
+        let shuffle = head.next() == Some("shuffle");
+        let repeat = match head.next() {
+            Some("all") => Repeat::All,
+            Some("one") => Repeat::One,
+            _ => Repeat::Off,
+        };
+        let (mut songs, mut place) = (Vec::new(), None);
+        for (i, line) in lines.enumerate() {
+            let Some((origin, name)) = line.split_once('|') else { continue };
+            // Files may be gone since then.
+            let Some(song) = self.library.song_named(name) else { continue };
+            let number = |prefix: &str| origin.strip_prefix(prefix).and_then(|number| number.parse().ok());
+            let origin = match (number("album "), number("list ")) {
+                (Some(album), _) => Origin::Album(AlbumId(album)),
+                (_, Some(list)) => Origin::Playlist(PlaylistId(list)),
+                _ if origin == "user" => Origin::User,
+                _ => Origin::Playlist(LOST_LIST),
+            };
+            if i == at {
+                place = Some(songs.len());
+            }
+            songs.push((song, origin));
+        }
+        self.queue.shuffle = shuffle;
+        self.queue.repeat = repeat;
+        self.queue.restore(&songs, place.unwrap_or(0));
+        let stored = storage.load(PLACE).and_then(|text| text.parse().ok()).map(Duration::from_millis);
+        // The place belongs to the song that was playing, not to one that takes its turn.
+        let from = stored.filter(|_| place.is_some()).unwrap_or_default();
+        self.place = self.queue.current().map(|entry| (entry.id, from));
+    }
+
+    fn configure(&mut self, new: Settings) {
+        let old = std::mem::replace(&mut self.settings, new);
+        self.engine.set_sound(sound(&self.settings));
+        if old.device != self.settings.device {
+            self.engine.set_device(self.settings.device.as_ref().map(|device| device.id.clone()));
+        }
+        if self.settings.autoplay && !old.autoplay {
+            self.tried = None;
+        }
+        self.plan_next();
     }
 
     // ---- Commands ----------------------------------------------------------------------------
@@ -259,6 +458,8 @@ impl Worker {
             Command::ClearUpcoming => {
                 self.growing = None;
                 self.queue.clear_upcoming();
+                // Who wants nothing to follow gets no similar songs either.
+                self.tried = self.queue.current().map(|entry| entry.id);
                 self.plan_next();
             }
             Command::UndoQueue => {
@@ -289,24 +490,36 @@ impl Worker {
                     None => self.engine.seek(Duration::ZERO),
                 }
             }
-            Command::SeekTo(to) => self.engine.seek(to),
+            Command::SeekTo(to) => self.seek(to),
             Command::SeekBy(seconds) => {
-                let now = self.engine.clock().position;
+                let now = self.place.map_or_else(|| self.engine.clock().position, |(_, place)| place);
                 let by = Duration::from_secs(u64::from(seconds.unsigned_abs()));
-                self.engine.seek(if seconds < 0 { now.saturating_sub(by) } else { now + by });
+                self.seek(if seconds < 0 { now.saturating_sub(by) } else { now + by });
             }
+            Command::Configure(settings) => self.configure(*settings),
+            Command::Sleep(sleep) => self.set_sleep(sleep),
             Command::SetVolume(v) => {
                 self.volume = if v.is_finite() { v.clamp(0.0, 1.0) } else { self.volume };
-                self.engine.set_volume(gain(self.volume));
+                self.engine.set_volume(gain(self.volume * self.asleep));
             }
             Command::SetShuffle(on) => {
                 self.queue.set_shuffle(on);
                 self.plan_next();
+                self.keep_queue();
             }
             Command::SetRepeat(repeat) => {
                 self.queue.set_repeat(repeat);
                 self.plan_next();
+                self.keep_queue();
             }
+        }
+    }
+
+    fn seek(&mut self, to: Duration) {
+        match &mut self.place {
+            // Not loaded yet: it will begin there.
+            Some((_, place)) => *place = to,
+            None => self.engine.seek(to),
         }
     }
 
@@ -317,7 +530,7 @@ impl Worker {
     fn play_playlist(&mut self, list: PlaylistId, from: Option<usize>) {
         let songs = self.library.playlist_songs(list);
         self.start_list(&songs, Origin::Playlist(list), from);
-        self.growing = Some(Growing { list, known: songs.len(), from, radio: None });
+        self.growing = Some(Growing { list, known: songs.len(), from, radio: None, only_new: false });
         self.grow();
     }
 
@@ -326,8 +539,45 @@ impl Worker {
             return self.start_list(&[song], Origin::User, Some(0));
         };
         self.start_list(&[song], Origin::Playlist(list), Some(0));
-        self.growing = Some(Growing { list, known: 1, from: None, radio: Some(song) });
+        self.growing = Some(Growing { list, known: 1, from: None, radio: Some(song), only_new: false });
         self.grow();
+    }
+
+    /// The queue ends with the current song: finds similar ones, once for each song. True if some
+    /// were added at once; songs of the online service follow later.
+    fn find_more(&mut self) -> bool {
+        let Some(entry) = self.queue.current() else { return false };
+        let wanted = self.settings.autoplay && self.queue.repeat == Repeat::Off && self.growing.is_none();
+        if !wanted || self.tried == Some(entry.id) {
+            return false;
+        }
+        self.tried = Some(entry.id);
+        if entry.song.is_online() {
+            if let Some(list) = self.library.online().and_then(|online| online.radio(entry.song)) {
+                let radio = Some(entry.song);
+                self.growing = Some(Growing { list, known: 1, from: None, radio, only_new: true });
+                self.grow();
+            }
+            return false;
+        }
+        let Some(song) = self.library.song(entry.song) else { return false };
+        let others = |list: Arc<[SongId]>, queue: &Queue| -> Vec<SongId> {
+            list.iter().copied().filter(|id| !queue.holds(*id)).collect()
+        };
+        let mut same = others(self.library.songs(&song.artist, Sort::default()), &self.queue);
+        same.retain(|id| self.library.song(*id).is_some_and(|other| other.artist == song.artist && other.playable));
+        let mut rest = others(self.library.songs("", Sort::default()), &self.queue);
+        let mut more = Vec::new();
+        while more.len() < MORE_SONGS {
+            // Every second one by the same artist, as long as there are any.
+            let from = if more.len() % 2 == 0 && !same.is_empty() || rest.is_empty() { &mut same } else { &mut rest };
+            let Some(found) = self.queue.any_of(from) else { break };
+            if !more.contains(&found) && self.has_audio(found) {
+                more.push(found);
+            }
+        }
+        self.queue.extend(&more, Origin::Playlist(LOST_LIST));
+        !more.is_empty()
     }
 
     /// Takes over what has arrived of the list that plays.
@@ -342,8 +592,10 @@ impl Worker {
             if let Some(song) = growing.radio.take() {
                 growing.known = usize::from(songs.first() == Some(&song));
             }
-            if let Some(new) = songs.get(growing.known..).filter(|new| !new.is_empty()) {
-                self.queue.extend(new, Origin::Playlist(growing.list));
+            let mut new = songs.get(growing.known..).unwrap_or_default().to_vec();
+            new.retain(|song| !growing.only_new || !self.queue.holds(*song));
+            if !new.is_empty() {
+                self.queue.extend(&new, Origin::Playlist(growing.list));
                 self.plan_next();
             }
         }
@@ -388,6 +640,9 @@ impl Worker {
 
     fn play(&mut self) {
         self.wants_play = true;
+        if self.asleep < 1.0 {
+            self.wake();
+        }
         if self.loaded.is_some() {
             self.engine.play();
         } else if self.queue.current().is_some() {
@@ -402,6 +657,7 @@ impl Worker {
     fn pause(&mut self) {
         self.wants_play = false;
         self.engine.pause();
+        self.keep_place();
     }
 
     fn stop(&mut self) {
@@ -412,14 +668,21 @@ impl Worker {
         self.wants_play = false;
     }
 
-    fn track(&mut self, entry: QueueEntry) -> Option<Track> {
+    /// True if both stand side by side on an album.
+    fn follows(&self, before: Option<QueueEntry>, entry: QueueEntry) -> bool {
+        let song = |id| self.library.song(id);
+        let Some((a, b)) = before.and_then(|before| song(before.song)).zip(song(entry.song)) else { return false };
+        a.album == b.album && a.album_title == b.album_title && a.track > 0 && b.track == a.track + 1
+    }
+
+    fn track(&mut self, entry: QueueEntry, follows: bool) -> Option<Track> {
         let open = (self.resolve)(entry.song)?;
         self.last_ticket += 1;
         self.tickets.push_back((self.last_ticket, entry.id));
         if self.tickets.len() > REMEMBERED {
             self.tickets.pop_front();
         }
-        Some(Track { ticket: self.last_ticket, open })
+        Some(Track { ticket: self.last_ticket, open, follows })
     }
 
     /// Hands the current entry to the engine.
@@ -428,10 +691,11 @@ impl Worker {
         let prepared = self.next.filter(|n| n.1 == entry.id);
         let track = match prepared {
             // The engine keeps its prepared song when it sees the same ticket again.
-            Some((ticket, _)) => (self.resolve)(entry.song).map(|open| Track { ticket, open }),
-            None => self.track(entry),
+            Some((ticket, _)) => (self.resolve)(entry.song).map(|open| Track { ticket, open, follows: false }),
+            None => self.track(entry, false),
         };
         self.next = None;
+        let from = self.place.take().filter(|(id, _)| *id == entry.id).map_or(Duration::ZERO, |(_, place)| place);
         let Some(track) = track else {
             // An entry without audio is shown, but cannot play.
             self.stop();
@@ -443,7 +707,7 @@ impl Worker {
         if !and_play {
             self.engine.pause();
         }
-        self.engine.load(track, Duration::ZERO);
+        self.engine.load(track, from);
         if and_play {
             self.engine.play();
         }
@@ -454,7 +718,11 @@ impl Worker {
     fn plan_next(&mut self) {
         let Some(loaded) = self.loaded else { return };
         loop {
-            let wanted = self.queue.following();
+            let last = self.sleep == Some(SleepTimer::EndOfSong);
+            let mut wanted = self.queue.following().filter(|_| !last);
+            if wanted.is_none() && !last && self.find_more() {
+                wanted = self.queue.following();
+            }
             let same = match (wanted, self.next) {
                 // Repeating one song needs a new ticket each time it starts.
                 (Some(w), Some(n)) => w.id == n.1 && n.0 != loaded.0,
@@ -469,7 +737,8 @@ impl Worker {
                 self.engine.set_next(None);
                 return;
             };
-            match self.track(entry) {
+            let follows = self.follows(self.queue.current(), entry);
+            match self.track(entry, follows) {
                 Some(track) => {
                     self.next = Some((track.ticket, entry.id));
                     self.engine.set_next(Some(track));
@@ -539,6 +808,16 @@ impl Worker {
                 }
                 self.plan_next();
             }
+            Event::Ended if self.sleep == Some(SleepTimer::EndOfSong) => {
+                self.sleep = None;
+                self.loaded = None;
+                self.wants_play = false;
+                // The next song waits at its beginning.
+                if let Some(entry) = self.queue.following() {
+                    self.queue.go_to(entry.id);
+                    self.place = self.queue.current().map(|entry| (entry.id, Duration::ZERO));
+                }
+            }
             Event::Ended => {
                 let played = self.loaded.take().is_some();
                 self.wants_play = played && self.growing.is_some();
@@ -587,6 +866,8 @@ impl Worker {
         }
         self.queue_version += 1;
         *slot = Arc::new(QueueSnapshot { version: self.queue_version, current, upcoming: upcoming.into() });
+        drop(slot);
+        self.keep_queue();
         true
     }
 
@@ -594,15 +875,23 @@ impl Worker {
         let old = self.published.player.read().unwrap_or_else(PoisonError::into_inner).clone();
         let clock = self.engine.clock();
         let ours = clock.ticket.is_some() && clock.ticket == self.loaded.map(|l| l.0);
+        // A song of an earlier start waits where it was left.
+        let waiting = self.place.filter(|_| self.loaded.is_none()).map(|(_, place)| place);
         let position = PositionRef {
             // Between two songs, the clock may already or still belong to the other one.
-            position: if ours { clock.position } else { Duration::ZERO },
+            position: if ours { clock.position } else { waiting.unwrap_or_default() },
             at: Instant::now(),
             running: ours && clock.running,
+            speed: self.settings.speed,
         };
+        if self.place_kept.elapsed() > KEEP_PLACE && (position.running || self.state == State::Paused) {
+            self.place_kept = Instant::now();
+            self.keep_place();
+        }
         let state = match (self.loaded, self.wants_play, self.state) {
             // The last known song has ended, and more of the list is on its way.
             (None, true, _) if self.growing.is_some() => PlayState::Buffering,
+            (None, ..) if waiting.is_some() => PlayState::Paused,
             (None, ..) => PlayState::Idle,
             (_, false, _) => PlayState::Paused,
             (_, true, State::Playing) => PlayState::Playing,
@@ -619,7 +908,9 @@ impl Worker {
             && old.shuffle == self.queue.shuffle
             && old.repeat == self.queue.repeat
             && old.notice.as_ref().map(|n| n.serial) == notice
+            && old.sleep == self.sleep
             && old.position.running == position.running
+            && old.position.speed == position.speed
             && old.position.now().abs_diff(position.position) < DRIFT
         {
             return false;
@@ -638,6 +929,7 @@ impl Worker {
             shuffle: self.queue.shuffle,
             repeat: self.queue.repeat,
             notice: self.notice.clone(),
+            sleep: self.sleep,
         };
         *self.published.player.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(new);
         true

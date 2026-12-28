@@ -45,10 +45,16 @@ pub enum Scene {
     Compact,
     Large,
     Empty,
+    Playback,
+    Sound,
+    Equaliser,
+    Outside,
+    Keyboard,
+    Timer,
 }
 
 impl Scene {
-    pub const ALL: [(&'static str, Scene); 31] = [
+    pub const ALL: [(&'static str, Scene); 37] = [
         ("albums", Scene::Albums),
         ("album-open", Scene::AlbumOpen),
         ("home", Scene::Home),
@@ -80,6 +86,12 @@ impl Scene {
         ("compact", Scene::Compact),
         ("large", Scene::Large),
         ("empty", Scene::Empty),
+        ("playback", Scene::Playback),
+        ("sound", Scene::Sound),
+        ("equaliser", Scene::Equaliser),
+        ("outside", Scene::Outside),
+        ("keyboard", Scene::Keyboard),
+        ("timer", Scene::Timer),
     ];
 }
 
@@ -104,6 +116,11 @@ pub struct Options {
     pub floating: Option<bool>,
     /// `None` decides by the size of the screen.
     pub renderer: Option<Renderer>,
+    /// Name of this Melofy among several, for the media controls, the icon beside the clock and a
+    /// second start. Without it, the window stays alone.
+    pub key: Option<String>,
+    /// Starts without the window, as an icon beside the clock.
+    pub tray: bool,
     pub test: TestOptions,
 }
 
@@ -158,10 +175,12 @@ impl Options {
                            playlist queue menu sort settings about search filtered undo
                            scanning away names strip lyrics lyrics-side lyrics-line
                            lyrics-long lyrics-scripts lyrics-none compact large empty
+                           playback sound equaliser outside keyboard timer
   --menu left|floating     instead of the settings
   --appearance light|dark  instead of the settings
   --reduced-motion on|off  instead of the settings
   --renderer femtovg|software
+  --tray                   start as an icon beside the clock, without the window
   --snapshot FILE.png      write the window to a file, then quit
   --settle MS              wait before the snapshot (900)
   --scale FACTOR           for example 1.5
@@ -196,6 +215,7 @@ impl Options {
                 "--reduced-motion" => options.reduced_motion = Some(value()? == "on"),
                 "--menu" => options.floating = Some(value()? == "floating"),
                 "--appearance" => options.light = Some(value()? == "light"),
+                "--tray" => options.tray = true,
                 "--renderer" => {
                     options.renderer = Some(match value()?.as_str() {
                         "femtovg" => Renderer::FemtoVg,

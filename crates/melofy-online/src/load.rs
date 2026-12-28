@@ -88,7 +88,7 @@ impl Shared {
         let _ = self.orders.lock().unwrap_or_else(PoisonError::into_inner).send(id);
     }
 
-    fn changed(&self) {
+    pub fn changed(&self) {
         self.version.fetch_add(1, Ordering::AcqRel);
         // Not called under the lock: a listener may ask for the library.
         let listeners = self.listeners.lock().unwrap_or_else(PoisonError::into_inner).clone();

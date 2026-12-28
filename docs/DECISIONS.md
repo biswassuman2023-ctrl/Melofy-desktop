@@ -27,7 +27,12 @@ What was decided during the work, and why. The 18 basic decisions about language
 - **Padding is our own work.** Symphonia trims MP3 but not AAC or ALAC in M4A, and leaves the start delay of Ogg Opus in. The engine reads the edit list, the iTunes gapless tag and the Opus header itself.
 - **The volume slider follows loudness:** gain = position to the power 1.661, so half the way sounds half as loud (10 dB).
 
+- **Equaliser, balance and speed work behind the ring buffer.** Before it, each change would be heard a quarter of a second late, or everything would have to be decoded again.
+- **Same loudness is on from the start,** with limits of -15 and +6 dB and a soft limiter, because online songs differ by more than 10 dB.
+- **Songs of one album are never mixed or parted,** whatever is set: their order and their gaps belong to the album.
+
 ### Queue
+- **Similar songs follow only when the queue has ended,** and only ones that were not in it.
 - Switching shuffle off keeps the songs already played and goes on in the original order after the current song.
 - Songs that cannot be opened are skipped and leave the round, so a list of broken songs with repeat ends instead of turning for ever.
 - Silent entries of the generated library say that they have no sound.
@@ -40,6 +45,10 @@ What was decided during the work, and why. The 18 basic decisions about language
 - **No drawing hook in normal use.** Slint's FemtoVG renderer may rebuild its pipelines with a hook ([issue 12030](https://github.com/slint-ui/slint/issues/12030)). Only the measuring switch `--frames` uses one.
 - **Rows are models of visible lines only.** 50,000 songs never become 50,000 elements.
 - **Slint cuts text at its own box.** Every text that can show a name gets a higher box, otherwise Hindi and Bengali lose their upper signs.
+
+### Windows
+- **Closing ends Melofy** unless the user wants it to go on beside the clock. A program that stays without being asked is a surprise.
+- **The search asks YouTube Music for published songs first** and for everything else when these are there. So official recordings stand on top, and typing causes one question for each pause, not two.
 
 ### Library
 - **Reading only.** Music folders are never written to. Forgetting a folder removes its songs from the database, not from the disk.

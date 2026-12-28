@@ -2,11 +2,12 @@
 
 use std::rc::Rc;
 
-use melofy_api::{Appearance, MenuPlace, Motion, Settings};
+use melofy_api::{Appearance, BAND_RANGE, BANDS, BLENDS, Between, MenuPlace, Motion, Settings, StartPage};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
-use crate::app::App;
+use crate::app::{App, post};
 use crate::collection::Page;
+use crate::desk::{RATES, SIZES, nearest};
 use crate::menus::Action;
 use crate::search::fits;
 use crate::{SettingLine, Tokens, Ui, music};
@@ -14,10 +15,72 @@ use crate::{SettingLine, Tokens, Ui, music};
 const NARROW: f32 = 592.0;
 const HEADING: f32 = 64.0;
 
+/// The parts of the settings, one of which is open. Each is also a heading while something is
+/// searched.
+const GROUPS: [&str; 8] = ["Appearance", "Playback", "Sound", "Equaliser", "Windows", "Folders", "Keyboard", "About"];
+
+/// Well-known shapes of the equaliser, in decibels from the deepest band to the highest.
+const SHAPES: [(&str, [f32; BANDS]); 10] = [
+    ("Flat", [0.0; BANDS]),
+    ("Bass", [6.0, 5.0, 4.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+    ("Less bass", [-6.0, -5.0, -4.0, -2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+    ("Treble", [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 4.0, 5.0, 6.0]),
+    ("Voice", [-3.0, -2.0, -1.0, 1.0, 3.0, 4.0, 3.0, 2.0, 0.0, -1.0]),
+    ("Rock", [4.0, 3.0, 2.0, 0.0, -1.0, -1.0, 1.0, 2.0, 3.0, 4.0]),
+    ("Pop", [-1.0, 0.0, 2.0, 3.0, 3.0, 2.0, 0.0, -1.0, -1.0, -1.0]),
+    ("Electronic", [5.0, 4.0, 1.0, 0.0, -2.0, 1.0, 0.0, 1.0, 4.0, 5.0]),
+    ("Classical", [3.0, 2.0, 1.0, 1.0, -1.0, -1.0, 0.0, 1.0, 2.0, 3.0]),
+    ("Jazz", [2.0, 2.0, 1.0, 2.0, -2.0, -2.0, 0.0, 1.0, 3.0, 4.0]),
+];
+
+const KEYS: [(&str, &str); 24] = [
+    ("Search", "Ctrl+K"),
+    ("Search, from any list", "Just type"),
+    ("Play or pause", "Space"),
+    ("Next song", "Ctrl+→"),
+    ("Previous song", "Ctrl+←"),
+    ("Five seconds back or on, in the full player", "← →"),
+    ("Albums, songs, artists, playlists, home", "Ctrl+1 to 5"),
+    ("Settings", "Ctrl+,"),
+    ("Up next", "Ctrl+J"),
+    ("Lyrics", "Ctrl+L"),
+    ("Full player", "F11"),
+    ("Mini player", "Ctrl+Shift+M"),
+    ("Back", "Alt+←"),
+    ("Close what is open", "Esc"),
+    ("Play, or open", "Enter"),
+    ("Open an album in its place", "Shift+Enter"),
+    ("Choose several", "Shift+arrows"),
+    ("Choose everything", "Ctrl+A"),
+    ("Options of a row", "Shift+F10"),
+    ("Larger", "Ctrl++"),
+    ("Smaller", "Ctrl+-"),
+    ("Usual size", "Ctrl+0"),
+    ("Find a setting", "Ctrl+F"),
+    ("This list", "F1"),
+];
+
 impl App {
     pub fn wire_settings(self: &Rc<Self>, ui: &Ui) {
         ui.set_version(env!("CARGO_PKG_VERSION").into());
         ui.on_setting_edited(self.on(|app, _: SharedString| app.show_settings()));
+        ui.set_setting_groups(names(&GROUPS));
+        ui.set_bands(ModelRc::from(self.bands.clone()));
+        ui.set_shapes(names(&SHAPES.map(|(name, _)| name)));
+        ui.on_setting_show(self.on(|app, at: i32| app.open_setting(GROUPS[at.clamp(0, 7) as usize])));
+        let band = self.on(|app, (at, value): (i32, f32)| {
+            // Whole decibels: the ear hears no less, and each step is stored.
+            let value = (value * 2.0 * BAND_RANGE - BAND_RANGE).round();
+            if app.settings.borrow().bands.get(at as usize).is_some_and(|old| *old != value) {
+                app.change(|s| (s.bands[at as usize], s.equaliser) = (value, true));
+            }
+        });
+        ui.on_band_moved(move |at, value| band((at, value)));
+        ui.on_shape_picked(self.on(|app, at: i32| {
+            if let Some((_, bands)) = SHAPES.get(at as usize) {
+                app.change(|s| (s.bands, s.equaliser) = (*bands, true));
+            }
+        }));
         let choose = self.on(|app, (id, at): (SharedString, i32)| {
             app.change(|s| match (&*id, at) {
                 ("colours", at) => {
@@ -26,20 +89,43 @@ impl App {
                 ("menu", at) => s.menu = [MenuPlace::Left, MenuPlace::Floating][at as usize % 2],
                 ("movement", at) => s.motion = [Motion::System, Motion::Full, Motion::Less][at as usize % 3],
                 ("volume", at) => s.keep_volume = at == 0,
+                ("size", at) => s.zoom = SIZES[at as usize % SIZES.len()],
+                ("speed", at) => s.speed = RATES[at as usize % RATES.len()],
+                ("between", at) => s.between = [Between::Gapless, Between::Blend, Between::Pause][at as usize % 3],
+                ("start page", at) => s.start_page = PAGES[at as usize % PAGES.len()],
                 _ => {}
             });
         });
         ui.on_setting_choose(move |id, at| choose((id, at)));
-        ui.on_setting_switch(|_| {});
+        ui.on_setting_switch(self.on(|app, id: SharedString| {
+            app.change(|s| {
+                if let Some(value) = switch(s, &id) {
+                    *value = !*value;
+                }
+            });
+        }));
         let slide = self.on(|app, (id, value): (SharedString, f32)| {
-            if id == "start volume" {
-                app.change(|s| s.start_volume = value);
-            }
+            app.change(|s| match &*id {
+                "start volume" => s.start_volume = value,
+                "blend" => s.blend_seconds = (BLENDS.start() + value * (BLENDS.end() - BLENDS.start())).round(),
+                // A little beside the middle is meant to be the middle.
+                "balance" if (value - 0.5).abs() < 0.04 => s.balance = 0.0,
+                "balance" => s.balance = value * 2.0 - 1.0,
+                _ => {}
+            });
         });
         ui.on_setting_slide(move |id, value| slide((id, value)));
         ui.on_setting_act(self.on(|app, id: SharedString| match &*id {
             "add folder" => app.choose_folder(),
             "look" => app.act(Action::Rescan),
+            "device" => app.change(|s| s.device = None),
+            device if device.starts_with("device ") => {
+                let number = device["device ".len()..].parse::<usize>().ok();
+                let found = number.and_then(|number| app.outputs.borrow().get(number).cloned());
+                if found.is_some() {
+                    app.change(|s| s.device = found);
+                }
+            }
             folder => {
                 if let Some(number) = folder.strip_prefix("folder ").and_then(|number| number.parse().ok()) {
                     app.forget_folder(number);
@@ -56,6 +142,7 @@ impl App {
         let new = self.preferences.get();
         let old = self.settings.replace(new.clone());
         self.settings_changed();
+        self.pass_on(&old, &new);
         if old.album_sort != new.album_sort || old.song_sort != new.song_sort {
             self.load_list(false);
         } else if old.song_columns != new.song_columns {
@@ -101,11 +188,24 @@ impl App {
     pub fn open_setting(self: &Rc<Self>, group: &str) {
         let ui = self.ui();
         ui.set_setting_query(SharedString::new());
+        self.setting_group.set(GROUPS.iter().position(|name| *name == group).unwrap_or(0));
         self.go(Page::Settings);
         self.show_settings();
-        let line = self.setting_model.iter().find(|line| line.kind == 0 && line.title == group);
-        ui.set_settings_target(line.map_or(0.0, |line| line.y));
         ui.set_settings_serial(ui.get_settings_serial() + 1);
+        self.ask_outputs();
+    }
+
+    /// Headphones come and go, so they are asked for each time the settings open.
+    pub fn ask_outputs(&self) {
+        let player = self.player.clone();
+        // Without the thread the list shows the usual output only.
+        let _ = std::thread::Builder::new().name("melofy-outputs".into()).spawn(move || {
+            let found = player.outputs();
+            post(move |app| {
+                app.outputs.replace(found);
+                app.show_settings();
+            });
+        });
     }
 
     pub fn show_settings(&self) {
@@ -118,16 +218,31 @@ impl App {
         drop(state);
         let settings = self.settings.borrow().clone();
         let typed = ui.get_setting_query();
+        let all = !typed.trim().is_empty();
+        let open = GROUPS[self.setting_group.get()];
+        ui.set_setting_group(if all { -1 } else { self.setting_group.get() as i32 });
+        ui.set_equaliser(settings.equaliser);
+        for (at, band) in settings.bands.iter().enumerate() {
+            let height = (band + BAND_RANGE) / (2.0 * BAND_RANGE);
+            if self.bands.row_data(at) != Some(height) {
+                self.bands.set_row_data(at, height);
+            }
+        }
+        ui.set_shape(SHAPES.iter().position(|(_, bands)| *bands == settings.bands).map_or(-1, |at| at as i32));
         let list = self.setting_lines(&settings);
 
         // A heading appears with the first line below it that fits.
+        let mut group = SharedString::new();
         let (mut lines, mut heading, mut y): (Vec<SettingLine>, Option<SettingLine>, f32) = (Vec::new(), None, 0.0);
         for (line, also) in list {
             if line.kind == 0 {
-                heading = Some(line);
+                group = line.title.clone();
+                heading = all.then_some(line);
                 continue;
             }
-            let group = heading.as_ref().or(lines.iter().rev().find(|l| l.kind == 0)).map_or("", |l| &l.title);
+            if !all && group != open {
+                continue;
+            }
             if !fits(&typed, &format!("{} {} {group} {also}", line.title, line.note)) {
                 continue;
             }
@@ -144,7 +259,7 @@ impl App {
         ui.set_settings(ModelRc::from(self.setting_model.clone()));
     }
 
-    /// Every line with words that find it as well. Later phases add their groups here.
+    /// Every line with words that find it as well.
     fn setting_lines(&self, s: &Settings) -> Vec<(SettingLine, &'static str)> {
         let blank = SettingLine::default;
         let heading = |title: &str| SettingLine { title: title.into(), ..blank() };
@@ -163,6 +278,23 @@ impl App {
             title: title.into(),
             note: note.into(),
             action: action.into(),
+            ..blank()
+        };
+        let switch = |id: &str, title: &str, note: &str, on: bool| SettingLine {
+            kind: 2,
+            id: id.into(),
+            title: title.into(),
+            note: note.into(),
+            on,
+            ..blank()
+        };
+        let slider = |id: &str, title: &str, value: f32, step: f32, text: String| SettingLine {
+            kind: 3,
+            id: id.into(),
+            title: title.into(),
+            value,
+            step,
+            value_text: text.into(),
             ..blank()
         };
         let mut lines = vec![
@@ -201,9 +333,104 @@ impl App {
                 ),
                 "motion animation",
             ),
+            (
+                choice(
+                    "size",
+                    "Size of everything",
+                    "",
+                    &["80 %", "90 %", "100 %", "110 %", "125 %", "150 %"],
+                    nearest(&SIZES, s.zoom),
+                ),
+                "zoom larger smaller text scale",
+            ),
+            (heading("Playback"), ""),
+            (
+                choice(
+                    "between",
+                    "Between two songs",
+                    "Songs of one album always follow each other without a gap.",
+                    &["No gap", "Crossfade", "Short pause"],
+                    match s.between {
+                        Between::Gapless => 0,
+                        Between::Blend => 1,
+                        Between::Pause => 2,
+                    },
+                ),
+                "gapless blend silence",
+            ),
         ];
+        if s.between == Between::Blend {
+            let value = (s.blend_seconds - BLENDS.start()) / (BLENDS.end() - BLENDS.start());
+            let step = 1.0 / (BLENDS.end() - BLENDS.start());
+            let text = format!("{} s", s.blend_seconds.round());
+            lines.push((slider("blend", "Length of the crossfade", value, step, text), "blend seconds"));
+        }
+        lines.extend([
+            (
+                choice(
+                    "speed",
+                    "Speed",
+                    "The pitch of the music stays the same.",
+                    &["0.5×", "0.75×", "1×", "1.25×", "1.5×", "2×"],
+                    nearest(&RATES, s.speed),
+                ),
+                "tempo fast slow",
+            ),
+            (
+                switch("autoplay", "Go on with similar songs", "When the queue has ended.", s.autoplay),
+                "autoplay radio endless",
+            ),
+            (
+                switch("resume", "Continue where you stopped", "The queue and the place in the song.", s.resume),
+                "restart remember start",
+            ),
+            (
+                switch(
+                    "silence",
+                    "Skip silence at the end",
+                    "The next song starts as soon as the music ends.",
+                    s.skip_silence,
+                ),
+                "quiet trim",
+            ),
+            (switch("soft", "Soft pause", "The music fades out and in instead of breaking off.", s.soft_pause), "fade"),
+            (
+                switch(
+                    "explicit",
+                    "Hide explicit songs",
+                    "In the search and in lists of YouTube Music.",
+                    s.hide_explicit,
+                ),
+                "clean words children",
+            ),
+        ]);
+        self.sound_lines(s, &mut lines);
+        lines.push((heading("Windows"), ""));
+        lines.push((
+            choice(
+                "start page",
+                "Open Melofy with",
+                "",
+                &["Home", "Albums", "Songs", "Artists", "Playlists"],
+                PAGES.iter().position(|page| *page == s.start_page).unwrap_or(0),
+            ),
+            "start page first",
+        ));
+        lines.push((
+            switch(
+                "tray",
+                "Keep playing when the window is closed",
+                "Melofy stays as an icon beside the clock.",
+                s.tray,
+            ),
+            "tray background close notification",
+        ));
+        lines.push((
+            switch("autostart", "Start with Windows", "Melofy waits as an icon beside the clock.", s.autostart),
+            "autostart boot login tray",
+        ));
         if let Some(status) = self.status() {
-            lines.push((heading("Music folders"), ""));
+            lines.push((heading("Folders"), ""));
             for (number, folder) in status.folders.iter().enumerate() {
                 let line = SettingLine {
                     kind: 4,
@@ -214,7 +441,7 @@ impl App {
                     action: "Forget".into(),
                     ..blank()
                 };
-                lines.push((line, "library"));
+                lines.push((line, "library music"));
             }
             lines.push((
                 action("add folder", "Add a music folder", "Melofy only reads there and changes nothing.", "Choose"),
@@ -225,32 +452,98 @@ impl App {
                 lines.push((action("look", "Look for new songs", note, "Look now"), "library rescan update"));
             }
         }
-        lines.push((heading("Sound"), ""));
-        lines.push((
-            choice(
-                "volume",
-                "Volume at the start",
-                "",
-                &["As last time", "Always the same"],
-                usize::from(!s.keep_volume),
-            ),
-            "loud",
-        ));
-        if !s.keep_volume {
-            let line = SettingLine {
-                kind: 3,
-                id: "start volume".into(),
-                title: "Start with".into(),
-                value: s.start_volume,
-                value_text: slint::format!("{} %", (s.start_volume * 100.0).round()),
-                ..blank()
-            };
-            lines.push((line, "volume loud"));
-        }
+        lines.push((heading("Keyboard"), ""));
+        lines.extend(KEYS.map(|(what, keys)| {
+            (SettingLine { kind: 10, title: what.into(), value_text: keys.into(), ..blank() }, "shortcut shortcuts")
+        }));
         lines.push((heading("About"), ""));
         lines.push((SettingLine { kind: 6, title: "Melofy".into(), ..blank() }, "version licence slint help"));
         lines
     }
+
+    /// The groups about sound.
+    fn sound_lines(&self, s: &Settings, lines: &mut Vec<(SettingLine, &'static str)>) {
+        let line = |kind: i32, id: &str, title: &str, note: &str| SettingLine {
+            kind,
+            id: id.into(),
+            title: title.into(),
+            note: note.into(),
+            ..SettingLine::default()
+        };
+        let slider = |id: &str, title: &str, value: f32, step: f32, text: String| SettingLine {
+            value,
+            step,
+            value_text: text.into(),
+            ..line(3, id, title, "")
+        };
+        lines.push((line(0, "", "Sound", ""), ""));
+        let note = "Quiet songs become louder and loud ones quieter.";
+        lines.push((
+            SettingLine { on: s.same_loudness, ..line(2, "loudness", "Same loudness for all songs", note) },
+            "volume normalise normalize level",
+        ));
+        lines.push((SettingLine { on: s.mono, ..line(2, "mono", "Mono", "Both sides play the same.") }, "one ear"));
+        let place = (s.balance + 1.0) / 2.0;
+        lines.push((slider("balance", "Left and right", place, 0.05, balance(s.balance)), "balance"));
+        lines.push((
+            SettingLine {
+                options: names(&["As last time", "Always the same"]),
+                chosen: i32::from(!s.keep_volume),
+                ..line(1, "volume", "Volume at the start", "")
+            },
+            "loud",
+        ));
+        if !s.keep_volume {
+            let percent = format!("{} %", (s.start_volume * 100.0).round());
+            lines.push((slider("start volume", "Start with", s.start_volume, 0.05, percent), "volume loud"));
+        }
+        let words = "speakers headphones output device";
+        let usual = SettingLine { on: s.device.is_none(), ..line(9, "device", "Same output as Windows", "") };
+        lines.push((usual, words));
+        let outputs = self.outputs.borrow();
+        for (number, device) in outputs.iter().enumerate() {
+            let on = s.device.as_ref().is_some_and(|chosen| chosen.id == device.id);
+            lines.push((SettingLine { on, ..line(9, &format!("device {number}"), &device.name, "") }, words));
+        }
+        if let Some(away) = s.device.as_ref().filter(|chosen| outputs.iter().all(|device| device.id != chosen.id)) {
+            let note = "Not connected. Until it is back, Windows chooses.";
+            lines.push((SettingLine { on: true, ..line(9, "device away", &away.name, note) }, words));
+        }
+        lines.push((line(0, "", "Equaliser", ""), ""));
+        let words = "equalizer bass treble preset";
+        lines.push((SettingLine { on: s.equaliser, ..line(2, "equaliser", "Equaliser", "") }, words));
+        lines.push((line(8, "bands", "Bands", ""), words));
+    }
+}
+
+/// The switch with this name.
+fn switch<'a>(s: &'a mut Settings, id: &str) -> Option<&'a mut bool> {
+    Some(match id {
+        "autoplay" => &mut s.autoplay,
+        "resume" => &mut s.resume,
+        "silence" => &mut s.skip_silence,
+        "soft" => &mut s.soft_pause,
+        "explicit" => &mut s.hide_explicit,
+        "loudness" => &mut s.same_loudness,
+        "mono" => &mut s.mono,
+        "equaliser" => &mut s.equaliser,
+        "tray" => &mut s.tray,
+        "autostart" => &mut s.autostart,
+        _ => return None,
+    })
+}
+
+const PAGES: [StartPage; 5] =
+    [StartPage::Home, StartPage::Albums, StartPage::Songs, StartPage::Artists, StartPage::Playlists];
+
+fn names(list: &[&str]) -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from(list.iter().map(|name| SharedString::from(*name)).collect::<Vec<_>>()))
+}
+
+/// Where the sound goes when it is not in the middle.
+fn balance(value: f32) -> String {
+    let percent = (value.abs() * 100.0).round();
+    if percent == 0.0 { "Middle".into() } else { format!("{percent} % {}", if value < 0.0 { "left" } else { "right" }) }
 }
 
 /// Lines that stay must keep their elements, or the control that was just used loses the focus.
@@ -290,6 +583,9 @@ fn height(line: &SettingLine, width: f32) -> f32 {
     let narrow = width < NARROW;
     match line.kind {
         4 => 68.0,
+        8 => 352.0,
+        9 => 56.0,
+        10 => 44.0,
         6 => 316.0,
         kind => {
             // The text face needs about 6 px per letter at 13 px. The numbers are those of
@@ -307,6 +603,15 @@ fn height(line: &SettingLine, width: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shapes_stay_inside_the_range() {
+        assert!(
+            SHAPES.iter().all(|(_, bands)| bands.iter().all(|band| band.abs() <= BAND_RANGE && band.fract() == 0.0))
+        );
+        assert_eq!(balance(-0.3), "30 % left");
+        assert_eq!(balance(0.0), "Middle");
+    }
 
     #[test]
     fn lines_that_stay_keep_their_buttons() {

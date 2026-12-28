@@ -13,6 +13,8 @@ pub struct MediaHandle {
     /// Bytes, as far as the provider knows. The transport trusts only what it sees itself.
     pub length: Option<u64>,
     pub seekable: bool,
+    /// Decibels that bring the song to the loudness of the others (-14 LUFS), if the source knows.
+    pub gain: Option<f32>,
 }
 
 #[derive(Clone)]

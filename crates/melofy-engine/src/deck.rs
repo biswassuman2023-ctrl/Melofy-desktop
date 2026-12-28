@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use crate::decode::{Decoder, Info, Step};
 use crate::engine::Track;
-use crate::source::{Cancel, Patient, Reason, with_retry};
+use crate::loudness;
+use crate::source::{Cancel, Loudness, Patient, Reason, with_retry};
 
 /// Decoded audio held per deck, in seconds. Enough to refill the ring twice while a source
 /// recovers, and only 192 KB at 48 kHz.
@@ -49,6 +50,9 @@ struct Inner {
     /// Song frame of the first sample in `blocks`.
     first: u64,
     bad_packets: u32,
+    loudness: Loudness,
+    /// Somebody listens already.
+    measuring: bool,
     closed: bool,
 }
 
@@ -102,6 +106,8 @@ impl Deck {
                 seeks: 0,
                 first: 0,
                 bad_packets: 0,
+                loudness: Loudness::Unknown,
+                measuring: false,
                 closed: false,
             }),
             changed: Condvar::new(),
@@ -141,6 +147,31 @@ impl Deck {
 
     pub fn bad_packets(&self) -> u32 {
         self.shared.lock().bad_packets
+    }
+
+    /// Decibels that bring this song to the usual loudness, once they are known. The first question
+    /// may start listening to the song, on a thread of its own.
+    pub fn gain(&self) -> Option<f32> {
+        let mut inner = self.shared.lock();
+        match inner.loudness {
+            Loudness::Gain(gain) => return Some(loudness::limited(gain)),
+            Loudness::Measure if !inner.measuring => inner.measuring = true,
+            _ => return None,
+        }
+        drop(inner);
+        let (track, shared, cancel) = (self.track.clone(), self.shared.clone(), self.cancel.clone());
+        let listen = move || {
+            let found = catch_unwind(AssertUnwindSafe(|| {
+                let inner = (track.open)(&cancel).ok()?;
+                let budget = Duration::from_secs(5);
+                loudness::listen(&mut Decoder::open(Patient { inner, budget, cancel: cancel.clone() }).ok()?)
+            }));
+            let gain = found.ok().flatten().map(loudness::gain);
+            shared.lock().loudness = gain.map_or(Loudness::Unknown, Loudness::Gain);
+        };
+        // Without a thread the song keeps its own loudness.
+        let _ = thread::Builder::new().name("melofy-listen".into()).spawn(listen);
+        None
     }
 
     pub fn is_ready(&self) -> bool {
@@ -196,6 +227,7 @@ impl Worker {
     fn open(&self) -> Result<Decoder, Reason> {
         let inner = with_retry(self.patience, &self.cancel, || (self.track.open)(&self.cancel))
             .map_err(|e| crate::source::reason_of(&e))?;
+        self.shared.lock().loudness = inner.loudness();
         Decoder::open(Patient { inner, budget: self.patience, cancel: self.cancel.clone() })
     }
 

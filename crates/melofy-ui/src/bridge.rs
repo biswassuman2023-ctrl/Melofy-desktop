@@ -96,6 +96,7 @@ impl App {
             ui.set_song_key(slint::format!("{}", song.id.0));
         });
         if song_changed {
+            self.desk_song();
             self.cover_for_song();
             self.lyrics_for_song();
             self.mark_playing();
@@ -105,6 +106,7 @@ impl App {
         {
             self.say(text::notice(notice));
         }
+        self.show_timer();
         self.show_progress();
         self.lyrics_tick();
         self.keep_time();
@@ -165,6 +167,7 @@ impl App {
 
     /// False if the progress stands still.
     pub fn set_progress(&self) -> bool {
+        self.desk_position();
         let snapshot = self.snapshot.borrow().clone();
         let length = snapshot.song.as_ref().map_or(Duration::ZERO, |song| song.length);
         let now = snapshot.position.now().min(length);

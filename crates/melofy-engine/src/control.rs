@@ -13,10 +13,11 @@ use std::time::{Duration, Instant};
 use rtrb::{Producer, RingBuffer};
 
 use crate::deck::{Deck, DeckState, Pull};
-use crate::engine::{Config, Event, State, Track, Warning};
+use crate::engine::{Between, Config, Event, Sound, State, Track, Warning};
 use crate::output::{OutputBackend, OutputStream};
 use crate::render::{Buffering, Cut, Renderer, STEREO, Shared};
 use crate::resample::{Converter, period, position};
+use crate::stretch::Stretch;
 
 /// The buffer is topped up this often: four times before 250 ms have passed.
 const REFILL: Duration = Duration::from_millis(60);
@@ -32,6 +33,16 @@ const CUT_LEAD: f32 = 0.020;
 /// If the next song is still not ready when only this much is left, the converter is emptied. It
 /// must be written before the ring runs dry: two device periods and one `SOON`, with some reserve.
 const LAST_CALL: f32 = 0.040;
+/// A shorter blend sounds like a mistake.
+const SHORTEST_BLEND: f64 = 1.0;
+/// Below this (-60 dB) nobody hears anything.
+const SILENT: f32 = 0.001;
+/// So much silence at the end of a song is left as it is: the last note fades into it.
+const HUSH_KEPT: f64 = 0.5;
+/// So much silence is held back at most while looking for the end behind it.
+const HUSH_HELD: f64 = 30.0;
+/// The loudness of a song that already plays changes over this time.
+const GAIN_SECONDS: f32 = 0.5;
 
 pub enum Command {
     Load(Track, Duration),
@@ -40,6 +51,8 @@ pub enum Command {
     Pause,
     Seek(Duration),
     Stop,
+    Sound(Sound),
+    Device(Option<String>),
     Sync(Sender<()>),
     OutputLost(u32),
     Quit,
@@ -129,6 +142,27 @@ struct Slot {
     ready_told: bool,
     failure_told: bool,
     damage_told: bool,
+    /// Factor for the loudness, as far as it has moved already.
+    gain: Option<f32>,
+    /// Silence near the end that may be left out. Not given to the pipeline yet.
+    hushed: Vec<f32>,
+    /// The silence had to be played after all.
+    hush_over: bool,
+    /// The pause behind this song is written.
+    pause_done: bool,
+}
+
+/// The end of the song before, while it is blended into the current one.
+struct Fade {
+    slot: Slot,
+    /// `None` once everything has come out.
+    pipeline: Option<Pipeline>,
+    /// Audio of the old and the new song that waits for its counterpart.
+    old: Vec<f32>,
+    new: Vec<f32>,
+    /// Ring frames.
+    done: usize,
+    total: usize,
 }
 
 impl Slot {
@@ -142,6 +176,33 @@ impl Slot {
             ready_told: false,
             failure_told: false,
             damage_told: false,
+            gain: None,
+            hushed: Vec::new(),
+            hush_over: false,
+            pause_done: false,
+        }
+    }
+
+    fn ticket(&self) -> u64 {
+        self.deck.track.ticket
+    }
+
+    /// Brings the song closer to the usual loudness.
+    fn level(&mut self, block: &mut [f32], on: bool) {
+        let known = if on { self.deck.gain() } else { Some(0.0) };
+        let target = known.map_or(1.0, |db| if db == 0.0 { 1.0 } else { 10f32.powf(db / 20.0) });
+        let gain = self.gain.get_or_insert(target);
+        if *gain == target {
+            if target != 1.0 {
+                block.iter_mut().for_each(|sample| *sample *= target);
+            }
+            return;
+        }
+        let rate = self.deck.info().map_or(48_000, |info| info.rate);
+        let step = 1.0 / (GAIN_SECONDS * rate as f32);
+        for frame in block.chunks_exact_mut(STEREO) {
+            *gain = if *gain < target { (*gain + step).min(target) } else { (*gain - step).max(target) };
+            frame.iter_mut().for_each(|sample| *sample *= *gain);
         }
     }
 
@@ -149,6 +210,9 @@ impl Slot {
         self.deck.seek(frame);
         self.opens_segment = Some(is_start);
         self.ended = None;
+        self.hushed.clear();
+        self.hush_over = false;
+        self.pause_done = false;
     }
 }
 
@@ -180,6 +244,8 @@ pub struct Control {
     outgoing: Option<Slot>,
     current: Option<Slot>,
     next: Option<Slot>,
+    fade: Option<Fade>,
+    sound: Sound,
     pipeline: Option<Pipeline>,
     /// Converted audio that did not fit into the ring yet.
     staged: Vec<f32>,
@@ -211,6 +277,8 @@ impl Control {
             outgoing: None,
             current: None,
             next: None,
+            fade: None,
+            sound: Sound::default(),
             pipeline: None,
             staged: Vec::new(),
             written: 0,
@@ -271,6 +339,14 @@ impl Control {
                 self.next = None;
                 self.shared.finish.store(self.written, Release);
             }
+            Command::Sound(sound) => self.sound = sound,
+            Command::Device(device) => {
+                self.backend.choose(device);
+                if self.output.is_some() {
+                    self.leave_output();
+                    self.ensure_output();
+                }
+            }
             Command::OutputLost(number) if number == self.stream_number => self.lose_output(),
             Command::Sync(done) => {
                 self.tick();
@@ -286,7 +362,8 @@ impl Control {
 
     fn load(&mut self, track: Track, from: Duration) {
         // A joined song that nobody has heard yet counts as prepared.
-        let prepared = if self.outgoing.take().is_some() { self.current.take() } else { None };
+        let unheard = self.outgoing.take().is_some() || self.is_blend_unheard();
+        let prepared = if unheard { self.current.take() } else { None };
         let prepared = prepared.or(self.next.take());
         self.forget_everything();
         self.current = Some(match prepared {
@@ -313,6 +390,7 @@ impl Control {
     /// Everything that is written becomes obsolete now.
     fn forget_everything(&mut self) {
         self.outgoing = None;
+        self.fade = None;
         self.pipeline = None;
         self.staged.clear();
         self.shared.jump_to.store(self.written, Release);
@@ -324,6 +402,17 @@ impl Control {
 
     fn set_next(&mut self, track: Option<Track>) {
         let wanted = track.as_ref().map(|t| t.ticket);
+        if self.is_blend_unheard() {
+            if self.current.as_ref().map(Slot::ticket) == wanted {
+                return;
+            }
+            // Go back to where the listener is, and leave the blend out.
+            let audible = self.shared.audible(self.rate());
+            let (_, place) = self.with_timeline(|t| t.at(audible));
+            self.current = self.fade.take().map(|fade| fade.slot);
+            self.next = None;
+            self.seek(place);
+        }
         if self.outgoing.is_some() {
             let waiting = self.current.as_ref().map(|s| s.deck.track.ticket);
             if waiting == wanted {
@@ -347,8 +436,16 @@ impl Control {
         }
     }
 
+    /// The current song is written, but the listener still hears only the one before.
+    fn is_blend_unheard(&self) -> bool {
+        let Some(ticket) = self.fade.as_ref().and(self.current.as_ref()).map(Slot::ticket) else { return false };
+        self.with_timeline(|t| t.segments.iter().any(|s| s.news && s.ticket == ticket))
+            || self.current.as_ref().is_some_and(|slot| slot.opens_segment.is_some())
+    }
+
     fn seek(&mut self, to: Duration) {
-        if let Some(mut heard) = self.outgoing.take() {
+        let blended = if self.is_blend_unheard() { self.fade.take().map(|fade| fade.slot) } else { None };
+        if let Some(mut heard) = self.outgoing.take().or(blended) {
             // The song that is audible is not the one being written. Go back to it.
             if let Some(mut waiting) = self.current.take() {
                 waiting.rewind(0, true);
@@ -422,6 +519,13 @@ impl Control {
 
     fn fill(&mut self) {
         while self.output.is_some() && self.flush() && self.space() > 0 {
+            if self.fade.as_ref().is_some_and(|fade| !fade.new.is_empty()) {
+                if !self.blend() {
+                    return;
+                }
+                continue;
+            }
+            self.begin_blend();
             let Some(slot) = &mut self.current else { return };
             if !slot.deck.is_ready() && slot.opens_segment.is_some() {
                 if matches!(slot.deck.state(), DeckState::Failed(_)) && !self.join_next() {
@@ -437,13 +541,22 @@ impl Control {
             }
             let Some(slot) = &mut self.current else { return };
             match slot.deck.pull() {
-                Pull::Audio(block) => {
-                    if let Some(p) = &mut self.pipeline {
-                        p.push(&block, &mut self.staged);
+                Pull::Audio(block) => self.take_in(block),
+                Pull::Wait => {
+                    // There is no time left to look for the end of the silence.
+                    if self.unread() < self.frames(LAST_CALL) {
+                        self.end_hush();
                     }
+                    return;
                 }
-                Pull::Wait => return,
                 Pull::End => {
+                    if let Some(fade) = &mut self.fade {
+                        // Shorter than it says. What is left of the blend is lost.
+                        fade.total = fade.done;
+                        self.blend();
+                    }
+                    self.drop_hush();
+                    let Some(slot) = &mut self.current else { return };
                     if slot.ended.is_none() {
                         slot.ended = Some(self.pipeline.as_ref().map_or(0, |p| p.fed));
                     }
@@ -453,6 +566,137 @@ impl Control {
                 }
             }
         }
+    }
+
+    /// Passes a block of the current song on, unless it is silence that may be left out.
+    fn take_in(&mut self, block: Vec<f32>) {
+        let skip = self.sound.skip_silence && self.next.as_ref().is_some_and(|next| next.deck.is_ready());
+        let low = self.unread() < self.frames(LAST_CALL);
+        let Some(slot) = &mut self.current else { return };
+        if slot.hushed.is_empty() && (!skip || slot.hush_over) {
+            return self.write(block);
+        }
+        let info = slot.deck.info();
+        let rate = info.map_or(48_000, |info| info.rate) as usize;
+        let late = info.and_then(|info| info.frames).is_some_and(|frames| slot.deck.next_frame() > frames / 2);
+        if late && block.iter().all(|sample| sample.abs() < SILENT) {
+            slot.hushed.extend(block);
+            if low || slot.hushed.len() > (HUSH_HELD * rate as f64) as usize * STEREO {
+                self.end_hush();
+            }
+        } else {
+            let hushed = std::mem::take(&mut slot.hushed);
+            if !hushed.is_empty() {
+                self.write(hushed);
+            }
+            self.write(block);
+        }
+    }
+
+    /// Plays silence that was held back, and the rest of the song as it is.
+    fn end_hush(&mut self) {
+        let Some(slot) = self.current.as_mut().filter(|slot| !slot.hushed.is_empty()) else { return };
+        slot.hush_over = true;
+        let hushed = std::mem::take(&mut slot.hushed);
+        self.write(hushed);
+    }
+
+    /// The song has ended in the silence that was held back: only its beginning is played.
+    fn drop_hush(&mut self) {
+        let Some(slot) = self.current.as_mut().filter(|slot| !slot.hushed.is_empty()) else { return };
+        let rate = slot.deck.info().map_or(48_000, |info| info.rate);
+        let mut hushed = std::mem::take(&mut slot.hushed);
+        hushed.truncate((HUSH_KEPT * f64::from(rate)) as usize * STEREO);
+        self.write(hushed);
+    }
+
+    fn write(&mut self, mut block: Vec<f32>) {
+        let Some(slot) = &mut self.current else { return };
+        slot.level(&mut block, self.sound.level);
+        let Some(p) = &mut self.pipeline else { return };
+        match &mut self.fade {
+            Some(fade) => p.push(&block, &mut fade.new),
+            None => p.push(&block, &mut self.staged),
+        }
+    }
+
+    // ---- Blending ----------------------------------------------------------------------------
+
+    /// Lets the next song begin while the current one still plays, if the user wants that and it is
+    /// time.
+    fn begin_blend(&mut self) {
+        let Between::Blend(length) = self.sound.between else { return };
+        let (Some(old), Some(next), Some(pipeline)) = (&self.current, &self.next, &self.pipeline) else { return };
+        let busy = self.fade.is_some() || self.outgoing.is_some() || old.opens_segment.is_some();
+        if busy || old.ended.is_some() || !old.hushed.is_empty() || next.deck.track.follows || !next.deck.is_ready() {
+            return;
+        }
+        let (Some(a), Some(b)) = (old.deck.info(), next.deck.info()) else { return };
+        let Some(frames) = a.frames else { return };
+        let left = frames.saturating_sub(old.deck.next_frame());
+        let seconds = |frames: u64, rate: u32| frames as f64 / f64::from(rate);
+        // At least half of every song is heard alone.
+        let most = length.as_secs_f64().min(seconds(frames, a.rate) / 2.0);
+        let most = b.frames.map_or(most, |frames| most.min(seconds(frames, b.rate) / 2.0));
+        if most < SHORTEST_BLEND || seconds(left, a.rate) > most || seconds(left, a.rate) < SHORTEST_BLEND / 2.0 {
+            return;
+        }
+        let total = pipeline.index_of(pipeline.fed + left).saturating_sub(self.produced()) as usize;
+        self.watch_next();
+        let (Some(slot), Some(next)) = (self.current.take(), self.next.take()) else { return };
+        let pipeline = self.pipeline.take();
+        self.fade = Some(Fade { slot, pipeline, old: Vec::new(), new: Vec::new(), done: 0, total });
+        self.current = Some(next);
+    }
+
+    /// Mixes what is there of both songs. False if the old one has to be waited for.
+    fn blend(&mut self) -> bool {
+        let low = self.unread() < self.frames(LAST_CALL);
+        let Some(fade) = &mut self.fade else { return true };
+        let want = fade.new.len().min((fade.total - fade.done) * STEREO);
+        while fade.old.len() < want
+            && let Some(pipeline) = &mut fade.pipeline
+        {
+            match fade.slot.deck.pull() {
+                Pull::Audio(mut block) => {
+                    fade.slot.level(&mut block, self.sound.level);
+                    pipeline.push(&block, &mut fade.old);
+                }
+                Pull::Wait if !low => break,
+                // It has ended, or the new song would have to stop for it.
+                Pull::End | Pull::Wait => {
+                    if let Some(pipeline) = fade.pipeline.take() {
+                        pipeline.finish(&mut fade.old);
+                    }
+                }
+            }
+        }
+        if fade.pipeline.is_none() && fade.old.len() < want {
+            fade.old.resize(want, 0.0);
+        }
+        let ready = want.min(fade.old.len());
+        for (new, old) in fade.new[..ready].chunks_exact(STEREO).zip(fade.old.chunks_exact(STEREO)) {
+            // Both together keep the same power all the time.
+            let turn = (fade.done as f32 + 0.5) / fade.total as f32 * std::f32::consts::FRAC_PI_2;
+            let (up, down) = turn.sin_cos();
+            self.staged.extend([new[0] * up + old[0] * down, new[1] * up + old[1] * down]);
+            fade.done += 1;
+        }
+        fade.new.drain(..ready);
+        fade.old.drain(..ready);
+        if fade.done >= fade.total {
+            self.staged.append(&mut fade.new);
+            self.fade = None;
+            return true;
+        }
+        fade.new.is_empty()
+    }
+
+    /// Ring frames in this time, and what another speed takes at once.
+    fn frames(&self, seconds: f32) -> u64 {
+        let (rate, speed) = (self.rate(), self.shared.speed());
+        let frames = (rate as f32 * seconds) as u64;
+        if speed == 1.0 { frames } else { frames + Stretch::need(rate, speed, frames as usize) as u64 }
     }
 
     /// Connects the current deck to the pipeline and notes where its audio starts.
@@ -500,15 +744,27 @@ impl Control {
     fn join_next(&mut self) -> bool {
         match &self.next {
             Some(next) if next.deck.is_ready() => {
+                let joined = next.deck.track.follows;
                 self.report_end();
                 self.watch_next();
+                if let Between::Silence(length) = self.sound.between
+                    && !joined
+                    && let Some(slot) = self.current.as_mut().filter(|slot| slot.ended.is_some() && !slot.pause_done)
+                {
+                    slot.pause_done = true;
+                    if let Some(p) = self.pipeline.take() {
+                        p.finish(&mut self.staged);
+                    }
+                    let silence = to_frame(length, self.rate()) as usize * STEREO;
+                    self.staged.resize(self.staged.len() + silence, 0.0);
+                }
                 let old = std::mem::replace(&mut self.current, self.next.take());
                 // A song that never became audible needs no way back.
                 self.outgoing = old.filter(|s| s.ended.is_some());
                 true
             }
             _ => {
-                let low = (self.rate() as f32 * LAST_CALL) as u64;
+                let low = self.frames(LAST_CALL);
                 if self.next.is_none() || self.unread() < low {
                     if let Some(p) = self.pipeline.take() {
                         p.finish(&mut self.staged);
@@ -534,7 +790,7 @@ impl Control {
             return taken;
         }
         let (border, began) = (joined.index, joined.began);
-        let lead = (self.rate() as f32 * CUT_LEAD) as u64;
+        let lead = self.frames(CUT_LEAD);
         let earliest = self.shared.read.load(Acquire) + lead;
         let info = heard.deck.info()?;
         let length = heard.deck.next_frame();
@@ -727,7 +983,8 @@ impl Control {
                 let border = self.with_timeline(|t| t.segments.iter().find(|s| s.news).map(|s| s.index));
                 let border = border.or(Some(self.shared.finish.load(Acquire)).filter(|&f| f != u64::MAX));
                 let until = border.map_or(REFILL, |b| {
-                    Duration::from_secs_f64(b.saturating_sub(read) as f64 / f64::from(self.rate()))
+                    let real = f64::from(self.rate()) * f64::from(self.shared.speed());
+                    Duration::from_secs_f64(b.saturating_sub(read) as f64 / real)
                 });
                 Some(until.clamp(SOON, REFILL))
             }
@@ -792,16 +1049,21 @@ impl Control {
         }
     }
 
-    /// The device is gone, and with it everything in the ring. Continues at the last audible place
-    /// as soon as there is a device again.
     fn lose_output(&mut self) {
+        self.leave_output();
+        self.reopen_at = Some(Instant::now());
+        self.tell(Event::OutputLost(crate::output::OutputError::NoDevice));
+    }
+
+    /// Everything in the ring goes with the device. Continues at the last audible place as soon as
+    /// there is a device again.
+    fn leave_output(&mut self) {
         let audible = self.shared.audible(self.rate());
         let (_, place) = self.with_timeline(|t| t.at(audible));
         self.output = None;
         self.shared.holding.store(true, Release);
-        self.reopen_at = Some(Instant::now());
-        self.tell(Event::OutputLost(crate::output::OutputError::NoDevice));
-        if self.current.as_ref().is_some_and(|s| s.opens_segment.is_none()) || self.outgoing.is_some() {
+        let begun = self.current.as_ref().is_some_and(|s| s.opens_segment.is_none());
+        if begun || self.outgoing.is_some() || self.fade.is_some() {
             self.seek(place);
         }
         // Nothing of the old ring will ever be read.

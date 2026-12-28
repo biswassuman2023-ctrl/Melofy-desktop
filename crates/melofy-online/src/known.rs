@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use melofy_api::*;
 use melofy_content::color;
@@ -59,6 +59,7 @@ pub struct Known {
     songs: Numbered<ItemId, KnownSong>,
     covers: Numbered<(Option<ItemId>, String), KnownCover>,
     lists: Numbered<Content, KnownList>,
+    hide_explicit: bool,
 }
 
 /// Things with a number, found by number or by name.
@@ -115,6 +116,7 @@ impl Known {
             let old = &mut song.item;
             old.artist = old.artist.take().or(item.artist);
             old.duration = old.duration.or(item.duration);
+            old.explicit |= item.explicit;
             if old.artwork.is_none() || (old.album.is_none() && item.album.is_some()) {
                 old.artwork = item.artwork.or(old.artwork.take());
                 old.album = item.album.or(old.album.take());
@@ -169,7 +171,51 @@ impl Known {
     }
 
     pub fn rows(&self, id: PlaylistId) -> Rows {
-        self.lists.get(id.0).map_or_else(Rows::default, |list| list.rows.clone())
+        let mut rows = self.lists.get(id.0).map_or_else(Rows::default, |list| list.rows.clone());
+        if self.hide_explicit && rows.songs.iter().any(|song| self.is_explicit(*song)) {
+            rows.songs = rows.songs.iter().copied().filter(|song| !self.is_explicit(*song)).collect();
+        }
+        rows
+    }
+
+    fn is_explicit(&self, id: SongId) -> bool {
+        self.songs.get(id.0).is_some_and(|song| song.item.explicit)
+    }
+
+    /// True if that is new.
+    pub fn hide_explicit(&mut self, hide: bool) -> bool {
+        std::mem::replace(&mut self.hide_explicit, hide) != hide
+    }
+
+    /// Everything the queue shows of a song, so that it is there again without a connection.
+    pub fn lasting_name(&self, id: SongId) -> Option<String> {
+        let item = &self.songs.get(id.0)?.item;
+        let seconds = item.duration.map_or_else(String::new, |time| time.as_secs().to_string());
+        let explicit = if item.explicit { "explicit" } else { "" };
+        let text = |text: &Option<String>| text.clone().unwrap_or_default();
+        let artwork = item.artwork.as_ref().map_or("", ItemId::as_str);
+        let parts =
+            [item.id.as_str(), &item.title, &text(&item.artist), &text(&item.album), &seconds, artwork, explicit];
+        Some(parts.map(|part| part.replace(char::is_control, " ")).join("\t"))
+    }
+
+    pub fn song_named(&mut self, name: &str) -> Option<SongId> {
+        let parts: Vec<&str> = name.split('\t').collect();
+        let [id, title, artist, album, seconds, artwork, explicit] = parts[..] else { return None };
+        let some = |text: &str| Some(text.to_owned()).filter(|text| !text.is_empty());
+        id.starts_with("song:").then(|| {
+            self.song_number(Item {
+                id: ItemId::new(id),
+                kind: ItemKind::Track,
+                title: title.into(),
+                artist: some(artist),
+                album: some(album),
+                track_number: None,
+                duration: seconds.parse().ok().map(Duration::from_secs),
+                artwork: some(artwork).map(ItemId::new),
+                explicit: !explicit.is_empty(),
+            })
+        })
     }
 
     pub fn content(&self, id: PlaylistId) -> Option<Content> {
