@@ -82,8 +82,7 @@ impl FakeServer {
     pub fn new(song: Vec<u8>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let behaviour =
-            Behaviour { song: Arc::new(song), cover: super::png(300), ..Behaviour::default() };
+        let behaviour = Behaviour { song: Arc::new(song), cover: super::png(300), ..Behaviour::default() };
         let state = Arc::new(State {
             behaviour: Mutex::new(behaviour),
             requests: Mutex::default(),
@@ -208,17 +207,12 @@ fn read_request(stream: &TcpStream) -> Option<Request> {
 }
 
 fn answer(mut stream: &TcpStream, status: u16, headers: &str, body: &[u8]) -> Option<()> {
-    let head =
-        format!("HTTP/1.1 {status} Fake\r\n{headers}Content-Length: {}\r\n\r\n", body.len());
+    let head = format!("HTTP/1.1 {status} Fake\r\n{headers}Content-Length: {}\r\n\r\n", body.len());
     stream.write_all(head.as_bytes()).ok()?;
     stream.write_all(body).ok()
 }
 
-fn sound(
-    mut stream: &TcpStream,
-    request: &Request,
-    mut behaviour: std::sync::MutexGuard<'_, Behaviour>,
-) -> Option<()> {
+fn sound(mut stream: &TcpStream, request: &Request, mut behaviour: std::sync::MutexGuard<'_, Behaviour>) -> Option<()> {
     let song = behaviour.song.clone();
     let declared = (song.len() as i64 + behaviour.wrong_length) as usize;
     let drop_after = behaviour.drops.pop_front().flatten();
@@ -266,8 +260,7 @@ fn signed_in(request: &Request) -> bool {
     let (Some(token), Some(salt)) = (request.parameter("t"), request.parameter("s")) else {
         return false;
     };
-    let expected: String =
-        Md5::digest(format!("{PASSWORD}{salt}")).iter().map(|b| format!("{b:02x}")).collect();
+    let expected: String = Md5::digest(format!("{PASSWORD}{salt}")).iter().map(|b| format!("{b:02x}")).collect();
     request.parameter("u") == Some(USER) && token == expected
 }
 
@@ -287,9 +280,7 @@ pub fn failed(code: i32) -> String {
 fn method_answer(method: &str, request: &Request, behaviour: &Behaviour) -> String {
     if method == "getOpenSubsonicExtensions" {
         let lyrics = if behaviour.no_lyrics { "" } else { r#",{"name":"songLyrics","versions":[1]}"# };
-        return ok(&format!(
-            r#""openSubsonicExtensions":[{{"name":"apiKeyAuthentication","versions":[1]}}{lyrics}]"#
-        ));
+        return ok(&format!(r#""openSubsonicExtensions":[{{"name":"apiKeyAuthentication","versions":[1]}}{lyrics}]"#));
     }
     if !signed_in(request) {
         return failed(if request.parameter("apiKey").is_some() { 44 } else { 40 });
@@ -321,8 +312,7 @@ fn method_answer(method: &str, request: &Request, behaviour: &Behaviour) -> Stri
             ok(&format!(r#""albumList2":{{"album":[{}]}}"#, albums.join(",")))
         }
         ("search3", _) if request.parameter("query").is_some_and(|q| q.contains("Paper")) => {
-            let songs: Vec<String> =
-                (1..=3).take(number("songCount").unwrap_or(20) as usize).map(song).collect();
+            let songs: Vec<String> = (1..=3).take(number("songCount").unwrap_or(20) as usize).map(song).collect();
             ok(&format!(r#""searchResult3":{{"song":[{}]}}"#, songs.join(",")))
         }
         ("search3", _) => ok(r#""searchResult3":{}"#),

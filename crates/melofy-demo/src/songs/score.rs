@@ -137,7 +137,13 @@ impl<'a> Singer<'a> {
         for _ in 0..12 {
             let step = self.rng.pick(&[-2i32, -1, -1, -1, 0, 1, 1, 1, 2]);
             // Near the edges of the range the line turns back.
-            let step = if self.at <= 1 { step.abs() } else if self.at + 1 >= top { -step.abs() } else { step };
+            let step = if self.at <= 1 {
+                step.abs()
+            } else if self.at + 1 >= top {
+                -step.abs()
+            } else {
+                step
+            };
             let to = (self.at as i32 + step).clamp(0, top as i32) as usize;
             if !rest || belongs(self.scale[to]) {
                 self.at = to;

@@ -116,14 +116,24 @@ fn show(app: &Rc<App>, scene: Scene) {
         Scene::Artists => app.go(Page::Artists),
         Scene::Artist => {
             // Somebody with enough albums to show the order of years.
-            let found = app.library.artists("").iter().copied().find(|id| app.library.artist(*id).is_some_and(|a| a.albums >= 5));
+            let found = app
+                .library
+                .artists("")
+                .iter()
+                .copied()
+                .find(|id| app.library.artist(*id).is_some_and(|a| a.albums >= 5));
             if let Some(artist) = found {
                 app.go(Page::Artist(artist));
             }
         }
         Scene::Playlists => app.go(Page::Playlists),
         Scene::Playlist => {
-            let found = app.library.playlists("").iter().copied().find(|id| app.library.playlist(*id).is_some_and(|p| p.songs > 5));
+            let found = app
+                .library
+                .playlists("")
+                .iter()
+                .copied()
+                .find(|id| app.library.playlist(*id).is_some_and(|p| p.songs > 5));
             if let Some(playlist) = found {
                 app.go(Page::Playlist(playlist));
             }
@@ -143,7 +153,9 @@ fn show(app: &Rc<App>, scene: Scene) {
             app.open_search(Some("low"));
         }
         Scene::Names => {
-            let songs = |text: &str| app.library.albums(text, Default::default()).first().and_then(|album| first_song(app, *album));
+            let songs = |text: &str| {
+                app.library.albums(text, Default::default()).first().and_then(|album| first_song(app, *album))
+            };
             if let Some(song) = songs("बारिश") {
                 play(app, song);
             }
@@ -182,7 +194,8 @@ fn longest(text: &str) -> usize {
 
 /// Number of non-Latin blocks of letters in a text, counted by the upper bits of the code.
 fn scripts(text: &str) -> usize {
-    let mut blocks: Vec<u32> = text.chars().filter(|c| c.is_alphabetic() && *c as u32 > 0x300).map(|c| c as u32 >> 8).collect();
+    let mut blocks: Vec<u32> =
+        text.chars().filter(|c| c.is_alphabetic() && *c as u32 > 0x300).map(|c| c as u32 >> 8).collect();
     blocks.sort_unstable();
     blocks.dedup();
     blocks.len()
@@ -238,7 +251,9 @@ struct Frame {
 fn watch_display(app: &Rc<App>, log: &Rc<RefCell<Log>>) {
     let refreshes = log.borrow().refreshes.clone();
     app.when_ready(move |app| {
-        let Some(display) = crate::window::handle(app.window.window()).and_then(melofy_platform::display::Display::of_window) else {
+        let Some(display) =
+            crate::window::handle(app.window.window()).and_then(melofy_platform::display::Display::of_window)
+        else {
             return eprintln!("the refresh of the display is not known");
         };
         std::thread::spawn(move || {
@@ -256,12 +271,16 @@ fn refresh_numbers(refreshes: &[Instant]) -> (f64, Vec<(Instant, i64)>) {
     steps.sort_by(f64::total_cmp);
     let period = steps.get(steps.len() / 2).copied().unwrap_or(0.0);
     let mut number = 0;
-    let numbers = refreshes.iter().enumerate().map(|(index, at)| {
-        if index > 0 {
-            number += ((*at - refreshes[index - 1]).as_secs_f64() / period).round() as i64;
-        }
-        (*at, number)
-    }).collect();
+    let numbers = refreshes
+        .iter()
+        .enumerate()
+        .map(|(index, at)| {
+            if index > 0 {
+                number += ((*at - refreshes[index - 1]).as_secs_f64() / period).round() as i64;
+            }
+            (*at, number)
+        })
+        .collect();
     (period * 1000.0, numbers)
 }
 
@@ -288,9 +307,15 @@ fn report(path: &Path, log: &Log, seconds: f32) {
         writeln!(file, "frame,ms,draw_ms,refresh,into_refresh_ms,doing")?;
         for (index, frame) in kept.iter().enumerate() {
             let last = refreshes[..refreshes.partition_point(|(at, _)| *at <= frame.at)].last();
-            let (number, into) = last.map_or((-1, 0.0), |(at, number)| (*number, (frame.at - *at).as_secs_f64() * 1000.0));
+            let (number, into) =
+                last.map_or((-1, 0.0), |(at, number)| (*number, (frame.at - *at).as_secs_f64() * 1000.0));
             let at = (frame.at - from).as_secs_f64() * 1000.0;
-            writeln!(file, "{index},{at:.3},{:.3},{number},{into:.3},{}", frame.drawing.as_secs_f64() * 1000.0, frame.doing)?;
+            writeln!(
+                file,
+                "{index},{at:.3},{:.3},{number},{into:.3},{}",
+                frame.drawing.as_secs_f64() * 1000.0,
+                frame.doing
+            )?;
         }
         Ok(())
     });
@@ -299,12 +324,21 @@ fn report(path: &Path, log: &Log, seconds: f32) {
     }
     gaps.sort_by(f32::total_cmp);
     work.sort_by(f32::total_cmp);
-    let pick = |list: &[f32], part: f32| list.get(((list.len() as f32 * part) as usize).min(list.len().saturating_sub(1))).copied().unwrap_or(0.0);
+    let pick = |list: &[f32], part: f32| {
+        list.get(((list.len() as f32 * part) as usize).min(list.len().saturating_sub(1))).copied().unwrap_or(0.0)
+    };
     let at = |part: f32| pick(&gaps, part);
     let late = gaps.iter().filter(|gap| **gap > 16.7).count();
     println!(
         "frames={} seconds={seconds} median_ms={:.2} p95_ms={:.2} p99_ms={:.2} max_ms={:.2} over_16.7={late} draw_median_ms={:.2} draw_p99_ms={:.2} last_frame_s_ago={:.1} refresh_ms={period:.4}",
-        kept.len(), at(0.5), at(0.95), at(0.99), at(1.0), pick(&work, 0.5), pick(&work, 0.99), end.elapsed().as_secs_f32(),
+        kept.len(),
+        at(0.5),
+        at(0.95),
+        at(0.99),
+        at(1.0),
+        pick(&work, 0.5),
+        pick(&work, 0.99),
+        end.elapsed().as_secs_f32(),
     );
 }
 

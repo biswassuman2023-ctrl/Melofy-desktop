@@ -132,7 +132,9 @@ impl App {
             ui.set_old_cover(ui.get_cover());
             ui.set_has_old_cover(true);
             if let Some([x, y, side]) = fly {
-                (ui.set_fly_x(x), ui.set_fly_y(y), ui.set_fly_side(side));
+                ui.set_fly_x(x);
+                ui.set_fly_y(y);
+                ui.set_fly_side(side);
             }
             ui.set_slide_kind(if fly.is_some() { 1 } else { 2 });
         }

@@ -148,8 +148,7 @@ fn cancelling_ends_a_waiting_read_quickly() {
     let address = Address::new(server.plain("t0"));
     let options = melofy_net::SourceOptions { patience: Duration::from_secs(2), ..QUICK };
     let cancelled: melofy_net::Cancelled = Arc::new(move || check.load(Ordering::SeqCst));
-    let mut source =
-        HttpSource::open(&HttpClient::new(), address, None, options, cancelled).unwrap();
+    let mut source = HttpSource::open(&HttpClient::new(), address, None, options, cancelled).unwrap();
     source.read_exact(&mut [0; 1000]).unwrap();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(100));
@@ -232,9 +231,7 @@ fn opening_can_fail() {
     assert!(empty.is_empty() && empty.read(&mut [0; 4]).unwrap() == 0);
 
     let client = HttpClient::new();
-    let try_open = |url: String| {
-        HttpSource::open(&client, Address::new(url), None, QUICK, never()).unwrap_err()
-    };
+    let try_open = |url: String| HttpSource::open(&client, Address::new(url), None, QUICK, never()).unwrap_err();
     assert_eq!(try_open(format!("{}/missing", server.base())).kind(), ErrorKind::NotFound);
     // A message instead of sound, sent with status 200.
     let page = try_open(format!("{}/rest/ping", server.base()));
@@ -282,8 +279,7 @@ fn names_of_this_computer_work_and_nothing_secret_is_shown() {
     let client = HttpClient::new();
     assert_eq!(client.get(&address, 10).unwrap().bytes.len(), 10);
     assert_eq!(client.get(&address, 9).err(), Some(NetError::TooLarge));
-    let source =
-        HttpSource::open(&client, address.clone(), None, QUICK, never()).unwrap();
+    let source = HttpSource::open(&client, address.clone(), None, QUICK, never()).unwrap();
     assert!(!format!("{address:?} {client:?} {source:?}").contains("hidden"));
 }
 

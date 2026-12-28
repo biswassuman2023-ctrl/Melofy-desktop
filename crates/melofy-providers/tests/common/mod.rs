@@ -52,9 +52,8 @@ fn chunk(name: &[u8; 4], content: &[u8]) -> Vec<u8> {
 /// A quiet tone, mono, 8 kHz, 16 bit, followed by an extra chunk if there is one.
 pub fn wav(milliseconds: u32, extra: &[u8]) -> Vec<u8> {
     let format = [1, 0, 1, 0, 0x40, 0x1F, 0, 0, 0x80, 0x3E, 0, 0, 2, 0, 16, 0];
-    let samples: Vec<u8> = (0..milliseconds * 8)
-        .flat_map(|n| (((f64::from(n) * 0.3).sin() * 1000.0) as i16).to_le_bytes())
-        .collect();
+    let samples: Vec<u8> =
+        (0..milliseconds * 8).flat_map(|n| (((f64::from(n) * 0.3).sin() * 1000.0) as i16).to_le_bytes()).collect();
     let mut content = b"WAVE".to_vec();
     content.extend(chunk(b"fmt ", &format));
     content.extend(chunk(b"data", &samples));
@@ -105,8 +104,7 @@ pub fn noise(length: usize) -> Vec<u8> {
 }
 
 /// Small pieces and little patience, so that the tests are fast.
-pub const QUICK: SourceOptions =
-    SourceOptions { piece: 64 * 1024, ahead: 3, patience: Duration::from_millis(600) };
+pub const QUICK: SourceOptions = SourceOptions { piece: 64 * 1024, ahead: 3, patience: Duration::from_millis(600) };
 
 pub trait Song: Read + Seek + Send {}
 impl<T: Read + Seek + Send> Song for T {}
@@ -119,12 +117,10 @@ pub fn open_handle(handle: MediaHandle) -> io::Result<Box<dyn Song>> {
     match handle.location {
         MediaLocation::File(path) => Ok(Box::new(fs::File::open(path)?)),
         MediaLocation::Http(HttpMedia { address: first, renew }) => {
-            let renew = renew.map(|renew| {
-                Arc::new(move || renew().map(address).map_err(io::Error::from)) as melofy_net::Renew
-            });
+            let renew =
+                renew.map(|renew| Arc::new(move || renew().map(address).map_err(io::Error::from)) as melofy_net::Renew);
             let client = HttpClient::new();
-            let source =
-                HttpSource::open(&client, address(first), renew, QUICK, Arc::new(|| false))?;
+            let source = HttpSource::open(&client, address(first), renew, QUICK, Arc::new(|| false))?;
             Ok(Box::new(source))
         }
         MediaLocation::Live(_) => Err(ErrorKind::Unsupported.into()),

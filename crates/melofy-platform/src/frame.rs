@@ -15,9 +15,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
-    DWMSBT_NONE, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
-    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DEFAULT, DWMWCP_DONOTROUND, DWMWINDOWATTRIBUTE,
-    DwmSetWindowAttribute,
+    DWMSBT_NONE, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
+    DWMWCP_DEFAULT, DWMWCP_DONOTROUND, DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow, ScreenToClient,
@@ -25,8 +24,8 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::Shell::{
-    ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETAUTOHIDEBAREX, APPBARDATA, DefSubclassProc,
-    RemoveWindowSubclass, SHAppBarMessage, SetWindowSubclass,
+    ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETAUTOHIDEBAREX, APPBARDATA, DefSubclassProc, RemoveWindowSubclass,
+    SHAppBarMessage, SetWindowSubclass,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -192,13 +191,7 @@ fn standard_frame(window: HWND) -> RECT {
     unsafe {
         let style = WINDOW_STYLE(GetWindowLongPtrW(window, GWL_STYLE) as u32);
         let extended = WINDOW_EX_STYLE(GetWindowLongPtrW(window, GWL_EXSTYLE) as u32);
-        let _ = AdjustWindowRectExForDpi(
-            &mut rect,
-            style,
-            false,
-            extended,
-            GetDpiForWindow(window),
-        );
+        let _ = AdjustWindowRectExForDpi(&mut rect, style, false, extended, GetDpiForWindow(window));
     }
     rect
 }
@@ -246,26 +239,15 @@ impl Inner {
         };
         // Posted, because the window may disappear while it is handled.
         // SAFETY: goes to our own window and carries no pointers.
-        let _ = unsafe {
-            PostMessageW(
-                Some(self.window.get()),
-                WM_SYSCOMMAND,
-                WPARAM(command as usize),
-                LPARAM(0),
-            )
-        };
+        let _ = unsafe { PostMessageW(Some(self.window.get()), WM_SYSCOMMAND, WPARAM(command as usize), LPARAM(0)) };
     }
 
     fn button_at(&self, x: i32, y: i32) -> Option<Button> {
         let regions = self.regions.borrow();
-        [
-            (regions.close, Button::Close),
-            (regions.maximise, Button::Maximise),
-            (regions.minimise, Button::Minimise),
-        ]
-        .into_iter()
-        .find(|(rect, _)| rect.is_some_and(|rect| rect.contains(x, y)))
-        .map(|(_, button)| button)
+        [(regions.close, Button::Close), (regions.maximise, Button::Maximise), (regions.minimise, Button::Minimise)]
+            .into_iter()
+            .find(|(rect, _)| rect.is_some_and(|rect| rect.contains(x, y)))
+            .map(|(_, button)| button)
     }
 
     /// `x` and `y` lie inside the client area.
@@ -288,11 +270,7 @@ impl Inner {
         }
         let regions = self.regions.borrow();
         let over = |rects: &[Rect]| rects.iter().any(|rect| rect.contains(x, y));
-        if self.has_caption() && over(&regions.drag) && !over(&regions.controls) {
-            HTCAPTION
-        } else {
-            HTCLIENT
-        }
+        if self.has_caption() && over(&regions.drag) && !over(&regions.controls) { HTCAPTION } else { HTCLIENT }
     }
 
     /// Lets Windows compute the borders, then gives the caption's place to the client.
@@ -440,15 +418,11 @@ unsafe extern "system" fn procedure(
     };
     let pass_on = || unsafe { DefSubclassProc(window, message, wparam, lparam) };
     match message {
-        WM_NCCALCSIZE if inner.has_caption() => unsafe {
-            inner.on_calculate_size(wparam, lparam)
-        },
+        WM_NCCALCSIZE if inner.has_caption() => unsafe { inner.on_calculate_size(wparam, lparam) },
         WM_NCHITTEST => {
             let result = pass_on();
             let mut point = point_of(lparam);
-            if result.0 != HTCLIENT as isize
-                || !unsafe { ScreenToClient(window, &mut point) }.as_bool()
-            {
+            if result.0 != HTCLIENT as isize || !unsafe { ScreenToClient(window, &mut point) }.as_bool() {
                 return result;
             }
             LRESULT(inner.hit_client(point.x, point.y) as isize)

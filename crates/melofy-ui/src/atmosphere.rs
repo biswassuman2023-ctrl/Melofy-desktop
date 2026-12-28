@@ -99,7 +99,8 @@ mod tests {
         for rgb in [Rgb(255, 255, 255), Rgb(255, 230, 0), Rgb(0, 255, 90), Rgb(40, 80, 255), Rgb(0, 0, 0)] {
             let mut air = Atmosphere::new([rgb; 3]);
             air.draw(12.0).expect("a first picture");
-            let brightest = air.last.iter().map(|p| luminance([p.r as f32, p.g as f32, p.b as f32])).fold(0.0, f32::max);
+            let brightest =
+                air.last.iter().map(|p| luminance([p.r as f32, p.g as f32, p.b as f32])).fold(0.0, f32::max);
             let contrast = (unsung + 0.05) / (brightest + 0.05);
             assert!(contrast >= 4.5, "{rgb:?}: {contrast}");
         }

@@ -50,7 +50,8 @@ pub fn walk(root: &Path, go_on: impl Fn() -> bool) -> io::Result<Option<Walk>> {
         };
         first = false;
         for entry in entries {
-            let Ok((entry, metadata)) = entry.and_then(|entry| Ok((entry.metadata()?, entry)).map(|(m, e)| (e, m))) else {
+            let Ok((entry, metadata)) = entry.and_then(|entry| Ok((entry.metadata()?, entry)).map(|(m, e)| (e, m)))
+            else {
                 walk.complete = false;
                 continue;
             };
@@ -80,7 +81,9 @@ fn is_music(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
     // macOS leaves "._name.mp3" beside each file on foreign disks. They are not music.
     !name.starts_with("._")
-        && name.rsplit_once('.').is_some_and(|(_, extension)| EXTENSIONS.iter().any(|e| e.eq_ignore_ascii_case(extension)))
+        && name
+            .rsplit_once('.')
+            .is_some_and(|(_, extension)| EXTENSIONS.iter().any(|e| e.eq_ignore_ascii_case(extension)))
 }
 
 /// Kept in the cloud only. Reading such a file would download it without asking.

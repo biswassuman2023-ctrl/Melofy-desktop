@@ -54,6 +54,14 @@ Then:
 
 ## Workflow
 
+- GitHub runs [the checks](../.github/workflows/checks.yml) for every push and pull request: formatting, lint, tests, release build. Run the first two before a commit:
+
+```powershell
+.\dev.cmd fmt --all
+.\dev.cmd clippy --workspace --all-targets --locked -- -D warnings
+```
+
+- Commits use the GitHub noreply address of the author, set for this repository only.
 - `main` always builds and passes all tests. Work happens on short branches named after the task, for example `design/cover-grid`.
 - One commit is one understandable change with its tests. Never rewrite published history.
 - Before a commit: tests, and documents that the change makes wrong.

@@ -235,7 +235,8 @@ mod tests {
     fn sample(long_offsets: bool) -> Vec<u8> {
         let ftyp = boxed(b"ftyp", b"M4A \0\0\0\0");
         let at = ftyp.len() as u32 + 8;
-        let chunks = if long_offsets { boxed(b"co64", &version0(&[1, 0, at])) } else { boxed(b"stco", &version0(&[1, at])) };
+        let chunks =
+            if long_offsets { boxed(b"co64", &version0(&[1, 0, at])) } else { boxed(b"stco", &version0(&[1, at])) };
         let stbl = boxed(b"stbl", &[boxed(b"stts", &version0(&[2, 3, 1024, 1, 500])), chunks].concat());
         let mdhd = boxed(b"mdhd", &version0(&[0, 0, 44_100, 3572, 0]));
         let mdia = boxed(b"mdia", &[mdhd, boxed(b"minf", &stbl)].concat());

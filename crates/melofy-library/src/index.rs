@@ -3,6 +3,7 @@
 //! An index never changes. After a change on the disk, a new one takes its place.
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
@@ -89,9 +90,9 @@ impl Index {
                     album_keys.insert(key.clone(), AlbumKey { id, look_of: None, spine: nothing, ink: nothing });
                 }
                 let artist = fold(name);
-                if !artist_keys.contains_key(&artist) {
-                    let id = change.new_artist(&artist)?;
-                    artist_keys.insert(artist, id);
+                if let Entry::Vacant(place) = artist_keys.entry(artist) {
+                    let id = change.new_artist(place.key())?;
+                    place.insert(id);
                 }
             }
             Ok(())
@@ -167,7 +168,7 @@ impl Index {
         }
         for (id, (name, mut albums)) in artists {
             // Newest first, as on the shelf; albums of the same year stay as they arrived.
-            albums.sort_by(|a, b| b.0.cmp(&a.0));
+            albums.sort_by_key(|(year, _)| std::cmp::Reverse(*year));
             index.artists.push(ArtistEntry {
                 artist: Artist { id, name, albums: albums.len() as u32 },
                 albums: albums.into_iter().map(|(_, id)| id).collect(),
@@ -180,7 +181,6 @@ impl Index {
         }
         index
     }
-
 
     pub fn albums(&self) -> &[AlbumEntry] {
         &self.albums
@@ -230,7 +230,9 @@ impl Index {
             match sort {
                 Sort::RecentlyAdded => {}
                 Sort::Title => ids.sort_by_cached_key(|id| sort_text(&at(id).title)),
-                Sort::Artist => ids.sort_by_cached_key(|id| (sort_text(&at(id).artist), std::cmp::Reverse(at(id).year))),
+                Sort::Artist => {
+                    ids.sort_by_cached_key(|id| (sort_text(&at(id).artist), std::cmp::Reverse(at(id).year)))
+                }
                 Sort::Year => ids.sort_by_cached_key(|id| std::cmp::Reverse(at(id).year)),
             }
             ids.into()
@@ -283,9 +285,7 @@ fn album_of(row: &SongRow, folder: &FolderRow) -> (String, String) {
     };
     match (&row.data.album, &row.data.album_artist) {
         (Some(album), Some(artist)) => (format!("tags\n{}\n{}", fold(album), fold(artist)), album.clone()),
-        (Some(album), None) => {
-            (format!("place\n{}\n{}\n{}", folder.id, place().join("/"), fold(album)), album.clone())
-        }
+        (Some(album), None) => (format!("place\n{}\n{}\n{}", folder.id, place().join("/"), fold(album)), album.clone()),
         (None, _) => {
             let place = place();
             let own = || folder.path.file_name().map(|name| name.to_string_lossy().into_owned());

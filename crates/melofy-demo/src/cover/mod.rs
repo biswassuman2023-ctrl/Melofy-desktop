@@ -86,7 +86,11 @@ mod tests {
     fn designs() -> impl Iterator<Item = Design> {
         (0..FAMILIES.len() * 6).map(|i| {
             let mut rng = Rng::new(i as u64);
-            Design { family: (i % FAMILIES.len()) as u8, palette: Palette::from_scheme(i * 7 % SCHEMES.len(), &mut rng), seed: i as u64 }
+            Design {
+                family: (i % FAMILIES.len()) as u8,
+                palette: Palette::from_scheme(i * 7 % SCHEMES.len(), &mut rng),
+                seed: i as u64,
+            }
         })
     }
 
@@ -115,9 +119,24 @@ mod tests {
         };
         let (cream, orange, teal, sea) = (0xF2E3CF, 0xE4572E, 0x5FA8A0, 0x0F4C5C);
         for (x, y, colour) in [
-            (5, 5, cream), (380, 250, orange), (380, 228, cream), (380, 164, cream), (380, 110, orange), (380, 95, cream),
-            (96, 200, sea), (150, 136, sea), (170, 136, cream), (300, 340, sea), (75, 363, cream), (75, 372, sea),
-            (225, 390, cream), (75, 425, teal), (225, 452, teal), (75, 500, orange), (225, 530, orange), (300, 595, sea),
+            (5, 5, cream),
+            (380, 250, orange),
+            (380, 228, cream),
+            (380, 164, cream),
+            (380, 110, orange),
+            (380, 95, cream),
+            (96, 200, sea),
+            (150, 136, sea),
+            (170, 136, cream),
+            (300, 340, sea),
+            (75, 363, cream),
+            (75, 372, sea),
+            (225, 390, cream),
+            (75, 425, teal),
+            (225, 452, teal),
+            (75, 500, orange),
+            (225, 530, orange),
+            (300, 595, sea),
         ] {
             assert_eq!(at(x, y), colour, "at {x}, {y}");
         }

@@ -53,12 +53,7 @@ pub(crate) fn check(url: &Url) -> Result<(), NetError> {
 pub(crate) struct GuardedResolver(DefaultResolver);
 
 impl Resolver for GuardedResolver {
-    fn resolve(
-        &self,
-        uri: &Uri,
-        config: &Config,
-        timeout: NextTimeout,
-    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+    fn resolve(&self, uri: &Uri, config: &Config, timeout: NextTimeout) -> Result<ResolvedSocketAddrs, ureq::Error> {
         let found = self.0.resolve(uri, config, timeout)?;
         if uri.scheme_str() == Some("https") {
             return Ok(found);

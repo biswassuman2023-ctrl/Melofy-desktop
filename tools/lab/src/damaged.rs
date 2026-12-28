@@ -18,7 +18,11 @@ struct Writer<'a> {
 impl Writer<'_> {
     fn add(&mut self, file: &str, what: &str, bytes: &[u8]) -> Res<()> {
         put(&self.folder.join("damaged").join(file), bytes)?;
-        self.manifest.damaged.push(Damaged { file: format!("damaged/{file}"), what: what.to_owned(), bytes: bytes.len() });
+        self.manifest.damaged.push(Damaged {
+            file: format!("damaged/{file}"),
+            what: what.to_owned(),
+            bytes: bytes.len(),
+        });
         Ok(())
     }
 
@@ -66,7 +70,11 @@ pub fn make(folder: &Path, manifest: &mut Manifest) -> Res<()> {
     // The Windows encoder may be missing, and with it these files.
     for (from, to, what) in [
         ("aac44-whole.m4a", "cut-off.m4a", "AAC in M4A, header at the end, cut off at 60 %: the header is gone"),
-        ("aac44-tagged-smpb-whole.m4a", "cut-off-header-first.m4a", "AAC in M4A, header at the start, cut off at 60 %: the audio ends early"),
+        (
+            "aac44-tagged-smpb-whole.m4a",
+            "cut-off-header-first.m4a",
+            "AAC in M4A, header at the start, cut off at 60 %: the audio ends early",
+        ),
     ] {
         match w.read(from) {
             Ok(bytes) => w.add(to, what, cut_off(&bytes))?,
@@ -77,8 +85,16 @@ pub fn make(folder: &Path, manifest: &mut Manifest) -> Res<()> {
     let song = signal::make(44_100, 16, 2).slice(0, 44_100);
     let samples = wav::encode(&song, false).split_off(44); // without the plain 44-byte header
     let promise = |length: u32| [wav::header(44_100, 16, 2, false, length), samples.clone()].concat();
-    w.add("promises-more.wav", "WAV whose header promises four times the data that exists", &promise(samples.len() as u32 * 4))?;
-    w.add("absurd-header.wav", "WAV header with 0 channels and 0 Hz", &[wav::header(0, 16, 0, false, samples.len() as u32), samples.clone()].concat())?;
+    w.add(
+        "promises-more.wav",
+        "WAV whose header promises four times the data that exists",
+        &promise(samples.len() as u32 * 4),
+    )?;
+    w.add(
+        "absurd-header.wav",
+        "WAV header with 0 channels and 0 Hz",
+        &[wav::header(0, 16, 0, false, samples.len() as u32), samples.clone()].concat(),
+    )?;
 
     let mut random = Random::new(SEED + 1);
     for (file, start) in [
@@ -87,7 +103,10 @@ pub fn make(folder: &Path, manifest: &mut Manifest) -> Res<()> {
         ("random.mp3", b"ID3"),
         ("random.m4a", b"\0\0\0\x18ftyp"),
     ] {
-        let what = format!("random bytes after a valid \"{}\"", String::from_utf8_lossy(&start[start.len().saturating_sub(4)..]));
+        let what = format!(
+            "random bytes after a valid \"{}\"",
+            String::from_utf8_lossy(&start[start.len().saturating_sub(4)..])
+        );
         w.add(file, &what, &[start, &noise(&mut random, 65_536)].concat())?;
     }
     Ok(())

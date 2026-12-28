@@ -12,7 +12,9 @@ pub enum ProviderError {
     NotPermitted,
     Offline,
     /// Try again later, after `retry_after` if the server named a time.
-    Busy { retry_after: Option<Duration> },
+    Busy {
+        retry_after: Option<Duration>,
+    },
     /// An unknown format, an answer that makes no sense, or a missing capability.
     Unsupported,
 }

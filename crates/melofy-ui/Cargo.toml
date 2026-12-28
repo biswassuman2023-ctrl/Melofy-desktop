@@ -25,3 +25,6 @@ slint-build = "=1.19.1"
 
 [dev-dependencies]
 melofy-demo = { path = "../melofy-demo" }
+
+[lints]
+workspace = true

@@ -25,7 +25,7 @@ mod render;
 mod resample;
 mod source;
 
-pub use engine::{OpenSource, Clock, Config, Engine, Event, State, Track, Warning};
+pub use engine::{Clock, Config, Engine, Event, OpenSource, State, Track, Warning};
 pub use output::{
     CpalOutput, MakeRenderer, MemoryOutput, MemoryProbe, OnLost, OutputBackend, OutputError, OutputStream,
 };

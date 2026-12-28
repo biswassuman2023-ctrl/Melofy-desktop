@@ -7,6 +7,13 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+# Only the points in which the project decides differently from clippy's defaults.
+[workspace.lints.clippy]
+chunks_exact_to_as_chunks = "allow" # same result, less familiar to read
+needless_range_loop = "allow"       # an index is often clearer in pixel and sample code
+type_complexity = "allow"
+len_without_is_empty = "allow"
+
 [profile.release]
 strip = true
 lto = "thin"

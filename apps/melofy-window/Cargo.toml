@@ -10,3 +10,6 @@ melofy-core = { path = "../../crates/melofy-core" }
 melofy-demo = { path = "../../crates/melofy-demo" }
 melofy-engine = { path = "../../crates/melofy-engine" }
 melofy-ui = { path = "../../crates/melofy-ui" }
+
+[lints]
+workspace = true

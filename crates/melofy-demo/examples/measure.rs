@@ -40,7 +40,12 @@ fn time<T>(name: &str, runs: usize, mut work: impl FnMut(usize) -> T) {
         })
         .collect();
     times.sort_by(f64::total_cmp);
-    println!("{name:<34} min {:7.2}  median {:7.2}  max {:7.2} ms  ({runs} runs)", times[0], times[runs / 2], times[runs - 1]);
+    println!(
+        "{name:<34} min {:7.2}  median {:7.2}  max {:7.2} ms  ({runs} runs)",
+        times[0],
+        times[runs / 2],
+        times[runs - 1]
+    );
 }
 
 fn main() {
@@ -49,7 +54,11 @@ fn main() {
     PEAK.store(USED.load(Relaxed), Relaxed);
     let before = USED.load(Relaxed);
     let library = DemoLibrary::new(None);
-    println!("memory after creating              {:.2} MB, peak {:.2} MB", megabytes(USED.load(Relaxed) - before), megabytes(PEAK.load(Relaxed) - before));
+    println!(
+        "memory after creating              {:.2} MB, peak {:.2} MB",
+        megabytes(USED.load(Relaxed) - before),
+        megabytes(PEAK.load(Relaxed) - before)
+    );
     for sort in [Sort::RecentlyAdded, Sort::Title, Sort::Artist, Sort::Year] {
         time(&format!("first songs list, {sort:?}"), 1, |_| library.songs("", sort));
         time(&format!("first albums list, {sort:?}"), 1, |_| library.albums("", sort));
@@ -62,7 +71,9 @@ fn main() {
         time(&format!("songs \"{filter}\""), 50, |_| library.songs(filter, Sort::Title));
     }
     time("albums \"the\"", 50, |_| library.albums("the", Sort::Title));
-    time("40 rows of songs", 50, |run| (0..40).map(|i| library.song(SongId((run * 997 + i * 13) as u32 % SONGS as u32))).collect::<Vec<_>>());
+    time("40 rows of songs", 50, |run| {
+        (0..40).map(|i| library.song(SongId((run * 997 + i * 13) as u32 % SONGS as u32))).collect::<Vec<_>>()
+    });
     time("cover 1000 px, 300 albums", 300, |run| library.cover(AlbumId(run as u32), 1000));
     time("cover 432 px", 300, |run| library.cover(AlbumId(run as u32), 432));
     time("cover 88 px", 300, |run| library.cover(AlbumId((run * 7 % ALBUMS) as u32), 88));

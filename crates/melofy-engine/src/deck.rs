@@ -107,13 +107,7 @@ impl Deck {
             changed: Condvar::new(),
         });
         let cancel = Cancel::default();
-        let worker = Worker {
-            track: track.clone(),
-            shared: shared.clone(),
-            cancel: cancel.clone(),
-            patience,
-            control,
-        };
+        let worker = Worker { track: track.clone(), shared: shared.clone(), cancel: cancel.clone(), patience, control };
         let spawned = thread::Builder::new().name("melofy-deck".into()).spawn(move || {
             // Decoders read untrusted data. A panic there must end one song, not the player.
             let result = catch_unwind(AssertUnwindSafe(|| worker.run(start)));
@@ -151,9 +145,7 @@ impl Deck {
 
     pub fn is_ready(&self) -> bool {
         let inner = self.shared.lock();
-        inner.info.is_some()
-            && inner.seek.is_none()
-            && (!inner.blocks.is_empty() || inner.state == DeckState::Ended)
+        inner.info.is_some() && inner.seek.is_none() && (!inner.blocks.is_empty() || inner.state == DeckState::Ended)
     }
 
     pub fn pull(&self) -> Pull {

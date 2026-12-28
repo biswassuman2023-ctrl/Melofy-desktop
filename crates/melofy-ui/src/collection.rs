@@ -169,7 +169,9 @@ impl App {
             })
         }));
         let back = self.on(|app, ()| app.go_back());
-        ui.on_go_back(move || { back(()); });
+        ui.on_go_back(move || {
+            back(());
+        });
         let sort = self.on(|app, ()| app.cycle_sort());
         ui.on_cycle_sort(move || sort(()));
         let viewport = self.on(|app, view: (f32, f32)| app.list_resized(view));
@@ -371,7 +373,11 @@ impl App {
         ui.set_page_note(if title.is_empty() { "".into() } else { count.as_str().into() });
         ui.set_count_text(count.into());
         ui.set_page_title(title.as_ref().into());
-        ui.set_sort_text(if matches!(page, Page::Albums | Page::Songs) { text::sort(state.sort()).into() } else { "".into() });
+        ui.set_sort_text(if matches!(page, Page::Albums | Page::Songs) {
+            text::sort(state.sort()).into()
+        } else {
+            "".into()
+        });
         ui.set_head_height(state.geometry.head);
         ui.set_list_height(state.geometry.total());
         ui.set_row_count(number as i32);
@@ -416,7 +422,11 @@ impl App {
         let playing = (self.playing_song(), self.playing_album());
         let kind = state.page.kind();
         let on_artist = matches!(state.page, Page::Artist(_));
-        let unless = |wanted: ListKind, clear: &dyn Fn()| if kind != wanted { clear() };
+        let unless = |wanted: ListKind, clear: &dyn Fn()| {
+            if kind != wanted {
+                clear()
+            }
+        };
         unless(ListKind::Albums, &|| state.spines.clear());
         unless(ListKind::Songs, &|| state.songs.clear());
         unless(ListKind::Artists, &|| state.artists.clear());
@@ -615,14 +625,17 @@ impl App {
             state.cursor = index.filter(|index| *index < count);
             state.track = track.filter(|_| state.cursor.is_some());
             let g = state.geometry;
-            state.cursor.map(|index| {
-                let (top, height) = match state.track {
-                    Some(track) => (g.y(index) + PANEL_HEAD + track as f32 * TRACK, TRACK),
-                    // The head of an opened album stays in view together with its first songs.
-                    None => (g.y(index), g.row),
-                };
-                g.reveal(state.scroll, state.view.1, top, height)
-            }).filter(|to| reveal && *to != state.scroll)
+            state
+                .cursor
+                .map(|index| {
+                    let (top, height) = match state.track {
+                        Some(track) => (g.y(index) + PANEL_HEAD + track as f32 * TRACK, TRACK),
+                        // The head of an opened album stays in view together with its first songs.
+                        None => (g.y(index), g.row),
+                    };
+                    g.reveal(state.scroll, state.view.1, top, height)
+                })
+                .filter(|to| reveal && *to != state.scroll)
         };
         if let Some(scroll) = scroll {
             self.scroll_to(scroll, false);
@@ -684,4 +697,3 @@ macro_rules! row_data {
     )*};
 }
 row_data!(Spine, SongLine, ArtistLine, BandSpine);
-

@@ -108,8 +108,7 @@ impl Session {
             version: 0,
             queue_version: 0,
         };
-        let thread =
-            std::thread::Builder::new().name("melofy-session".into()).spawn(move || worker.run(&messages))?;
+        let thread = std::thread::Builder::new().name("melofy-session".into()).spawn(move || worker.run(&messages))?;
         Ok(Self { inbox, published, thread: Some(thread) })
     }
 }

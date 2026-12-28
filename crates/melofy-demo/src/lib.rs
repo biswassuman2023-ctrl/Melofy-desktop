@@ -10,7 +10,7 @@ mod songs;
 mod titles;
 mod verses;
 
-use melofy_content::{color, text};
-pub use melofy_content::lyrics;
 pub use library::{ALBUMS, ARTISTS, DemoLibrary, PLAYLISTS, SONGS};
+pub use melofy_content::lyrics;
+use melofy_content::{color, text};
 pub use songs::write_songs;

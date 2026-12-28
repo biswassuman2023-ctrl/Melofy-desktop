@@ -192,8 +192,13 @@ pub enum Repeat {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     /// Replaces the queue with the album and starts at `from`, or at the first song.
-    PlayAlbum { album: AlbumId, from: Option<SongId> },
-    PlayPlaylist { playlist: PlaylistId },
+    PlayAlbum {
+        album: AlbumId,
+        from: Option<SongId>,
+    },
+    PlayPlaylist {
+        playlist: PlaylistId,
+    },
     /// Replaces the queue with one song.
     PlaySong(SongId),
     /// Inserts directly after the current song.

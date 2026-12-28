@@ -24,10 +24,7 @@ pub struct Track {
 }
 
 impl Track {
-    pub fn new(
-        ticket: u64,
-        open: impl Fn(&Cancel) -> io::Result<Box<dyn Source>> + Send + Sync + 'static,
-    ) -> Self {
+    pub fn new(ticket: u64, open: impl Fn(&Cancel) -> io::Result<Box<dyn Source>> + Send + Sync + 'static) -> Self {
         Self { ticket, open: Arc::new(open) }
     }
 
@@ -58,19 +55,36 @@ pub enum Warning {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     /// This song is audible from now on, or stands at its start when paused.
-    Started { ticket: u64, length: Option<Duration>, codec: &'static str, rate: u32 },
+    Started {
+        ticket: u64,
+        length: Option<Duration>,
+        codec: &'static str,
+        rate: u32,
+    },
     /// The next song is decoded far enough to follow without a gap.
-    Prepared { ticket: u64 },
+    Prepared {
+        ticket: u64,
+    },
     /// The position jumped within the current song.
-    Moved { ticket: u64 },
+    Moved {
+        ticket: u64,
+    },
     State(State),
-    Warning { ticket: u64, warning: Warning },
+    Warning {
+        ticket: u64,
+        warning: Warning,
+    },
     /// The song cannot be played (further). The prepared next song follows by itself.
-    Failed { ticket: u64, reason: Reason },
+    Failed {
+        ticket: u64,
+        reason: Reason,
+    },
     /// Nothing is left to play.
     Ended,
     OutputLost(OutputError),
-    OutputBack { rate: u32 },
+    OutputBack {
+        rate: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]

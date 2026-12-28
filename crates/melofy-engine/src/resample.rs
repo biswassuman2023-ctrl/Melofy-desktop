@@ -94,8 +94,7 @@ impl Converter {
 
     /// Returns what is still inside.
     pub fn finish(mut self, out: &mut Vec<f32>) {
-        let total = (u128::from(self.fed) * u128::from(self.ratio.1))
-            .div_ceil(u128::from(self.ratio.0)) as u64;
+        let total = (u128::from(self.fed) * u128::from(self.ratio.1)).div_ceil(u128::from(self.ratio.0)) as u64;
         let total = total.saturating_sub(self.history);
         let rest = std::mem::take(&mut self.input);
         let mut partial = Some(rest.len() / STEREO);
@@ -116,10 +115,9 @@ impl Converter {
         let frames = input.len() / STEREO;
         let max = self.block.len() / STEREO;
         let indexing = partial.map(|n| Indexing::new().partial_len(n));
-        let (Ok(src), Ok(mut dst)) = (
-            InterleavedSlice::new(input, STEREO, frames),
-            InterleavedSlice::new_mut(&mut self.block, STEREO, max),
-        ) else {
+        let (Ok(src), Ok(mut dst)) =
+            (InterleavedSlice::new(input, STEREO, frames), InterleavedSlice::new_mut(&mut self.block, STEREO, max))
+        else {
             return;
         };
         let Ok((_, n)) = self.fft.process_into_buffer(&src, &mut dst, indexing.as_ref()) else {

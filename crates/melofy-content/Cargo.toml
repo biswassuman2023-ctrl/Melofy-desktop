@@ -8,3 +8,6 @@ description = "What music files and the files beside them say: tags, lyrics, col
 [dependencies]
 lofty = "0.26.0"
 melofy-api = { path = "../melofy-api" }
+
+[lints]
+workspace = true

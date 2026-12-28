@@ -256,12 +256,15 @@ fn albums_are_put_together_the_way_people_mean_them() {
     let pair = |a: &str, b: &str| (a.to_owned(), b.to_owned());
     let mut names = album_names(&library);
     names.sort();
-    assert_eq!(names, [
-        pair("Greatest Hits", "Ines Marrow"),
-        pair("Greatest Hits", "Oda Fell"),
-        pair("Harbour Night", "Various artists"),
-        pair("Tape", "Unknown artist"),
-    ]);
+    assert_eq!(
+        names,
+        [
+            pair("Greatest Hits", "Ines Marrow"),
+            pair("Greatest Hits", "Oda Fell"),
+            pair("Harbour Night", "Various artists"),
+            pair("Tape", "Unknown artist"),
+        ]
+    );
     let tape = library.albums("tape", Sort::default())[0];
     assert_eq!(titles(&library, &library.album_songs(tape)), ["Rain", "Salt"]);
 }
@@ -304,7 +307,7 @@ fn damaged_and_hostile_files_do_no_harm() {
     let place = Place::new();
     let music = place.music();
     fs::write(music.join("empty.mp3"), "").unwrap();
-    fs::write(music.join("noise.flac"), (0..5000_u32).map(|i| (i * 7919 >> 3) as u8).collect::<Vec<_>>()).unwrap();
+    fs::write(music.join("noise.flac"), (0..5000_u32).map(|i| ((i * 7919) >> 3) as u8).collect::<Vec<_>>()).unwrap();
     fs::write(music.join("._ghost.mp3"), "from a Mac").unwrap();
     tagged(&music.join("bad picture.wav"), &SONG, Some(b"\x89PNG\r\n\x1a\nand nothing more".to_vec()));
     tagged(&music.join("long.wav"), &Song { title: &"\u{202E}x".repeat(5000), ..SONG }, None);

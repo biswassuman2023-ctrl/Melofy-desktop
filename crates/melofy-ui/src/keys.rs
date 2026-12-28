@@ -42,11 +42,10 @@ impl App {
             return self.escape(compact);
         } else if text == " " {
             self.send(Command::TogglePlay);
-        } else if compact || alt {
+        } else if compact || alt || is(text, Key::Tab) || is(text, Key::Backtab) {
             return false;
-        } else if is(text, Key::Tab) || is(text, Key::Backtab) {
-            return false;
-        } else if is(text, Key::DownArrow) || is(text, Key::UpArrow) || is(text, Key::PageDown) || is(text, Key::PageUp) {
+        } else if is(text, Key::DownArrow) || is(text, Key::UpArrow) || is(text, Key::PageDown) || is(text, Key::PageUp)
+        {
             // Nothing has the focus: the arrows mean the list.
             self.ui().set_keyboard(true);
             self.window.invoke_focus_list();
@@ -160,7 +159,8 @@ impl App {
             return false;
         }
         let Some(index) = cursor else {
-            let starts = ["", "\r", "\n"].contains(&text) || [Key::DownArrow, Key::UpArrow, Key::Home].iter().any(|k| is(text, *k));
+            let starts = ["", "\r", "\n"].contains(&text)
+                || [Key::DownArrow, Key::UpArrow, Key::Home].iter().any(|k| is(text, *k));
             if starts {
                 // The first row that can be seen completely.
                 let first = (((scroll - g.head) / g.pitch()).ceil().max(0.0) as usize).min(count - 1);

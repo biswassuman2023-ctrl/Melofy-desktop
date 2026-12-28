@@ -25,11 +25,7 @@ pub type OnLost = Box<dyn Fn() + Send + Sync>;
 
 /// Opened and used on the control thread only.
 pub trait OutputBackend: Send {
-    fn open(
-        &mut self,
-        make: MakeRenderer<'_>,
-        lost: OnLost,
-    ) -> Result<Box<dyn OutputStream>, OutputError>;
+    fn open(&mut self, make: MakeRenderer<'_>, lost: OnLost) -> Result<Box<dyn OutputStream>, OutputError>;
 }
 
 // ---- Device ----------------------------------------------------------------------------------
@@ -57,11 +53,7 @@ impl OutputStream for CpalStream {
 }
 
 impl OutputBackend for CpalOutput {
-    fn open(
-        &mut self,
-        make: MakeRenderer<'_>,
-        lost: OnLost,
-    ) -> Result<Box<dyn OutputStream>, OutputError> {
+    fn open(&mut self, make: MakeRenderer<'_>, lost: OnLost) -> Result<Box<dyn OutputStream>, OutputError> {
         let device = cpal::default_host().default_output_device().ok_or(OutputError::NoDevice)?;
         let supported = device.default_output_config().map_err(|_| OutputError::NoDevice)?;
         let config: cpal::StreamConfig = supported.config();
@@ -151,11 +143,7 @@ impl MemoryOutput {
 }
 
 impl OutputBackend for MemoryOutput {
-    fn open(
-        &mut self,
-        make: MakeRenderer<'_>,
-        lost: OnLost,
-    ) -> Result<Box<dyn OutputStream>, OutputError> {
+    fn open(&mut self, make: MakeRenderer<'_>, lost: OnLost) -> Result<Box<dyn OutputStream>, OutputError> {
         let mut slot = lock(&self.0);
         if !slot.plugged {
             return Err(OutputError::NoDevice);

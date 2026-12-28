@@ -53,20 +53,13 @@ impl Api {
         }
         base.set_query(None);
         base.set_fragment(None);
-        base.path_segments_mut()
-            .map_err(|()| ProviderError::Unsupported)?
-            .pop_if_empty()
-            .extend(["rest", ""]);
+        base.path_segments_mut().map_err(|()| ProviderError::Unsupported)?.pop_if_empty().extend(["rest", ""]);
         Ok(Self { client, base, auth })
     }
 
     /// An address that contains the sign-in. The specification offers no header for it, so the
     /// address itself is a secret from here on.
-    pub fn address(
-        &self,
-        method: &str,
-        parameters: &[(&str, &str)],
-    ) -> Result<Address, ProviderError> {
+    pub fn address(&self, method: &str, parameters: &[(&str, &str)]) -> Result<Address, ProviderError> {
         let mut url = self.plain_url(method)?;
         {
             let mut query = url.query_pairs_mut();
@@ -89,18 +82,11 @@ impl Api {
 
     fn plain_url(&self, method: &str) -> Result<Url, ProviderError> {
         let mut url = self.base.join(method).map_err(|_| ProviderError::Unsupported)?;
-        url.query_pairs_mut()
-            .append_pair("v", PROTOCOL)
-            .append_pair("c", "Melofy")
-            .append_pair("f", "json");
+        url.query_pairs_mut().append_pair("v", PROTOCOL).append_pair("c", "Melofy").append_pair("f", "json");
         Ok(url)
     }
 
-    pub fn call(
-        &self,
-        method: &str,
-        parameters: &[(&str, &str)],
-    ) -> Result<Response, ProviderError> {
+    pub fn call(&self, method: &str, parameters: &[(&str, &str)]) -> Result<Response, ProviderError> {
         self.fetch(&self.address(method, parameters)?)
     }
 
@@ -114,12 +100,7 @@ impl Api {
     }
 
     /// For methods that answer with bytes, and with JSON only if something went wrong.
-    pub fn binary(
-        &self,
-        method: &str,
-        parameters: &[(&str, &str)],
-        limit: usize,
-    ) -> Result<Vec<u8>, ProviderError> {
+    pub fn binary(&self, method: &str, parameters: &[(&str, &str)], limit: usize) -> Result<Vec<u8>, ProviderError> {
         let address = self.address(method, parameters)?;
         let Answer { content_type, bytes } = self.client.get(&address, limit).map_err(reason)?;
         if content_type.is_some_and(|kind| kind.ends_with("json")) {
@@ -132,8 +113,7 @@ impl Api {
 
 /// `serde_json` stops at 128 levels by itself, so deep nesting cannot use up the stack.
 fn parse(bytes: &[u8]) -> Result<Response, ProviderError> {
-    let envelope: Envelope =
-        serde_json::from_slice(bytes).map_err(|_| ProviderError::Unsupported)?;
+    let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| ProviderError::Unsupported)?;
     let response = envelope.response;
     match (&response.status, &response.error) {
         (Status::Ok, None) => Ok(response),
@@ -155,11 +135,9 @@ fn reason(error: NetError) -> ProviderError {
         NetError::Status(401) => ProviderError::NeedsSignIn,
         NetError::Status(403) | NetError::Insecure => ProviderError::NotPermitted,
         NetError::Status(404 | 410) => ProviderError::NotFound,
-        NetError::Status(500..=599)
-        | NetError::Offline
-        | NetError::TimedOut
-        | NetError::Tls
-        | NetError::Redirect => ProviderError::Offline,
+        NetError::Status(500..=599) | NetError::Offline | NetError::TimedOut | NetError::Tls | NetError::Redirect => {
+            ProviderError::Offline
+        }
         NetError::BadAddress | NetError::Malformed | NetError::TooLarge | NetError::Status(_) => {
             ProviderError::Unsupported
         }

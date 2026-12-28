@@ -12,9 +12,7 @@ use symphonia::core::codecs::CodecParameters;
 use symphonia::core::codecs::audio::well_known::{
     CODEC_ID_AAC, CODEC_ID_ALAC, CODEC_ID_FLAC, CODEC_ID_MP3, CODEC_ID_OPUS, CODEC_ID_VORBIS,
 };
-use symphonia::core::codecs::audio::{
-    AudioCodecId, AudioCodecParameters, AudioDecoder, AudioDecoderOptions,
-};
+use symphonia::core::codecs::audio::{AudioCodecId, AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
@@ -81,8 +79,8 @@ fn reason(error: Error) -> Reason {
 
 impl Decoder {
     pub fn open(mut source: Patient) -> Result<Self, Reason> {
-        use symphonia::core::io::MediaSource;
         use std::io::{Seek, SeekFrom};
+        use symphonia::core::io::MediaSource;
 
         if source.byte_len() == Some(0) {
             return Err(Reason::Empty);
@@ -218,9 +216,9 @@ impl Decoder {
     pub fn seek(&mut self, frame: u64) -> Result<(), Reason> {
         // Codecs that carry state between packets need a run-up before the target.
         let run_up = match self.codec_id {
-            CODEC_ID_OPUS => 3_840, // 80 ms, required by RFC 7845, section 4.6
-            CODEC_ID_MP3 => 1152 * 10, // the bit reservoir reaches back at most 511 bytes, nine frames at 32 kbit/s
-            CODEC_ID_AAC => 1024 * 3, // one overlapping frame, plus one for the seek table's rounding
+            CODEC_ID_OPUS => 3_840,      // 80 ms, required by RFC 7845, section 4.6
+            CODEC_ID_MP3 => 1152 * 10,   // the bit reservoir reaches back at most 511 bytes, nine frames at 32 kbit/s
+            CODEC_ID_AAC => 1024 * 3,    // one overlapping frame, plus one for the seek table's rounding
             CODEC_ID_VORBIS => 8192 * 2, // two of the longest blocks
             _ => 0,
         };
@@ -286,9 +284,8 @@ impl Codec {
             }
             Codec::Opus(decoder, channels) => {
                 let mut pcm = vec![0.0f32; OPUS_MAX_FRAMES * *channels];
-                let n = decoder
-                    .decode(&packet.data, OPUS_MAX_FRAMES, &mut pcm)
-                    .map_err(|_| Error::DecodeError("opus"))?;
+                let n =
+                    decoder.decode(&packet.data, OPUS_MAX_FRAMES, &mut pcm).map_err(|_| Error::DecodeError("opus"))?;
                 let start = (packet.trim_start.get() as usize).min(n);
                 let end = n.saturating_sub(packet.trim_end.get() as usize).max(start);
                 fold(&pcm[start * *channels..end * *channels], *channels, out);
@@ -360,7 +357,8 @@ mod tests {
     fn damage_inside_a_song_does_not_make_it_longer() {
         let Some(media) = std::env::var_os("MELOFY_MEDIA") else { return println!("skipped: no MELOFY_MEDIA") };
         for name in ["noise-inside.mp3", "noise-inside.flac"] {
-            let file = crate::source::FileSource::open(&std::path::Path::new(&media).join("damaged").join(name)).unwrap();
+            let file =
+                crate::source::FileSource::open(&std::path::Path::new(&media).join("damaged").join(name)).unwrap();
             let source = Patient { inner: Box::new(file), budget: Duration::from_secs(5), cancel: Default::default() };
             let mut decoder = Decoder::open(source).unwrap();
             let mut out = Vec::new();

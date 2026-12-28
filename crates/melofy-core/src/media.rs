@@ -12,9 +12,10 @@ pub fn opener(media: MediaHandle, client: HttpClient) -> Arc<OpenSource> {
     Arc::new(move |cancel: &Cancel| match &media.location {
         MediaLocation::File(path) => Ok(Box::new(FileSource::open(path)?) as Box<dyn Source>),
         MediaLocation::Http(http) => {
-            let renew = http.renew.clone().map(|renew| {
-                Arc::new(move || renew().map(address).map_err(io::Error::from)) as melofy_net::Renew
-            });
+            let renew = http
+                .renew
+                .clone()
+                .map(|renew| Arc::new(move || renew().map(address).map_err(io::Error::from)) as melofy_net::Renew);
             let cancel = cancel.clone();
             let source = HttpSource::open(
                 &client,

@@ -49,8 +49,7 @@ pub fn encode(pcm: &Pcm, rate: Rate) -> Res<Vec<u8>> {
 
     let planes = pcm.planes();
     let fail = |e| format!("LAME encoder: {e:?}");
-    let mut out = Vec::new();
-    out.reserve(mp3lame_encoder::max_required_buffer_size(pcm.frames()));
+    let mut out = Vec::with_capacity(mp3lame_encoder::max_required_buffer_size(pcm.frames()));
     match planes.as_slice() {
         [mono] => encoder.encode_to_vec(MonoPcm(mono), &mut out),
         [left, right] => encoder.encode_to_vec(DualPcm { left, right }, &mut out),

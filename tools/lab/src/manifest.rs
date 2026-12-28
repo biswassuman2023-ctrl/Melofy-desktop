@@ -79,8 +79,19 @@ impl Manifest {
             let _ = writeln!(
                 out,
                 "| `{}` | {} / {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
-                e.file, e.format, e.codec, e.rate, e.bits, e.channels, e.frames,
-                number(e.delay), number(e.padding), e.spoiled_start, how, e.encoder, e.bytes
+                e.file,
+                e.format,
+                e.codec,
+                e.rate,
+                e.bits,
+                e.channels,
+                e.frames,
+                number(e.delay),
+                number(e.padding),
+                e.spoiled_start,
+                how,
+                e.encoder,
+                e.bytes
             );
         }
         if !self.damaged.is_empty() {

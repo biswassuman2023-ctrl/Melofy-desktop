@@ -47,14 +47,40 @@ pub fn sea(c: &mut Canvas, p: &Palette, r: &mut Rng) {
         0 => {
             // Sail
             let h = r.range(0.2, 0.3);
-            c.fill(Path::polygon(&[(side, horizon - h), (side + h * 0.5, horizon - 0.03), (side, horizon - 0.03)]), p.ink);
-            c.fill(Path::polygon(&[(side - 0.012, horizon - h * 0.8), (side - 0.012, horizon - 0.03), (side - h * 0.32, horizon - 0.03)]), p.main);
-            c.fill(Path::polygon(&[(side - 0.11, horizon - 0.018), (side + 0.17, horizon - 0.018), (side + 0.12, horizon + 0.03), (side - 0.07, horizon + 0.03)]), p.ink);
+            c.fill(
+                Path::polygon(&[(side, horizon - h), (side + h * 0.5, horizon - 0.03), (side, horizon - 0.03)]),
+                p.ink,
+            );
+            c.fill(
+                Path::polygon(&[
+                    (side - 0.012, horizon - h * 0.8),
+                    (side - 0.012, horizon - 0.03),
+                    (side - h * 0.32, horizon - 0.03),
+                ]),
+                p.main,
+            );
+            c.fill(
+                Path::polygon(&[
+                    (side - 0.11, horizon - 0.018),
+                    (side + 0.17, horizon - 0.018),
+                    (side + 0.12, horizon + 0.03),
+                    (side - 0.07, horizon + 0.03),
+                ]),
+                p.ink,
+            );
         }
         1 => {
             // Lighthouse
             let top = horizon - r.range(0.22, 0.32);
-            c.fill(Path::polygon(&[(side - 0.028, top), (side + 0.028, top), (side + 0.045, horizon), (side - 0.045, horizon)]), p.ink);
+            c.fill(
+                Path::polygon(&[
+                    (side - 0.028, top),
+                    (side + 0.028, top),
+                    (side + 0.045, horizon),
+                    (side - 0.045, horizon),
+                ]),
+                p.ink,
+            );
             c.fill(Path::rect(side - 0.042, top - 0.012, 0.084, 0.016), p.ink);
             c.fill(Path::rect(side - 0.018, top - 0.045, 0.036, 0.034), p.accent);
             c.fill(Path::polygon(&[(side - 0.03, top - 0.045), (side, top - 0.08), (side + 0.03, top - 0.045)]), p.ink);

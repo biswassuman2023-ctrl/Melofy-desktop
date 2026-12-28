@@ -3,9 +3,9 @@
 use std::time::Duration;
 
 use windows::Win32::Foundation::FILETIME;
+use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
-use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::UI::WindowsAndMessaging::{
     SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
 };
@@ -54,10 +54,6 @@ pub fn on_battery_saver() -> bool {
 mod tests {
     #[test]
     fn answers_without_a_window() {
-        println!(
-            "reduced motion {}, battery saver {}",
-            super::reduced_motion(),
-            super::on_battery_saver()
-        );
+        println!("reduced motion {}, battery saver {}", super::reduced_motion(), super::on_battery_saver());
     }
 }

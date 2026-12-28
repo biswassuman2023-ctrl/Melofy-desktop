@@ -109,11 +109,7 @@ pub fn track(ticket: u64, data: &Arc<Vec<u8>>) -> Track {
 pub fn troubled(ticket: u64, data: &Arc<Vec<u8>>, trouble: Option<Trouble>, seekable: bool) -> Track {
     let data = Bytes(data.clone());
     Track::new(ticket, move |_| {
-        Ok(Box::new(TestSource {
-            data: Cursor::new(data.clone()),
-            trouble: trouble.clone(),
-            seekable,
-        }))
+        Ok(Box::new(TestSource { data: Cursor::new(data.clone()), trouble: trouble.clone(), seekable }))
     })
 }
 

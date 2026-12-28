@@ -116,7 +116,8 @@ impl Worker {
     fn tell_folders(&self) -> rusqlite::Result<()> {
         let folders = self.store.folders()?;
         self.shared.tell(|status| {
-            status.folders = folders.into_iter().map(|f| MusicFolder { available: f.path.is_dir(), path: f.path }).collect();
+            status.folders =
+                folders.into_iter().map(|f| MusicFolder { available: f.path.is_dir(), path: f.path }).collect();
         });
         Ok(())
     }
@@ -224,7 +225,8 @@ impl Worker {
         if looks.is_empty() {
             return Ok(());
         }
-        self.store.change(|change| looks.iter().try_for_each(|(id, of, spine, ink)| change.look(*id, *of, *spine, *ink)))?;
+        self.store
+            .change(|change| looks.iter().try_for_each(|(id, of, spine, ink)| change.look(*id, *of, *spine, *ink)))?;
         looks.clear();
         self.show()
     }

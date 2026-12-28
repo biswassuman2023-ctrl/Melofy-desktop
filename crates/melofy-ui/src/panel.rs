@@ -55,7 +55,8 @@ impl App {
 
     /// `by_click`: the second half of a double click must not close what the first half opened.
     pub fn close_album(self: &Rc<Self>, by_click: bool) {
-        let fresh = self.collection.borrow().opened.as_ref().is_some_and(|o| o.at.elapsed() < Duration::from_millis(500));
+        let fresh =
+            self.collection.borrow().opened.as_ref().is_some_and(|o| o.at.elapsed() < Duration::from_millis(500));
         if by_click && fresh {
             return;
         }
@@ -79,7 +80,11 @@ impl App {
         let ui = self.ui();
         let mut panel = if opened.in_b { ui.get_panel_b() } else { ui.get_panel_a() };
         panel.extra = 0.0;
-        if opened.in_b { ui.set_panel_b(panel) } else { ui.set_panel_a(panel) }
+        if opened.in_b {
+            ui.set_panel_b(panel)
+        } else {
+            ui.set_panel_a(panel)
+        }
         let clear = self.on(move |app, ()| {
             let ui = app.ui();
             let used = app.collection.borrow().opened.as_ref().map(|o| o.in_b);
@@ -134,7 +139,9 @@ impl App {
     }
 
     pub fn panel_cover(&self, album: AlbumId, image: Image) {
-        let Some(in_b) = self.collection.borrow().opened.as_ref().filter(|o| o.album == album).map(|o| o.in_b) else { return };
+        let Some(in_b) = self.collection.borrow().opened.as_ref().filter(|o| o.album == album).map(|o| o.in_b) else {
+            return;
+        };
         let ui = self.ui();
         let mut panel = if in_b { ui.get_panel_b() } else { ui.get_panel_a() };
         (panel.cover, panel.has_cover) = (image, true);

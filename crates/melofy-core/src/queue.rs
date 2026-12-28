@@ -92,8 +92,7 @@ impl Queue {
     /// One round through the album or playlist.
     fn pass(&mut self) -> Vec<Entry> {
         let source = std::mem::take(&mut self.source);
-        let mut all: Vec<Entry> =
-            source.iter().enumerate().map(|(i, &(s, o))| self.entry(s, o, i as u32)).collect();
+        let mut all: Vec<Entry> = source.iter().enumerate().map(|(i, &(s, o))| self.entry(s, o, i as u32)).collect();
         self.source = source;
         if self.shuffle {
             self.mix(&mut all);

@@ -81,8 +81,9 @@ impl Palette {
     /// The colours from strong to weak. Strength is chroma, weighted by how much of a cover the
     /// role usually fills.
     pub fn by_strength(&self) -> [Rgb; 5] {
-        let mut rated = [(self.ground, 1.15), (self.main, 1.0), (self.second, 0.75), (self.accent, 0.55), (self.ink, 0.6)]
-            .map(|(colour, share)| (to_lch(colour).1 * share, colour));
+        let mut rated =
+            [(self.ground, 1.15), (self.main, 1.0), (self.second, 0.75), (self.accent, 0.55), (self.ink, 0.6)]
+                .map(|(colour, share)| (to_lch(colour).1 * share, colour));
         rated.sort_by(|a, b| b.0.total_cmp(&a.0));
         rated.map(|(_, colour)| colour)
     }

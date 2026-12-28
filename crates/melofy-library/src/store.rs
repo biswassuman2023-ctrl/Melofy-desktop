@@ -133,9 +133,8 @@ impl Store {
 
     pub fn folders(&self) -> rusqlite::Result<Vec<FolderRow>> {
         let mut query = self.db.prepare("SELECT id, path FROM folder ORDER BY id")?;
-        let rows = query.query_map([], |row| {
-            Ok(FolderRow { id: row.get(0)?, path: PathBuf::from(row.get::<_, String>(1)?) })
-        })?;
+        let rows = query
+            .query_map([], |row| Ok(FolderRow { id: row.get(0)?, path: PathBuf::from(row.get::<_, String>(1)?) }))?;
         rows.collect()
     }
 

@@ -78,7 +78,12 @@ pub fn encode(pcm: &Pcm, bitrate: i32, serial: u32) -> Res<(Vec<u8>, u32, u32)> 
     input.resize(packets * PACKET * c, 0.0);
 
     let mut writer = PacketWriter::new(Vec::new());
-    writer.write_packet(head_packet(pcm.channels as u8, pre_skip as u16, pcm.rate), serial, PacketWriteEndInfo::EndPage, 0)?;
+    writer.write_packet(
+        head_packet(pcm.channels as u8, pre_skip as u16, pcm.rate),
+        serial,
+        PacketWriteEndInfo::EndPage,
+        0,
+    )?;
     writer.write_packet(tags_packet(opus::version()), serial, PacketWriteEndInfo::EndPage, 0)?;
     for (i, block) in input.chunks(PACKET * c).enumerate() {
         let packet = encoder.encode_vec_float(block, 1275 * 3)?;

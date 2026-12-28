@@ -125,12 +125,7 @@ impl Probe {
         let (outer, (width, height)) = (self.outer(), self.client());
         let mut origin = POINT::default();
         let _ = unsafe { ClientToScreen(self.hwnd, &mut origin) };
-        [
-            origin.x - outer.left,
-            origin.y - outer.top,
-            outer.right - origin.x - width,
-            outer.bottom - origin.y - height,
-        ]
+        [origin.x - outer.left, origin.y - outer.top, outer.right - origin.x - width, outer.bottom - origin.y - height]
     }
 
     fn send(&self, message: u32, wparam: usize, x: i32, y: i32) -> isize {
@@ -165,9 +160,8 @@ fn regions(ui: &FrameCheck) -> Regions {
     let scale = ui.window().scale_factor();
     let width = ui.window().size().width as i32;
     let px = |logical: f32| (logical * scale).round() as i32;
-    let button = |from_right: f32| {
-        Some(Rect { x: width - px(from_right * 46.0), y: 0, width: px(46.0), height: px(32.0) })
-    };
+    let button =
+        |from_right: f32| Some(Rect { x: width - px(from_right * 46.0), y: 0, width: px(46.0), height: px(32.0) });
     Regions {
         drag: vec![Rect { x: 0, y: 0, width, height: px(ui.get_bar_height()) }],
         controls: vec![Rect { x: px(20.0), y: 0, width: px(100.0), height: px(48.0) }],

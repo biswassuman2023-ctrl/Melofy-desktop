@@ -12,3 +12,6 @@ melofy-engine = { path = "../../crates/melofy-engine" }
 melofy-net = { path = "../../crates/melofy-net" }
 melofy-provider-api = { path = "../../crates/melofy-provider-api" }
 melofy-providers = { path = "../../crates/melofy-providers" }
+
+[lints]
+workspace = true

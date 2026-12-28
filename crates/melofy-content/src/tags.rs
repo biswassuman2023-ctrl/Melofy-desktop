@@ -64,8 +64,6 @@ fn parse(path: &Path, with_cover: bool) -> Option<TaggedFile> {
     let mut options = ParseOptions::new();
     options.read_cover_art(with_cover);
     // The file is untrusted and the parser large. A mistake in it must not end the player.
-    catch_unwind(AssertUnwindSafe(|| {
-        Probe::open(path).ok()?.options(options).guess_file_type().ok()?.read().ok()
-    }))
-    .ok()?
+    catch_unwind(AssertUnwindSafe(|| Probe::open(path).ok()?.options(options).guess_file_type().ok()?.read().ok()))
+        .ok()?
 }

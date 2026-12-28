@@ -64,7 +64,9 @@ fn run() -> melofy_ui::Result<()> {
     let lists: Arc<dyn Library> = library.clone();
     let session = Arc::new(Session::new(lists.clone(), Box::new(CpalOutput::default()))?);
     session.send(Command::SetVolume(start.volume.or(library.volume()).unwrap_or(START_VOLUME)));
-    if start.play && let Some(album) = library.albums("", Sort::RecentlyAdded).first() {
+    if start.play
+        && let Some(album) = library.albums("", Sort::RecentlyAdded).first()
+    {
         session.send(Command::PlayAlbum { album: *album, from: None });
     }
     melofy_ui::run(session.clone(), lists, options)?;

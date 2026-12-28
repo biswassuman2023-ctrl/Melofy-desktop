@@ -127,7 +127,15 @@ pub fn arches(c: &mut Canvas, p: &Palette, r: &mut Rng) {
 pub fn tiles(c: &mut Canvas, p: &Palette, r: &mut Rng) {
     let n = r.between(3, 5);
     let cell = 1.0 / n as f32;
-    let pairs = [(p.ground, p.main), (p.main, p.ground), (p.second, p.ink), (p.ground, p.ink), (p.accent, p.main), (p.ink, p.accent), (p.second, p.ground)];
+    let pairs = [
+        (p.ground, p.main),
+        (p.main, p.ground),
+        (p.second, p.ink),
+        (p.ground, p.ink),
+        (p.accent, p.main),
+        (p.ink, p.accent),
+        (p.second, p.ground),
+    ];
     for row in 0..n {
         for column in 0..n {
             let (x, y) = (cell * column as f32, cell * row as f32);
@@ -248,7 +256,13 @@ pub fn dots(c: &mut Canvas, p: &Palette, r: &mut Rng) {
                 1 => 0.5 + 0.5 * ((x + y * 0.6) * TAU * 1.1 + fx * 6.0).sin(),
                 _ => 0.5 + 0.5 * (distance * 16.0).cos(),
             };
-            let colour = if size > 0.8 { p.accent } else if size > 0.4 { p.main } else { p.second };
+            let colour = if size > 0.8 {
+                p.accent
+            } else if size > 0.4 {
+                p.main
+            } else {
+                p.second
+            };
             c.fill(Path::circle(x, y, cell * (0.1 + 0.38 * size.clamp(0.0, 1.0))), colour);
         }
     }
@@ -269,5 +283,8 @@ pub fn streams(c: &mut Canvas, p: &Palette, r: &mut Rng) {
         c.fill(if upright { band.turned(0.5, 0.5, 0.25) } else { band }, tone);
     }
     let y = if turn < 0.5 { 0.14 } else { 0.86 };
-    c.fill(Path::circle(if upright { 1.0 - y } else { r.range(0.2, 0.8) }, if upright { 0.3 } else { y }, 0.07), p.accent);
+    c.fill(
+        Path::circle(if upright { 1.0 - y } else { r.range(0.2, 0.8) }, if upright { 0.3 } else { y }, 0.07),
+        p.accent,
+    );
 }

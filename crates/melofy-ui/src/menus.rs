@@ -110,7 +110,8 @@ impl App {
         ui.set_list_focused(false);
         ui.set_menu(slint::ModelRc::new(VecModel::from(lines)));
         ui.set_menu_cursor(if ui.get_keyboard() { 0 } else { -1 });
-        (ui.set_menu_x(x), ui.set_menu_y(y));
+        ui.set_menu_x(x);
+        ui.set_menu_y(y);
         ui.set_menu_open(true);
     }
 
@@ -149,12 +150,16 @@ impl App {
     }
 
     fn song_menu(&self, play: Action, song: SongId, album: AlbumId, x: f32, y: f32) {
-        self.open_menu(x, y, vec![
-            (line("Play", "Enter"), play),
-            (line("Play next", ""), Action::PlayNext(song)),
-            (line("Add to queue", ""), Action::AddSong(song)),
-            (MenuLine { gap: true, ..line("All by this artist", "") }, Action::ArtistOf(album)),
-        ]);
+        self.open_menu(
+            x,
+            y,
+            vec![
+                (line("Play", "Enter"), play),
+                (line("Play next", ""), Action::PlayNext(song)),
+                (line("Add to queue", ""), Action::AddSong(song)),
+                (MenuLine { gap: true, ..line("All by this artist", "") }, Action::ArtistOf(album)),
+            ],
+        );
     }
 
     fn act(self: &Rc<Self>, action: Action) {
@@ -266,7 +271,9 @@ impl App {
             if group.replace(entry.origin) != Some(entry.origin) {
                 push(header(match entry.origin {
                     Origin::User => "You added".into(),
-                    Origin::Album(id) => format!("From {}", self.library.album(id).map_or("an album".into(), |a| a.title)),
+                    Origin::Album(id) => {
+                        format!("From {}", self.library.album(id).map_or("an album".into(), |a| a.title))
+                    }
                     Origin::Playlist(id) => {
                         format!("From {}", self.library.playlist(id).map_or("a playlist".into(), |p| p.title))
                     }

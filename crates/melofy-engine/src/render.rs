@@ -239,15 +239,7 @@ impl Renderer {
     }
 
     /// Copies up to `n` frames with the gains applied. Stops early when a dip or fade is complete.
-    fn copy(
-        &mut self,
-        out: &mut [f32],
-        channels: usize,
-        n: usize,
-        jumping: bool,
-        playing: bool,
-        volume: f32,
-    ) -> usize {
+    fn copy(&mut self, out: &mut [f32], channels: usize, n: usize, jumping: bool, playing: bool, volume: f32) -> usize {
         let Ok(chunk) = self.ring.read_chunk(n * STEREO) else { return n };
         let (a, b) = chunk.as_slices();
         let (dip_to, level_to) = (f32::from(u8::from(!jumping)), f32::from(u8::from(playing)));
@@ -321,10 +313,7 @@ impl Renderer {
             // One at a time, so that no hole follows the jump.
             return Some(1);
         }
-        let cut: u64 = self.pending[..self.pending_len]
-            .iter()
-            .map(|c| c.to.saturating_sub(c.from.max(start)))
-            .sum();
+        let cut: u64 = self.pending[..self.pending_len].iter().map(|c| c.to.saturating_sub(c.from.max(start))).sum();
         let useful = end.saturating_sub(start).saturating_sub(cut) as usize;
         let need = if self.holding { self.need } else { 1 };
         (useful >= need).then(|| most.min(useful))

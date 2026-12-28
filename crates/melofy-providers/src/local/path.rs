@@ -59,10 +59,7 @@ pub fn is_placeholder(metadata: &Metadata) -> bool {
 /// documentation. This excludes `..`, drives, alternate streams, network paths and devices.
 pub fn is_plain_name(name: &str) -> bool {
     let forbidden = |c: char| c.is_control() || r#"<>:"/\|?*"#.contains(c);
-    !name.is_empty()
-        && !name.contains(forbidden)
-        && !name.ends_with(['.', ' '])
-        && !is_device(name)
+    !name.is_empty() && !name.contains(forbidden) && !name.ends_with(['.', ' ']) && !is_device(name)
 }
 
 /// `CON`, `nul.txt`, `COM1` and so on, which are devices in every folder.
@@ -78,9 +75,7 @@ fn is_device(name: &str) -> bool {
 
 pub fn reason(error: &io::Error) -> ProviderError {
     match error.kind() {
-        ErrorKind::NotFound | ErrorKind::NotADirectory | ErrorKind::InvalidFilename => {
-            ProviderError::NotFound
-        }
+        ErrorKind::NotFound | ErrorKind::NotADirectory | ErrorKind::InvalidFilename => ProviderError::NotFound,
         ErrorKind::PermissionDenied => ProviderError::NotPermitted,
         // For example an unplugged disk or a network folder that is gone.
         _ => ProviderError::Offline,

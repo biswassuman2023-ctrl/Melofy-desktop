@@ -6,9 +6,9 @@ use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWINDOWATTRIBUTE, DwmGetWindowAttribute,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GW_HWNDPREV, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic,
-    IsWindowVisible, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
-    ShowWindow, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TRANSPARENT,
+    GW_HWNDPREV, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, IsWindowVisible,
+    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ShowWindow, WS_EX_LAYERED,
+    WS_EX_NOREDIRECTIONBITMAP, WS_EX_TRANSPARENT,
 };
 
 /// A desktop has a few hundred top-level windows, most of them hidden. The limit also
@@ -49,8 +49,7 @@ pub fn is_covered_or_minimised(hwnd: isize) -> bool {
 }
 
 unsafe fn hides(other: HWND, own: &RECT) -> bool {
-    const SEE_THROUGH: u32 =
-        WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOREDIRECTIONBITMAP.0;
+    const SEE_THROUGH: u32 = WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOREDIRECTIONBITMAP.0;
     unsafe {
         if !IsWindowVisible(other).as_bool() || IsIconic(other).as_bool() {
             return false;
@@ -58,9 +57,8 @@ unsafe fn hides(other: HWND, own: &RECT) -> bool {
         if GetWindowLongPtrW(other, GWL_EXSTYLE) as u32 & SEE_THROUGH != 0 || is_cloaked(other) {
             return false;
         }
-        visible_bounds(other).is_some_and(|b| {
-            b.left <= own.left && b.top <= own.top && b.right >= own.right && b.bottom >= own.bottom
-        })
+        visible_bounds(other)
+            .is_some_and(|b| b.left <= own.left && b.top <= own.top && b.right >= own.right && b.bottom >= own.bottom)
     }
 }
 
@@ -86,18 +84,7 @@ fn attribute<T: Default>(window: HWND, which: DWMWINDOWATTRIBUTE) -> Option<T> {
 pub fn set_topmost(hwnd: isize, topmost: bool) -> bool {
     let place = if topmost { HWND_TOPMOST } else { HWND_NOTOPMOST };
     // SAFETY: changes only the order of a window, whose handle may be stale.
-    unsafe {
-        SetWindowPos(
-            handle(hwnd),
-            Some(place),
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-        )
-    }
-    .is_ok()
+    unsafe { SetWindowPos(handle(hwnd), Some(place), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) }.is_ok()
 }
 
 /// Shows a window, also a minimised one, and leaves the focus where it is.

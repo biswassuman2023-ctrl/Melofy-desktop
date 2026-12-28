@@ -50,16 +50,7 @@ impl Fetcher {
         patience: Duration,
         shared: Arc<Shared>,
     ) -> Self {
-        Self {
-            client,
-            address,
-            renew,
-            renewed: false,
-            patience,
-            shared,
-            stream: None,
-            retry_after: None,
-        }
+        Self { client, address, renew, renewed: false, patience, shared, stream: None, retry_after: None }
     }
 
     pub fn run(mut self) {
@@ -156,15 +147,12 @@ impl Fetcher {
         }
         loop {
             let range = format!("bytes={from}-{}", stop - 1);
-            let response = self
-                .client
-                .send(&self.address, Some(&range), Limit::EachRead(self.patience))
-                .map_err(failure)?;
+            let response =
+                self.client.send(&self.address, Some(&range), Limit::EachRead(self.patience)).map_err(failure)?;
             let status = response.status().as_u16();
             // A page or an error message instead of sound: servers of the Subsonic family report
             // a refused key with status 200, and so do sign-in pages of public networks.
-            let refused = matches!(status, 401 | 403 | 410)
-                || response.status().is_success() && is_text(&response);
+            let refused = matches!(status, 401 | 403 | 410) || response.status().is_success() && is_text(&response);
             if refused {
                 if self.renew()? {
                     continue;
@@ -293,9 +281,8 @@ fn content_range(value: &str) -> Option<(u64, u64, u64)> {
 }
 
 fn is_text(response: &Response<Body>) -> bool {
-    content_type(response).is_some_and(|kind| {
-        kind.starts_with("text/") || kind.ends_with("json") || kind.ends_with("xml")
-    })
+    content_type(response)
+        .is_some_and(|kind| kind.starts_with("text/") || kind.ends_with("json") || kind.ends_with("xml"))
 }
 
 fn failure(error: NetError) -> Failure {
@@ -304,9 +291,7 @@ fn failure(error: NetError) -> Failure {
 
 fn of_kind(kind: ErrorKind) -> Failure {
     match kind {
-        ErrorKind::NotFound | ErrorKind::PermissionDenied | ErrorKind::InvalidData => {
-            Failure::Final(kind)
-        }
+        ErrorKind::NotFound | ErrorKind::PermissionDenied | ErrorKind::InvalidData => Failure::Final(kind),
         ErrorKind::NotConnected | ErrorKind::ConnectionReset => Failure::Temporary(kind),
         _ => Failure::Temporary(ErrorKind::TimedOut),
     }

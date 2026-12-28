@@ -65,12 +65,7 @@ pub trait Provider: Send + Sync {
     }
 
     /// [`Capability::Browse`]. The contents of `parent`, or the top level.
-    fn list(
-        &self,
-        _parent: Option<&ItemId>,
-        _offset: usize,
-        _limit: usize,
-    ) -> Result<Page, ProviderError> {
+    fn list(&self, _parent: Option<&ItemId>, _offset: usize, _limit: usize) -> Result<Page, ProviderError> {
         Err(ProviderError::Unsupported)
     }
 

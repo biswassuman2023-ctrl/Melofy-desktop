@@ -190,11 +190,11 @@ impl App {
             Timing::Word => 3,
         });
         let mut state = self.lyrics.borrow_mut();
-        let lines: Vec<LyricLine> = lyrics.iter().flat_map(|l| &l.lines).map(|line| LyricLine {
-            text: line.text.as_str().into(),
-            y: 0.0,
-            far: true,
-        }).collect();
+        let lines: Vec<LyricLine> = lyrics
+            .iter()
+            .flat_map(|l| &l.lines)
+            .map(|line| LyricLine { text: line.text.as_str().into(), y: 0.0, far: true })
+            .collect();
         state.heights = vec![0.0; lines.len()];
         (state.lyrics, state.due, state.free) = (lyrics, Due::default(), false);
         let (model, words) = (state.lines.clone(), state.words.clone());
@@ -235,11 +235,16 @@ impl App {
                 let line = new.line.map(|index| &lyrics.lines[index]);
                 ui.set_lyric_rtl(line.is_some_and(|line| text::right_to_left(&line.text)));
                 let words = line.map_or(&[][..], |line| &line.words);
-                state.words.set_vec(words.iter().map(|word| LyricWord {
-                    text: word.text.trim().into(),
-                    space: word.text.ends_with(char::is_whitespace),
-                    state: 0,
-                }).collect::<Vec<_>>());
+                state.words.set_vec(
+                    words
+                        .iter()
+                        .map(|word| LyricWord {
+                            text: word.text.trim().into(),
+                            space: word.text.ends_with(char::is_whitespace),
+                            state: 0,
+                        })
+                        .collect::<Vec<_>>(),
+                );
             }
             let through = new.word as f32 / state.words.row_count().max(1) as f32;
             let moved = through != state.through && state.current_height > state.view.1;
@@ -287,7 +292,8 @@ impl App {
         self.timers.atmosphere.stop();
         let ui = self.ui();
         let timing = ui.get_lyric_timing();
-        let moving = ui.get_full() && self.snapshot.borrow().position.running
+        let moving = ui.get_full()
+            && self.snapshot.borrow().position.running
             && (timing == 3 || timing != 0 && !self.reduced.get());
         self.was_hidden.set(moving && self.hidden());
         if !moving || self.was_hidden.get() {

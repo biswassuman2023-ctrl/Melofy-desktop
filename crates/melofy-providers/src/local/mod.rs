@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use melofy_provider_api::{
-    Artwork, Capabilities, Capability, Container, Health, ImageFormat, Item, ItemId, ItemKind,
-    Lyrics, MediaHandle, MediaLocation, Page, Provider, ProviderError, ProviderInfo,
+    Artwork, Capabilities, Capability, Container, Health, ImageFormat, Item, ItemId, ItemKind, Lyrics, MediaHandle,
+    MediaLocation, Page, Provider, ProviderError, ProviderInfo,
 };
 
 use melofy_content::tags;
@@ -139,12 +139,7 @@ impl Provider for LocalFolder {
         Ok(found)
     }
 
-    fn list(
-        &self,
-        parent: Option<&ItemId>,
-        offset: usize,
-        limit: usize,
-    ) -> Result<Page, ProviderError> {
+    fn list(&self, parent: Option<&ItemId>, offset: usize, limit: usize) -> Result<Page, ProviderError> {
         let root = self.root()?;
         let (folder, id) = match parent {
             None => (root, ""),

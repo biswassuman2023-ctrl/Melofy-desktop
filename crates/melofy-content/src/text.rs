@@ -150,9 +150,8 @@ const MAX_CHARS: usize = 500;
 /// Text from a file or server, made harmless for one line: no control characters, no direction
 /// overrides that would make other text on the screen look different, limited length.
 pub fn clean(text: &str) -> Option<String> {
-    let hidden = |c: char| {
-        c.is_control() || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
-    };
+    let hidden =
+        |c: char| c.is_control() || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}');
     let line: String = text.trim().chars().filter(|c| !hidden(*c)).take(MAX_CHARS).collect();
     let line = line.trim();
     (!line.is_empty()).then(|| line.to_owned())

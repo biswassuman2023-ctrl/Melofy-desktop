@@ -264,7 +264,13 @@ fn many_very_short_songs_play_in_order() {
     // Silence between songs that were announced too late is allowed here; lost sound is not.
     let heard: Vec<f32> = out.chunks(2).filter(|f| f != &[0.0, 0.0]).flatten().copied().collect();
     let wrong = heard.iter().zip(&floats(&signal)).position(|(a, b)| a != b).map(|i| i / 2);
-    assert!(heard == floats(&signal), "{} of {}, first wrong {wrong:?}: {:?}", heard.len() / 2, signal.len(), b.all_events());
+    assert!(
+        heard == floats(&signal),
+        "{} of {}, first wrong {wrong:?}: {:?}",
+        heard.len() / 2,
+        signal.len(),
+        b.all_events()
+    );
 }
 
 #[test]

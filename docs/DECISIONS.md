@@ -10,7 +10,11 @@ What was decided during the work, and why. The 18 basic decisions about language
 2. **One thread per deck** in the audio engine.
 3. **The Boost licence (BSL-1.0) is allowed** for `clipboard-win` and `error-code`, which Slint needs on Windows.
 4. **Phase 1 is closed.** Development of the product begins, and postponed tests move to the phase where they are useful.
-5. **New roadmap** with whole phases instead of milestones, and a permanent project with its own repository.
+5. **New roadmap** with whole phases instead of milestones, and a permanent project with its own repository. Approved with four refinements: existing brand, a stated loudness method, server functions by capability, and 25 MB as a goal.
+6. **The existing Melofy brand is used.** Star mark on rose, and the "melofy" wordmark. No new identity.
+7. **GitHub Actions** check formatting, lint, tests and a release build on every push and pull request.
+8. **The repository stays public for now.** Commits use the owner's GitHub noreply address.
+9. **No project licence is chosen** without the owner's approval.
 
 ## Decisions
 
@@ -54,6 +58,7 @@ What was decided during the work, and why. The 18 basic decisions about language
 - Plain HTTP only to this computer and private networks. Tailscale addresses (100.64.0.0/10) are refused for now.
 
 ### Project
+- **`rustfmt` decides the formatting,** with lines of up to 120 characters, and `clippy` must report nothing. Four of its rules are off, with reasons in `Cargo.toml`.
 - **The tool chain lies in `.toolchain`** inside the project folder, ignored by Git. The computer has no other Rust, and the project must not depend on a temporary folder.
 - **Generated test audio is not in Git.** It is 105 MB and can be made again with one command.
 - **The database file is refused, not changed, if it comes from a newer Melofy.**

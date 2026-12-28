@@ -180,8 +180,7 @@ fn an_expired_song_address_is_renewed() {
     server.expire_addresses();
     start.extend(read_patiently(&mut song).unwrap());
     assert!(start == bytes);
-    let streams: Vec<_> =
-        server.requests().into_iter().filter(|r| r.path == "/rest/stream").collect();
+    let streams: Vec<_> = server.requests().into_iter().filter(|r| r.path == "/rest/stream").collect();
     assert!(streams.iter().all(|r| r.parameter("format") == Some("raw")));
     assert!(streams.iter().all(|r| r.parameter("id") == Some("so-1")));
 }
@@ -190,10 +189,7 @@ fn an_expired_song_address_is_renewed() {
 fn lyrics_with_times() {
     let server = FakeServer::new(Vec::new());
     let provider = connect(server.base(), key(KEY));
-    let line = |start, text: &str| LyricLine {
-        start: Some(Duration::from_millis(start)),
-        text: text.into(),
-    };
+    let line = |start, text: &str| LyricLine { start: Some(Duration::from_millis(start)), text: text.into() };
     let expected = vec![line(0, "a boat of paper"), line(1500, ""), line(2500, "sails away")];
     assert_eq!(provider.lyrics(&song()), Ok(Lyrics::Lines(expected)));
     assert_eq!(provider.lyrics(&ItemId::new("song:so-2")), Err(ProviderError::NotFound));

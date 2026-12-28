@@ -62,7 +62,7 @@ pub enum Renderer {
     Software,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Options {
     /// Logical pixels. The scenes `Strip` and `Large` bring their own size if this is `None`.
     pub size: Option<(f32, f32)>,
@@ -94,12 +94,6 @@ pub struct TestOptions {
     pub cover_side: Option<u32>,
     /// Test windows do not take the focus.
     pub passive: bool,
-}
-
-impl Default for Options {
-    fn default() -> Self {
-        Self { size: None, scene: None, reduced_motion: None, renderer: Renderer::default(), test: TestOptions::default() }
-    }
 }
 
 impl Default for TestOptions {

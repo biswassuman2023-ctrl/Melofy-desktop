@@ -137,8 +137,7 @@ impl Bench {
                 Ok(Box::new(Memory(Cursor::new(wav(song.0, RATE)))) as Box<dyn Source>)
             }))
         };
-        let session =
-            Session::with(Arc::new(Shelf), Arc::new(resolve), Box::new(output), Config::default(), 1.0);
+        let session = Session::with(Arc::new(Shelf), Arc::new(resolve), Box::new(output), Config::default(), 1.0);
         Self { session: session.unwrap(), probe, tape: Mutex::default() }
     }
 
@@ -240,9 +239,7 @@ fn the_queue_can_change_while_a_song_plays() {
     b.heard(RATE as usize / 2);
     b.send(Command::PlayNext(SongId(20)));
     b.send(Command::AddToQueue(SongId(21)));
-    b.until("two songs more", |_, q| {
-        q.upcoming.iter().map(|e| e.song.0).collect::<Vec<_>>() == [20, 21, 1, 2, 3]
-    });
+    b.until("two songs more", |_, q| q.upcoming.iter().map(|e| e.song.0).collect::<Vec<_>>() == [20, 21, 1, 2, 3]);
     b.heard(RATE as usize);
     b.song(20);
     let id = b.session.queue().upcoming[0].id;

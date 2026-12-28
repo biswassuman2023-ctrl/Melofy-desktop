@@ -154,12 +154,8 @@ impl DemoLibrary {
             match sort {
                 Sort::RecentlyAdded => {}
                 Sort::Title => ids.sort_by(|a, b| title(a).cmp(title(b))),
-                Sort::Artist => {
-                    ids.sort_by(|a, b| artist(a).cmp(artist(b)).then(row(a).year.cmp(&row(b).year)))
-                }
-                Sort::Year => {
-                    ids.sort_by(|a, b| row(b).year.cmp(&row(a).year).then_with(|| title(a).cmp(title(b))))
-                }
+                Sort::Artist => ids.sort_by(|a, b| artist(a).cmp(artist(b)).then(row(a).year.cmp(&row(b).year))),
+                Sort::Year => ids.sort_by(|a, b| row(b).year.cmp(&row(a).year).then_with(|| title(a).cmp(title(b)))),
             }
             ids.into_iter().map(AlbumId).collect()
         })

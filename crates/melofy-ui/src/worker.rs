@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use melofy_api::{AlbumId, ArtistId, Library, Lyrics, PlaylistId, Rgb, Sort, SongId};
+use melofy_api::{AlbumId, ArtistId, Library, Lyrics, PlaylistId, Rgb, SongId, Sort};
 use slint::{Rgb8Pixel, SharedPixelBuffer};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,9 +64,16 @@ impl Ids {
 
 pub enum Done {
     /// Three bytes per pixel: covers have no transparency, and a large one saves 1 MB.
-    Cover { album: AlbumId, use_for: CoverUse, picture: Option<(SharedPixelBuffer<Rgb8Pixel>, [Rgb; 3])> },
+    Cover {
+        album: AlbumId,
+        use_for: CoverUse,
+        picture: Option<(SharedPixelBuffer<Rgb8Pixel>, [Rgb; 3])>,
+    },
     Lyrics(SongId, Option<Arc<Lyrics>>),
-    List { serial: u64, ids: Ids },
+    List {
+        serial: u64,
+        ids: Ids,
+    },
 }
 
 pub fn list(library: &dyn Library, kind: ListKind, filter: &str, sort: Sort) -> Ids {

@@ -65,11 +65,21 @@ pub fn make(folder: &Path, manifest: &mut Manifest) -> Res<()> {
 }
 
 /// One PowerShell run per codec: starting it costs more than encoding.
-fn encode_and_add(folder: &Path, work: &Path, codec: &str, songs: &[Song], windows: &str, manifest: &mut Manifest) -> Res<()> {
+fn encode_and_add(
+    folder: &Path,
+    work: &Path,
+    codec: &str,
+    songs: &[Song],
+    windows: &str,
+    manifest: &mut Manifest,
+) -> Res<()> {
     let made: Vec<Pcm> = songs.iter().map(|s| signal::make(s.rate, s.bits, 2)).collect();
     for (song, pcm) in songs.iter().zip(&made) {
         for part in PARTS {
-            std::fs::write(work.join(format!("{}-{part}.wav", song.name)), wav::encode(&with_lead_in(cases::cut(pcm, part).0, song.lead_in), false))?;
+            std::fs::write(
+                work.join(format!("{}-{part}.wav", song.name)),
+                wav::encode(&with_lead_in(cases::cut(pcm, part).0, song.lead_in), false),
+            )?;
         }
     }
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../encode-m4a.ps1");
@@ -121,12 +131,17 @@ fn finish(folder: &Path, song: &Song, part: &str, whole: &Pcm, mut bytes: Vec<u8
     let music = pcm.to_f32();
     let fit = check::fit(&decoded.samples, &music, 2).ok_or("the decoded file does not match the song")?;
     let delay = u32::try_from(fit.offset).map_err(|_| "the start of the music is missing")?;
-    let padding = decoded.frames().checked_sub(delay as usize + pcm.frames()).ok_or("the end of the music is missing")? as u32;
+    let padding =
+        decoded.frames().checked_sub(delay as usize + pcm.frames()).ok_or("the end of the music is missing")? as u32;
     let frames = pcm.frames() as u32;
 
     let measured = format!("delay {delay} and padding {padding}, measured by decoding with Symphonia");
     let (how, added_by_lab) = match song.tag {
-        Tag::None => ("Windows writes neither an edit list nor iTunSMPB, and its lengths are rounded up to whole packets".to_owned(), None),
+        Tag::None => (
+            "Windows writes neither an edit list nor iTunSMPB, and its lengths are rounded up to whole packets"
+                .to_owned(),
+            None,
+        ),
         Tag::EditList => {
             bytes = mp4::with_edit_list(&bytes, delay, frames)?;
             ("edit list (edts/elst)".to_owned(), Some(format!("edit list; {measured}")))
@@ -136,7 +151,11 @@ fn finish(folder: &Path, song: &Song, part: &str, whole: &Pcm, mut bytes: Vec<u8
             ("iTunSMPB comment".to_owned(), Some(format!("iTunSMPB comment, and moov moved before mdat; {measured}")))
         }
     };
-    let lead_in = if song.lead_in > 0 { format!("; {} silent frames were encoded before the music", song.lead_in) } else { String::new() };
+    let lead_in = if song.lead_in > 0 {
+        format!("; {} silent frames were encoded before the music", song.lead_in)
+    } else {
+        String::new()
+    };
     let base = cases::entry(song.name, part, "m4a", &pcm, first_frame);
     put(&folder.join(&base.file), &bytes)?;
     Ok(Entry {

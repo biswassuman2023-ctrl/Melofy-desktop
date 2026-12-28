@@ -11,8 +11,8 @@ use common::server::{FakeServer, KEY};
 use common::{TempFolder, id3, open_handle, png, read_patiently, wav};
 use melofy_net::HttpClient;
 use melofy_provider_api::{
-    Capabilities, Capability, Container, Health, HttpAddress, HttpMedia, Item, ItemId, ItemKind,
-    LiveStream, MediaHandle, MediaLocation, Provider, ProviderError, ProviderInfo, Renew,
+    Capabilities, Capability, Container, Health, HttpAddress, HttpMedia, Item, ItemId, ItemKind, LiveStream,
+    MediaHandle, MediaLocation, Provider, ProviderError, ProviderInfo, Renew,
 };
 use melofy_providers::{Auth, LocalFolder, OpenSubsonic, Secret, ServerConfig};
 
@@ -34,8 +34,7 @@ fn check_contract(provider: &dyn Provider, sample: &Sample) {
 
     // Look-up: one answer for each ID, in order, unknown ones included.
     let unknown = ItemId::new("no-such-item");
-    let found =
-        provider.look_up(&[sample.track.clone(), unknown.clone(), sample.track.clone()]);
+    let found = provider.look_up(&[sample.track.clone(), unknown.clone(), sample.track.clone()]);
     assert_eq!(found.len(), 3);
     let track = found[0].clone().unwrap();
     assert_eq!((&track.id, track.kind), (&sample.track, ItemKind::Track));
@@ -110,8 +109,7 @@ fn check_browse(provider: &dyn Provider, sample: &Sample) {
     assert!(provider.list(None, 1_000, 10).unwrap().items.is_empty());
 
     let containers = everything.items.iter().filter(|item| item.kind != ItemKind::Track);
-    let mut inside =
-        containers.filter_map(|item| provider.list(Some(&item.id), 0, 100).ok()).flat_map(|p| p.items);
+    let mut inside = containers.filter_map(|item| provider.list(Some(&item.id), 0, 100).ok()).flat_map(|p| p.items);
     assert!(inside.any(|item| item.id == sample.track));
     let unknown = provider.list(Some(&ItemId::new("no-such-item")), 0, 10);
     assert_eq!(unknown, Err(ProviderError::NotFound));
@@ -240,10 +238,8 @@ fn invented_provider() {
     let shop = TicketShop { info, server: Arc::new(FakeServer::new(bytes.clone())) };
     let secret = "shop-secret".to_owned();
     check_contract(&shop, &Sample { track: ItemId::new("one"), bytes, search: "ticket", secret });
-    let live = MediaLocation::Live(LiveStream { address: HttpAddress {
-        url: "http://127.0.0.1/shop-secret".into(),
-        headers: Vec::new(),
-        expires: None,
-    } });
+    let live = MediaLocation::Live(LiveStream {
+        address: HttpAddress { url: "http://127.0.0.1/shop-secret".into(), headers: Vec::new(), expires: None },
+    });
     assert!(!format!("{live:?}").contains("secret"));
 }

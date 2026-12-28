@@ -109,7 +109,11 @@ impl Sound {
                 let open = 0.25 + 0.2 * (-t * 5.0).exp();
                 let breath = (self.noise.unit() - 0.5) * 0.05;
                 self.filter[0] += 0.2 * (breath - self.filter[0]);
-                sine(p) + open * sine(2.0 * p) + 0.5 * open * sine(3.0 * p) + 0.15 * open * sine(5.0 * p) + self.filter[0]
+                sine(p)
+                    + open * sine(2.0 * p)
+                    + 0.5 * open * sine(3.0 * p)
+                    + 0.15 * open * sine(5.0 * p)
+                    + self.filter[0]
             }
             Voice::Keys => {
                 let p = advance(&mut self.phase[0], pitch);
@@ -209,7 +213,8 @@ impl<'a> Player<'a> {
             let (surf_l, surf_r) = self.bed(time);
             let (echo_l, echo_r) = self.echo.next(echo[i]);
             let (l, r) = (left[i] + surf_l + echo_l, right[i] + surf_r + echo_r);
-            let (room_l, room_r) = self.room.next(room[i][0] + echo_l * 0.4 + surf_l * 0.2, room[i][1] + echo_r * 0.4 + surf_r * 0.2);
+            let (room_l, room_r) =
+                self.room.next(room[i][0] + echo_l * 0.4 + surf_l * 0.2, room[i][1] + echo_r * 0.4 + surf_r * 0.2);
             let level = LEVEL * self.fade(time);
             left[i] = limit((l + room_l) * level);
             right[i] = limit((r + room_r) * level);

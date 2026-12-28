@@ -144,8 +144,11 @@ fn damaged_files_are_listed_without_panic() {
             count += 1;
         }
         // Right at the start, then nonsense with huge sizes.
-        for start in [&b"ID3\x04\0\0\x7F\x7F\x7F\x7F"[..], b"fLaC\x04\xFF\xFF\xFF", b"OggS", b"\xFF\xFF\xFF\xFFftypM4A "] {
-            folder.write(&format!("music/{:02x}{}.{extension}", start[0], start.len()), &[start, &[0xFF; 200]].concat());
+        for start in
+            [&b"ID3\x04\0\0\x7F\x7F\x7F\x7F"[..], b"fLaC\x04\xFF\xFF\xFF", b"OggS", b"\xFF\xFF\xFF\xFFftypM4A "]
+        {
+            folder
+                .write(&format!("music/{:02x}{}.{extension}", start[0], start.len()), &[start, &[0xFF; 200]].concat());
             count += 1;
         }
     }

@@ -100,12 +100,10 @@ pub fn windows(c: &mut Canvas, p: &Palette, r: &mut Rng) {
         for column in 0..n {
             let (x, y) = (edge + cell * column as f32 + gap, edge + cell * row as f32 + gap);
             let size = cell - 2.0 * gap;
-            let frame = if arched {
-                Path::arch(x + size / 2.0, y, size / 2.0, y + size)
-            } else {
-                Path::rect(x, y, size, size)
-            };
-            let (dark, light) = [(p.second, p.main), (p.second, p.accent), (p.main, p.ink), (p.second, p.second)][r.below(4)];
+            let frame =
+                if arched { Path::arch(x + size / 2.0, y, size / 2.0, y + size) } else { Path::rect(x, y, size, size) };
+            let (dark, light) =
+                [(p.second, p.main), (p.second, p.accent), (p.main, p.ink), (p.second, p.second)][r.below(4)];
             c.fill(frame.clone(), dark);
             let form = r.below(4);
             let lamp = r.range(0.3, 0.7);

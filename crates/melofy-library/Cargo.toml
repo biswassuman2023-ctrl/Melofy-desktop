@@ -13,3 +13,6 @@ rusqlite = { version = "0.44.0", features = ["bundled"] }
 
 [dev-dependencies]
 lofty = "0.26.0"
+
+[lints]
+workspace = true

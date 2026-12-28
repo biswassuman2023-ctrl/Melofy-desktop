@@ -83,7 +83,11 @@ fn check(case: &str, ext: &str, rate: u32, kind: Kind) {
     assert!(!events.iter().any(|e| matches!(e, Event::Warning { .. })), "a good file caused a warning");
     match kind {
         Kind::Exact => {
-            println!("{case}: {codec:?}, frames found/expected {found:?}, whole exact {}, cut exact {}", whole[..n] == pcm, joined[..n] == pcm);
+            println!(
+                "{case}: {codec:?}, frames found/expected {found:?}, whole exact {}, cut exact {}",
+                whole[..n] == pcm,
+                joined[..n] == pcm
+            );
             assert!(whole[..n] == pcm && joined[..n] == pcm);
         }
         Kind::Lossy => {
@@ -154,17 +158,35 @@ fn unstated(case: &str, rate: u32, packet: u64, exact: bool) {
     let (whole, events) = play(rate, &[name]);
     assert_eq!(best_shift(&whole, &pcm), 0);
     let gap = (frames - music) as f64 * 1000.0 / f64::from(rate);
-    println!("{case}: padding not stated, {music} frames of music, {frames} played, {gap:.1} ms of silence at the end, samples exact {}", whole[..pcm.len()] == pcm);
+    println!(
+        "{case}: padding not stated, {music} frames of music, {frames} played, {gap:.1} ms of silence at the end, samples exact {}",
+        whole[..pcm.len()] == pcm
+    );
     assert_eq!(frames, music.next_multiple_of(packet));
     assert!(!exact || whole[..pcm.len()] == pcm);
     assert!(!events.iter().any(|e| matches!(e, Event::Warning { .. })));
 }
 
-#[test] fn unstated_aac_44() { unstated("aac44", 44_100, 1024, false); }
-#[test] fn unstated_aac_48() { unstated("aac48", 48_000, 1024, false); }
-#[test] fn unstated_alac_44_16() { unstated("alac44-16", 44_100, 4096, true); }
-#[test] fn unstated_alac_48_24() { unstated("alac48-24", 48_000, 4096, true); }
-#[test] fn unstated_alac_96_24() { unstated("alac96-24", 96_000, 4096, true); }
+#[test]
+fn unstated_aac_44() {
+    unstated("aac44", 44_100, 1024, false);
+}
+#[test]
+fn unstated_aac_48() {
+    unstated("aac48", 48_000, 1024, false);
+}
+#[test]
+fn unstated_alac_44_16() {
+    unstated("alac44-16", 44_100, 4096, true);
+}
+#[test]
+fn unstated_alac_48_24() {
+    unstated("alac48-24", 48_000, 4096, true);
+}
+#[test]
+fn unstated_alac_96_24() {
+    unstated("alac96-24", 96_000, 4096, true);
+}
 
 /// Damaged files. None may hang or crash the player, and a good song must play afterwards.
 #[test]
@@ -231,7 +253,9 @@ fn seek_error(file: &str, rate: u32) {
         worst_error = if error.abs() > worst_error.abs() { error } else { worst_error };
         worst_level = worst_level.max(near.1);
     }
-    println!("seek {file}: position error {worst_error} frames, largest difference to playing through {worst_level:e}, longest time to 50 ms of audio {worst_time:?}");
+    println!(
+        "seek {file}: position error {worst_error} frames, largest difference to playing through {worst_level:e}, longest time to 50 ms of audio {worst_time:?}"
+    );
     assert_eq!(worst_error, 0);
 }
 

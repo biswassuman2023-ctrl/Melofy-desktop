@@ -66,18 +66,11 @@ impl HttpSource {
         cancelled: Cancelled,
     ) -> io::Result<Self> {
         let shared = Arc::new(Shared::new(options));
-        let fetcher =
-            Fetcher::new(client.clone(), address, renew, options.patience, shared.clone());
+        let fetcher = Fetcher::new(client.clone(), address, renew, options.patience, shared.clone());
         thread::Builder::new().name("melofy-song".into()).spawn(move || fetcher.run())?;
         // From here on, dropping the source also ends the thread.
-        let mut source = Self {
-            shared,
-            position: 0,
-            len: None,
-            seekable: false,
-            patience: options.patience,
-            cancelled,
-        };
+        let mut source =
+            Self { shared, position: 0, len: None, seekable: false, patience: options.patience, cancelled };
         let (len, seekable) = source.wait(CONNECT + options.patience, |state| state.opened.map(Ok))?;
         source.len = len;
         source.seekable = seekable;
@@ -98,11 +91,7 @@ impl HttpSource {
     }
 
     /// Waits until `ready` has an answer, the fetching thread reports a failure, or patience ends.
-    fn wait<T>(
-        &self,
-        patience: Duration,
-        mut ready: impl FnMut(&mut State) -> Option<io::Result<T>>,
-    ) -> io::Result<T> {
+    fn wait<T>(&self, patience: Duration, mut ready: impl FnMut(&mut State) -> Option<io::Result<T>>) -> io::Result<T> {
         let started = Instant::now();
         let mut state = self.shared.lock();
         loop {
@@ -147,9 +136,7 @@ impl Seek for HttpSource {
         let target = match to {
             SeekFrom::Start(position) => Some(position),
             SeekFrom::Current(offset) => self.position.checked_add_signed(offset),
-            SeekFrom::End(offset) => {
-                self.len.ok_or(ErrorKind::Unsupported)?.checked_add_signed(offset)
-            }
+            SeekFrom::End(offset) => self.len.ok_or(ErrorKind::Unsupported)?.checked_add_signed(offset),
         }
         .ok_or(ErrorKind::InvalidInput)?;
         if target != self.position {

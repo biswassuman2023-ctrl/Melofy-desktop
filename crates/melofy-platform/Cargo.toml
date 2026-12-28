@@ -34,3 +34,6 @@ slint = { version = "=1.19.1", default-features = false, features = [
     "accessibility",
     "raw-window-handle-06",
 ] }
+
+[lints]
+workspace = true

@@ -62,7 +62,9 @@ impl Path {
     pub fn round_rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Self {
         let r = r.min(w / 2.0).min(h / 2.0);
         let mut points = Vec::with_capacity(CIRCLE_STEPS + 4);
-        for (cx, cy, start) in [(x + w - r, y + r, 0.75), (x + w - r, y + h - r, 0.0), (x + r, y + h - r, 0.25), (x + r, y + r, 0.5)] {
+        for (cx, cy, start) in
+            [(x + w - r, y + r, 0.75), (x + w - r, y + h - r, 0.0), (x + r, y + h - r, 0.25), (x + r, y + r, 0.5)]
+        {
             points.extend(arc_points(cx, cy, r, r, start * TAU, (start + 0.25) * TAU, CIRCLE_STEPS / 4));
         }
         Self { outlines: vec![points] }
@@ -325,13 +327,7 @@ fn edges(path: &Path, side: f32) -> Vec<Edge> {
             }
             let slope = (lower.0 - upper.0) * side / (bottom - top);
             let hidden = (0.0 - top).max(0.0);
-            edges.push(Edge {
-                top: top + hidden,
-                bottom,
-                x_at_top: upper.0 * side + hidden * slope,
-                slope,
-                direction,
-            });
+            edges.push(Edge { top: top + hidden, bottom, x_at_top: upper.0 * side + hidden * slope, slope, direction });
         }
     }
     edges.sort_by(|a, b| a.top.total_cmp(&b.top));

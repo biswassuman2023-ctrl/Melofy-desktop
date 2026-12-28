@@ -102,9 +102,11 @@ fn has_long_titles_and_every_script() {
     for (name, block) in blocks {
         let songs = titles.iter().filter(|t| t.chars().any(|c| block.contains(&c))).count();
         assert!(songs > 60, "{name}: {songs} songs");
-        let shown = library.albums("", Sort::RecentlyAdded).iter().take(30).any(|id| {
-            library.album(*id).unwrap().title.chars().any(|c| block.contains(&c))
-        });
+        let shown = library
+            .albums("", Sort::RecentlyAdded)
+            .iter()
+            .take(30)
+            .any(|id| library.album(*id).unwrap().title.chars().any(|c| block.contains(&c)));
         assert!(shown, "{name} among the first albums");
     }
     let different: HashSet<_> = titles.iter().collect();
@@ -141,7 +143,8 @@ fn all_spines_are_readable() {
 #[test]
 fn filters_like_a_plain_search() {
     let library = DemoLibrary::new(None);
-    for filter in ["RADIO", "the kettle", "e", "रात", "雨", "밤의", "البحر", "மழை", "🌊", "no such song"] {
+    for filter in ["RADIO", "the kettle", "e", "रात", "雨", "밤의", "البحر", "மழை", "🌊", "no such song"]
+    {
         let words: Vec<String> = filter.to_lowercase().split(' ').map(String::from).collect();
         let hit = |title: &str, artist: &str| {
             let (title, artist) = (title.to_lowercase(), artist.to_lowercase());
@@ -281,7 +284,12 @@ fn survives_damaged_lrc() {
         }
     }
     // Hostile: only stamps, only word times, one endless line.
-    for hostile in ["[00:01.00]".repeat(100_000), format!("[00:01.00]{}", "<00:01.00>".repeat(100_000)), "[00:01.00]x\n".repeat(80_000), format!("[00:01.00]{}", "ü".repeat(500_000))] {
+    for hostile in [
+        "[00:01.00]".repeat(100_000),
+        format!("[00:01.00]{}", "<00:01.00>".repeat(100_000)),
+        "[00:01.00]x\n".repeat(80_000),
+        format!("[00:01.00]{}", "ü".repeat(500_000)),
+    ] {
         lyrics::parse(hostile.as_bytes()).iter().for_each(check);
     }
 }

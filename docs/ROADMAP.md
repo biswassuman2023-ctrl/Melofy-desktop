@@ -1,6 +1,6 @@
 # Melofy Desktop roadmap
 
-**Status: proposed on 28 December 2026, waiting for the owner's review.** No phase begins before that. This is the primary roadmap; it replaces every earlier list of phases and milestones, including the one in [architecture-plan.md](architecture-plan.md).
+**Status: approved by the owner on 28 December 2026.** Phase 2 is in progress. This is the primary roadmap; it replaces every earlier list of phases and milestones, including the one in [architecture-plan.md](architecture-plan.md).
 
 Melofy Desktop is a light, polished Windows player for music that people own or host themselves. This roadmap leads from the working program of today to a public version 1.0.
 
@@ -78,6 +78,7 @@ Details: [ARCHITECTURE.md](ARCHITECTURE.md). Gaps: [KNOWN_ISSUES.md](KNOWN_ISSUE
 - Navigation with places and *Back*, which returns to the same position
 - Albums as spines **or cover grid**; album, songs with selectable columns, artist, playlists, queue
 - One search surface over all places and commands (`Ctrl+K`)
+- The existing Melofy brand in the program: star mark, wordmark and Windows icons made from them. No new identity
 - A settings place with search, containing what already exists: appearance, motion, music folders, volume behaviour, about
 - First start, scanning, empty, error and offline states
 - Multiple selection and context menus that follow the same rules everywhere
@@ -188,11 +189,31 @@ Details: [ARCHITECTURE.md](ARCHITECTURE.md). Gaps: [KNOWN_ISSUES.md](KNOWN_ISSUE
 
 **Acceptance criteria**
 - Gapless joins stay exact to the sample when all effects are off
-- Our loudness differs by at most 0.1 LU from the published test signals of EBU R128
+- Our loudness passes the [reference signals below](#how-loudness-is-measured) within ±0.1 LU
 - Unplugging the active headphones pauses; sound never jumps to the speakers
 - No click when seeking, pausing, or changing equaliser or volume
 - Every unplayable file gives a reason, and the next song plays
 - The owner approves the sound with their own music
+
+<a id="how-loudness-is-measured"></a>
+**How loudness is measured**
+
+- *Method:* integrated loudness after ITU-R BS.1770 as used by EBU R 128: K-weighting, blocks of 400 ms with 75 % overlap, an absolute gate at −70 LUFS and a relative gate 10 LU below. Peaks are true peaks, found with at least four times oversampling.
+- *What is compared:* the integrated loudness ("I") that Melofy stores for a file, against the expected value. Song loudness covers one file, album loudness all blocks of its songs together.
+- *Reference:* the minimum requirements test signals of [EBU Tech 3341](https://tech.ebu.ch/publications/tech3341), Table 1, at 48 kHz. We make the stereo tones ourselves from this description (1000 Hz sine, equal and in phase in both channels, level as peak per channel):
+
+| Case | Signal | Expected |
+|---|---|---|
+| 1 | 20 s at −23 dBFS | −23.0 ±0.1 LUFS |
+| 2 | 20 s at −33 dBFS | −33.0 ±0.1 LUFS |
+| 3 | 10 s at −36, 60 s at −23, 10 s at −36 dBFS | −23.0 ±0.1 LUFS |
+| 4 | 10 s at −72, 10 s at −36, 60 s at −23, 10 s at −36, 10 s at −72 dBFS | −23.0 ±0.1 LUFS |
+| 5 | 20 s at −26, 20.1 s at −20, 20 s at −26 dBFS | −23.0 ±0.1 LUFS |
+| 15 to 23 | True-peak signals | Within +0.2 and −0.4 dB of the stated peak |
+
+- Case 6 has five channels and is checked only if we measure before mixing to stereo. Cases 7 and 8 are recorded programmes; they are checked by hand with the EBU's files, which do not enter the repository. Cases 9 to 14 concern live meters, which Melofy does not have.
+- Cases 1 to 5 are repeated at 44.1 and 96 kHz, because the filters depend on the rate.
+- *Not covered by the 0.1 LU:* values in ReplayGain tags. They were measured by other programs, and Melofy uses them as they are.
 
 **Testing.** *Automated:* comparison by samples, loudness signals, effect response, callback rule, 12,000 random commands. *Manual:* **listening with real music** through speakers, wired and Bluetooth headphones; unplugging during a song; sleep and wake.
 
@@ -343,8 +364,9 @@ Details: [ARCHITECTURE.md](ARCHITECTURE.md). Gaps: [KNOWN_ISSUES.md](KNOWN_ISSUE
 - Browse, search, covers, favourites, playlists and play reports, as far as each server supports them
 - One library view with a filter by source, and a source label
 - Playback with a quality choice, buffering, seeking and gapless joins
-- Lyrics from the server, including word times
-- Offline copies of songs, albums and playlists with a limit
+- Lyrics from the server, with line or word times **if the server offers them**
+- Offline copies of songs, albums and playlists with a limit, **if the server and the account permit downloads**
+- Functions a server does not have are absent for that server, with a short explanation in its settings
 - The local file is preferred when the same song exists in both places
 
 **Exact scope.** The public OpenSubsonic specification for reading, playing and the listed changes. Sign-in by API key, otherwise by token. HTTPS, and plain HTTP only in private networks.
@@ -361,6 +383,8 @@ Details: [ARCHITECTURE.md](ARCHITECTURE.md). Gaps: [KNOWN_ISSUES.md](KNOWN_ISSUE
 - Sign-in, browsing, playing and seeking work with **a real server over HTTPS**, and with at least two server programs
 - Losing the network never blocks the window; local music goes on
 - No password, key or token appears in files, logs or messages
+- Lyrics and offline copies follow what the server reports about its extensions and the account's rights. A refusal during use is explained once, and nothing is promised beforehand
+- When a permission is withdrawn, existing offline copies follow the rule of the server: Melofy asks again at the next connection and removes what is no longer allowed
 - An invalid certificate is refused with a clear explanation
 - Version words such as "live" are never merged with the studio version
 - 50,000 server songs stay within the performance limits
@@ -444,7 +468,7 @@ Details: [ARCHITECTURE.md](ARCHITECTURE.md). Gaps: [KNOWN_ISSUES.md](KNOWN_ISSUE
 - A person without help installs Melofy on a fresh Windows and plays a song within two minutes
 - An update keeps library, playlists and settings; a failed one returns to the old version
 - Removal leaves the music untouched and asks about personal data
-- The download is at most 25 MB
+- The size of the download is stated and explained. **25 MB is a goal, not a limit:** no function, codec, accessibility feature or quality is removed only to reach it
 - No personal or local path is contained in the program
 - A repeated build from the repository gives the same program version
 
@@ -466,9 +490,6 @@ Not planned, only collected: internet radio and podcasts, Jellyfin, scrobbling, 
 
 | Question | Needed for |
 |---|---|
-| Is this order right, and are the exclusions acceptable? | Now |
-| Is there a logo or app icon, or should one be designed in Phase 2? | Phase 2 |
-| May GitHub run the tests automatically on each push? | Any time; recommended |
 | Which server can be used for testing? | Phase 8 |
 | Who has a slower computer for testing? | Phase 9 |
 | Open source, free or paid? Which name and certificate? | Before Phase 10; better earlier |

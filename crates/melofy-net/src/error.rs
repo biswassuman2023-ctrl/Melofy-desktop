@@ -18,7 +18,9 @@ pub enum NetError {
     Malformed,
     TooLarge,
     /// 429 or 503.
-    Busy { retry_after: Option<Duration> },
+    Busy {
+        retry_after: Option<Duration>,
+    },
     /// Any other status that is not a success.
     Status(u16),
 }
@@ -67,9 +69,7 @@ impl NetError {
             Self::Status(404 | 410) => ErrorKind::NotFound,
             Self::Status(408 | 425 | 500..=599) => ErrorKind::TimedOut,
             Self::Status(401 | 403) => ErrorKind::PermissionDenied,
-            Self::BadAddress | Self::Insecure | Self::Redirect | Self::Tls => {
-                ErrorKind::PermissionDenied
-            }
+            Self::BadAddress | Self::Insecure | Self::Redirect | Self::Tls => ErrorKind::PermissionDenied,
             Self::Malformed | Self::TooLarge | Self::Status(_) => ErrorKind::InvalidData,
         }
     }

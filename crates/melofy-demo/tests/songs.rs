@@ -14,7 +14,10 @@ fn read(path: &Path) -> Vec<[f32; 2]> {
     let bytes = std::fs::read(path).unwrap();
     assert_eq!((&bytes[..4], &bytes[8..16], &bytes[36..40]), (&b"RIFF"[..], &b"WAVEfmt "[..], &b"data"[..]));
     let size = u32::from_le_bytes(bytes[40..44].try_into().unwrap()) as usize;
-    assert_eq!((size + 44, size + 8 + 36 - 8), (bytes.len(), u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize));
+    assert_eq!(
+        (size + 44, size + 8 + 36 - 8),
+        (bytes.len(), u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize)
+    );
     let sample = |b: &[u8]| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32_768.0;
     bytes[44..].chunks_exact(4).map(|f| [sample(f), sample(&f[2..])]).collect()
 }
@@ -67,9 +70,14 @@ fn songs_are_complete_and_gentle() {
         let offset = frames.iter().map(|f| f[0]).sum::<f32>() / frames.len() as f32;
         println!(
             "{:<24} {:3} s  peak {:6.1} dB  mean {:6.1} dB  steepest step {:.3}  offset {offset:.5}",
-            song.title, song.length.as_secs(), decibels(peak), decibels(rms(&frames)), steepest
+            song.title,
+            song.length.as_secs(),
+            decibels(peak),
+            decibels(rms(&frames)),
+            steepest
         );
-        let parts: Vec<String> = frames.chunks(frames.len() / 12 + 1).map(|c| format!("{:.0}", decibels(rms(c)))).collect();
+        let parts: Vec<String> =
+            frames.chunks(frames.len() / 12 + 1).map(|c| format!("{:.0}", decibels(rms(c)))).collect();
         println!("    loudness in twelfths: {}", parts.join(" "));
         assert!((0.15..0.93).contains(&peak) && steepest < 0.25 && offset.abs() < 0.002);
         sounds.push(frames);
@@ -81,13 +89,23 @@ fn songs_are_complete_and_gentle() {
     let near: Vec<_> = before[before.len() - RATE..].iter().chain(&after[..RATE]).copied().collect();
     let usual = near.windows(2).map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0, f32::max);
     let (end, start) = (rms(&before[before.len() - RATE / 4..]), rms(&after[..RATE / 4]));
-    println!("border: step {jump:.4}, largest step nearby {usual:.4}, level {:.1} and {:.1} dB", decibels(end), decibels(start));
+    println!(
+        "border: step {jump:.4}, largest step nearby {usual:.4}, level {:.1} and {:.1} dB",
+        decibels(end),
+        decibels(start)
+    );
     assert!(jump <= usual && end > 0.01 && (decibels(end) - decibels(start)).abs() < 6.0);
 
     // "hums" is an A of 440 Hz from 78.91 s; "what" an F sharp of 370 Hz from 80.43 s.
     let part = |from: f64, to: f64| &after[(from * RATE as f64) as usize..(to * RATE as f64) as usize];
     let (rest, hums, what) = (part(79.98, 80.38), part(79.1, 79.5), part(80.5, 80.8));
-    println!("440 Hz: hums {:.4}, pause {:.4}; 370 Hz: pause {:.4}, what {:.4}", tone(hums, 440.0), tone(rest, 440.0), tone(rest, 370.0), tone(what, 370.0));
+    println!(
+        "440 Hz: hums {:.4}, pause {:.4}; 370 Hz: pause {:.4}, what {:.4}",
+        tone(hums, 440.0),
+        tone(rest, 440.0),
+        tone(rest, 370.0),
+        tone(what, 370.0)
+    );
     assert!(tone(hums, 440.0) > 2.0 * tone(rest, 440.0));
     let _ = std::fs::remove_dir_all(&folder);
 }

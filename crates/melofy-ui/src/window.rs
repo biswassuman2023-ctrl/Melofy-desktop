@@ -5,8 +5,8 @@ use std::rc::Rc;
 use slint::ComponentHandle;
 use slint::winit_030::{WinitWindowAccessor, winit};
 
-use crate::app::App;
 use crate::Ui;
+use crate::app::App;
 
 /// The Windows handle, once the window exists.
 pub fn handle(window: &slint::Window) -> Option<isize> {

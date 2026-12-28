@@ -117,7 +117,8 @@ pub fn run(folder: &Path) -> Res<bool> {
         let good = decoded.channels == channels
             && found == delay + entry.frames + padding
             && fit.as_ref().is_some_and(|f| {
-                f.offset == delay as isize && if entry.lossless { f.max_error == 0.0 } else { f.error_db < WORST_LOSSY_DB }
+                f.offset == delay as isize
+                    && if entry.lossless { f.max_error == 0.0 } else { f.error_db < WORST_LOSSY_DB }
             });
         all_good &= good;
         let numbers = fit.map_or("- | - | - | -".to_owned(), |f| {
@@ -133,7 +134,10 @@ pub fn run(folder: &Path) -> Res<bool> {
         parts.insert((entry.case.clone(), entry.part.clone()), decoded.samples);
     }
     joins(folder, &manifest, &parts)?;
-    println!("\n{}", if all_good { "All files are as the manifest says." } else { "Some files differ from the manifest." });
+    println!(
+        "\n{}",
+        if all_good { "All files are as the manifest says." } else { "Some files differ from the manifest." }
+    );
     Ok(all_good)
 }
 

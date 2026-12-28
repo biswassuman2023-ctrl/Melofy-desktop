@@ -37,8 +37,13 @@ fn goes_on_after(bad: impl Fn(u64) -> Track, reason: Reason) {
     let wanted = floats(&good);
     let from = out.len().saturating_sub(wanted.len());
     let wrong = out[from..].iter().zip(&wanted).position(|(a, b)| a != b).map(|i| i / 2);
-    assert!(out.ends_with(&wanted), "the next song is not complete: {} samples, first wrong {wrong:?}, buffer ran empty {} times, {:?}",
-        out.len(), b.engine.starvations(), b.all_events());
+    assert!(
+        out.ends_with(&wanted),
+        "the next song is not complete: {} samples, first wrong {wrong:?}, buffer ran empty {} times, {:?}",
+        out.len(),
+        b.engine.starvations(),
+        b.all_events()
+    );
 
     let b = Bench::new(RATE);
     b.start(track(1, &data));
@@ -186,8 +191,7 @@ fn a_source_that_fails_and_returns() {
 
 #[test]
 fn a_source_that_never_returns_is_given_up() {
-    let trouble: Trouble =
-        Arc::new(|at| if at > 300_000 { Err(io::ErrorKind::TimedOut.into()) } else { Ok(()) });
+    let trouble: Trouble = Arc::new(|at| if at > 300_000 { Err(io::ErrorKind::TimedOut.into()) } else { Ok(()) });
     let (signal, good) = (noise(1, 240_000), noise(2, 48_000));
     let b = Bench::with(RATE, Config { patience: ms(500), ..Config::default() });
     b.start(troubled(1, &wav(RATE, &signal), Some(trouble), true));

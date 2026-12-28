@@ -23,7 +23,10 @@ pub struct Padding {
 pub enum Stated {
     Samples(Padding),
     /// Amounts with their units per second.
-    Time { delay: (u64, u64), duration: (u64, u64) },
+    Time {
+        delay: (u64, u64),
+        duration: (u64, u64),
+    },
 }
 
 impl Stated {
@@ -33,10 +36,9 @@ impl Stated {
         };
         match self {
             Stated::Samples(p) => p,
-            Stated::Time { delay, duration } => Padding {
-                delay: frames(delay),
-                frames: Some(frames(duration)).filter(|&n| n > 0),
-            },
+            Stated::Time { delay, duration } => {
+                Padding { delay: frames(delay), frames: Some(frames(duration)).filter(|&n| n > 0) }
+            }
         }
     }
 }
@@ -123,9 +125,10 @@ fn parse_moov(moov: &[u8]) -> Option<Stated> {
         return Some(Stated::Samples(p));
     }
     let movie_scale = timescale(child(moov, &[b"mvhd"])?)?;
-    let track = boxes(moov).filter(|(k, _)| k == b"trak").map(|(_, c)| c).find(|t| {
-        child(t, &[b"mdia", b"hdlr"]).and_then(|h| h.get(8..12)) == Some(b"soun")
-    })?;
+    let track = boxes(moov)
+        .filter(|(k, _)| k == b"trak")
+        .map(|(_, c)| c)
+        .find(|t| child(t, &[b"mdia", b"hdlr"]).and_then(|h| h.get(8..12)) == Some(b"soun"))?;
     let media_scale = timescale(child(track, &[b"mdia", b"mdhd"])?)?;
     let elst = child(track, &[b"edts", b"elst"])?;
     let wide = *elst.first()? == 1;

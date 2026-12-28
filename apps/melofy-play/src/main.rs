@@ -54,12 +54,7 @@ impl Shelf {
     fn add_file(&mut self, path: &Path) {
         let title = path.file_stem().unwrap_or_default().to_string_lossy();
         let container = path.extension().and_then(|e| Container::from_extension(&e.to_string_lossy()));
-        let media = MediaHandle {
-            location: MediaLocation::File(path.into()),
-            container,
-            length: None,
-            seekable: true,
-        };
+        let media = MediaHandle { location: MediaLocation::File(path.into()), container, length: None, seekable: true };
         self.add(&title, "", Duration::ZERO, media);
     }
 
@@ -189,9 +184,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let shelf = Arc::new(shelf);
     let (songs, client) = (shelf.clone(), HttpClient::new());
-    let resolve = move |song: SongId| {
-        songs.songs.get(song.0 as usize).map(|s| opener(s.1.clone(), client.clone()))
-    };
+    let resolve = move |song: SongId| songs.songs.get(song.0 as usize).map(|s| opener(s.1.clone(), client.clone()));
     let session = Arc::new(Session::with(
         shelf.clone(),
         Arc::new(resolve),
@@ -232,9 +225,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ("s", Some(second)) => Command::SeekTo(Duration::from_secs(second.into())),
             ("v", Some(percent)) => Command::SetVolume(percent.min(100) as f32 / 100.0),
             ("x", _) => Command::SetShuffle(!player.shuffle),
-            ("r", _) => {
-                Command::SetRepeat(if player.repeat == Repeat::Off { Repeat::All } else { Repeat::Off })
-            }
+            ("r", _) => Command::SetRepeat(if player.repeat == Repeat::Off { Repeat::All } else { Repeat::Off }),
             ("l", _) => {
                 for entry in session.queue().upcoming.iter().take(20) {
                     println!("  {}", shelf.song(entry.song).map_or("?".into(), |s| s.title));

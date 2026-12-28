@@ -176,7 +176,10 @@ impl App {
     }
 
     /// A callback that does not keep the window alive.
-    pub fn on<T: Default + 'static, A: 'static>(self: &Rc<Self>, run: impl Fn(&Rc<App>, A) -> T + 'static) -> impl Fn(A) -> T + 'static {
+    pub fn on<T: Default + 'static, A: 'static>(
+        self: &Rc<Self>,
+        run: impl Fn(&Rc<App>, A) -> T + 'static,
+    ) -> impl Fn(A) -> T + 'static {
         let app = Rc::downgrade(self);
         move |argument| app.upgrade().map(|app| run(&app, argument)).unwrap_or_default()
     }

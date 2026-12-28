@@ -49,10 +49,18 @@ mod tests {
             let (number, title) = track_and_title(stem);
             (number, title)
         };
-        for stem in ["03 - Ferry in Fog", "03. Ferry in Fog", "03 Ferry in Fog", "3. Ferry in Fog", "1-03 Ferry in Fog", "03_Ferry in Fog"] {
+        for stem in [
+            "03 - Ferry in Fog",
+            "03. Ferry in Fog",
+            "03 Ferry in Fog",
+            "3. Ferry in Fog",
+            "1-03 Ferry in Fog",
+            "03_Ferry in Fog",
+        ] {
             assert_eq!(read(stem), (Some(3), "Ferry in Fog".into()), "{stem}");
         }
-        for stem in ["99 Lamps", "2nd Street", "1974, Ladder", "07", "रात की आवाज़", "7", "", "00", "3 -"] {
+        for stem in ["99 Lamps", "2nd Street", "1974, Ladder", "07", "रात की आवाज़", "7", "", "00", "3 -"]
+        {
             assert_eq!(read(stem), (None, stem.into()), "{stem}");
         }
     }

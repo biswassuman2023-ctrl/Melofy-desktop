@@ -129,7 +129,11 @@ impl Player for ClockPlayer {
                 } && !inner.entries.is_empty();
             }
             Command::Next => {
-                if inner.at + 1 < inner.entries.len() { inner.at += 1 } else { inner.playing = false }
+                if inner.at + 1 < inner.entries.len() {
+                    inner.at += 1
+                } else {
+                    inner.playing = false
+                }
                 inner.seek(Duration::ZERO);
             }
             Command::Previous => {
@@ -148,7 +152,8 @@ impl Player for ClockPlayer {
             Command::SetRepeat(repeat) => inner.repeat = repeat,
         }
         let silent = self.song(inner).is_some_and(|song| !song.playable);
-        if silent && matches!(command, Command::PlayAlbum { .. } | Command::PlaySong(_) | Command::PlayPlaylist { .. }) {
+        if silent && matches!(command, Command::PlayAlbum { .. } | Command::PlaySong(_) | Command::PlayPlaylist { .. })
+        {
             let serial = inner.version;
             inner.notice = Some(Notice { serial, problem: Problem::DemoOnly, song: None });
         }

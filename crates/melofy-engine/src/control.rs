@@ -387,9 +387,9 @@ impl Control {
     /// Frames that may be written now. The ring is larger than its useful content, because audio
     /// that a seek or a new next song made obsolete stays inside until the renderer passes it.
     fn space(&self) -> usize {
-        self.output.as_ref().map_or(0, |o| {
-            (o.ring.slots() / STEREO).min(o.depth.saturating_sub(self.unread()) as usize)
-        })
+        self.output
+            .as_ref()
+            .map_or(0, |o| (o.ring.slots() / STEREO).min(o.depth.saturating_sub(self.unread()) as usize))
     }
 
     /// Moves staged audio into the ring. True when nothing is left over.
@@ -460,10 +460,10 @@ impl Control {
         let to = self.rate();
         let Some(slot) = &mut self.current else { return false };
         let Some(info) = slot.deck.info() else { return false };
-        if self.pipeline.as_ref().is_some_and(|p| p.from != info.rate || p.to != to) {
-            if let Some(p) = self.pipeline.take() {
-                p.finish(&mut self.staged);
-            }
+        if self.pipeline.as_ref().is_some_and(|p| p.from != info.rate || p.to != to)
+            && let Some(p) = self.pipeline.take()
+        {
+            p.finish(&mut self.staged);
         }
         if self.pipeline.is_none() {
             let base = self.written + (self.staged.len() / STEREO) as u64;
@@ -617,12 +617,13 @@ impl Control {
     }
 
     fn watch_decks(&mut self) {
-        if let Some(slot) = &mut self.current {
-            if !slot.damage_told && slot.deck.bad_packets() > 0 {
-                slot.damage_told = true;
-                let ticket = slot.deck.track.ticket;
-                self.tell(Event::Warning { ticket, warning: Warning::Damaged });
-            }
+        if let Some(slot) = &mut self.current
+            && !slot.damage_told
+            && slot.deck.bad_packets() > 0
+        {
+            slot.damage_told = true;
+            let ticket = slot.deck.track.ticket;
+            self.tell(Event::Warning { ticket, warning: Warning::Damaged });
         }
         self.watch_next();
         let finished = self.shared.finish.load(Acquire);
@@ -739,8 +740,7 @@ impl Control {
             return;
         }
         self.stream_number += 1;
-        let (number, commands, control) =
-            (self.stream_number, self.commands.clone(), thread::current());
+        let (number, commands, control) = (self.stream_number, self.commands.clone(), thread::current());
         let lost = Box::new(move || {
             let _ = commands.send(Command::OutputLost(number));
             control.unpark();
@@ -752,10 +752,7 @@ impl Control {
             let (ring, ring_out) = RingBuffer::new(frames(config.ring) * RING_FACTOR * STEREO);
             let (cuts, cuts_out) = RingBuffer::new(16);
             parts = Some((ring, cuts, rate, frames(config.ring) as u64));
-            let buffering = Buffering {
-                start_frames: frames(config.start),
-                rebuffer_frames: frames(config.rebuffer),
-            };
+            let buffering = Buffering { start_frames: frames(config.start), rebuffer_frames: frames(config.rebuffer) };
             Renderer::new(ring_out, cuts_out, shared.clone(), rate, start_at, buffering)
         };
         let result = self.backend.open(&mut make, lost);
@@ -763,15 +760,7 @@ impl Control {
             (Ok(stream), Some((ring, cuts, rate, depth))) => {
                 self.shared.read.store(self.written, Release);
                 self.with_timeline(|t| t.rate = rate);
-                self.output = Some(Output {
-                    stream,
-                    ring,
-                    cuts,
-                    open_cuts: Vec::new(),
-                    depth,
-                    rate,
-                    asleep: false,
-                });
+                self.output = Some(Output { stream, ring, cuts, open_cuts: Vec::new(), depth, rate, asleep: false });
                 if self.reopen_at.take().is_some() {
                     self.tell(Event::OutputBack { rate });
                 }
@@ -823,4 +812,3 @@ impl Control {
 fn to_frame(at: Duration, rate: u32) -> u64 {
     (at.as_nanos() * u128::from(rate) + 500_000_000).div_euclid(1_000_000_000) as u64
 }
-

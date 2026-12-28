@@ -1,0 +1,92 @@
+# Formatting, lint, tests and a release build for every push and pull request.
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces a run that is still going.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # The same compiler as on the development computer. Raise both together.
+  RUST: 1.101.0-x86_64-pc-windows-gnu
+
+jobs:
+  lint:
+    name: Formatting and lint
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: |
+          rustup toolchain install $env:RUST --profile minimal --component rustfmt,clippy --no-self-update
+          rustup default $env:RUST
+      - name: Formatting
+        run: cargo fmt --all -- --check
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: lint-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
+      - name: Lint
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    name: Tests
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: |
+          rustup toolchain install $env:RUST --profile minimal --no-self-update
+          rustup default $env:RUST
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: test-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
+      # Original signals, encoded on this computer. The engine tests compare against them.
+      - name: Test audio
+        run: .\dev.cmd run --locked -p melofy-lab -- media media
+      - name: Tests
+        run: .\dev.cmd test --workspace --locked
+
+  release:
+    name: Release build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: |
+          rustup toolchain install $env:RUST --profile minimal --no-self-update
+          rustup default $env:RUST
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: release-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
+      - name: Build melofy.exe
+        run: .\dev.cmd build --release --locked -p melofy-desktop
+      - name: Check the program file
+        run: |
+          $exe = Get-Item target\release\melofy.exe
+          "melofy.exe: {0:N1} MB" -f ($exe.Length / 1MB) | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          if ($exe.Length -lt 5MB) { throw "The program file is too small to be complete." }

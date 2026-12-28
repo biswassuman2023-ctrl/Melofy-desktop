@@ -9,16 +9,15 @@ use std::time::Duration;
 
 use melofy_net::HttpClient;
 use melofy_provider_api::{
-    Artwork, Capabilities, Capability, Container, Health, HttpAddress, HttpMedia, ImageFormat,
-    Item, ItemId, ItemKind, LyricLine, Lyrics, MediaHandle, MediaLocation, Page, Provider,
-    ProviderError, ProviderInfo, Renew,
+    Artwork, Capabilities, Capability, Container, Health, HttpAddress, HttpMedia, ImageFormat, Item, ItemId, ItemKind,
+    LyricLine, Lyrics, MediaHandle, MediaLocation, Page, Provider, ProviderError, ProviderInfo, Renew,
 };
 
 pub use api::{Auth, Secret};
 pub use json::Extension;
 
-use melofy_content::text::clean;
 use api::Api;
+use melofy_content::text::clean;
 
 /// The most that the specification allows for lists of albums.
 const MAX_PAGE: usize = 500;
@@ -128,11 +127,7 @@ impl Provider for OpenSubsonic {
         // `raw` asks for the original file, which has a fixed length and can be read in ranges.
         let renew: Renew = Arc::new(move || {
             let address = api.address("stream", &[("id", &id), ("format", "raw")])?;
-            Ok(HttpAddress {
-                url: address.url,
-                headers: address.headers,
-                expires: address.expires,
-            })
+            Ok(HttpAddress { url: address.url, headers: address.headers, expires: address.expires })
         });
         Ok(MediaHandle {
             location: MediaLocation::Http(HttpMedia { address: renew()?, renew: Some(renew) }),
@@ -165,21 +160,12 @@ impl Provider for OpenSubsonic {
         Ok(albums.chain(found.song.into_iter().map(song_item)).take(limit).collect())
     }
 
-    fn list(
-        &self,
-        parent: Option<&ItemId>,
-        offset: usize,
-        limit: usize,
-    ) -> Result<Page, ProviderError> {
+    fn list(&self, parent: Option<&ItemId>, offset: usize, limit: usize) -> Result<Page, ProviderError> {
         let limit = limit.min(MAX_PAGE);
         let Some(parent) = parent else {
             let answer = self.api.call(
                 "getAlbumList2",
-                &[
-                    ("type", "alphabeticalByName"),
-                    ("size", &limit.to_string()),
-                    ("offset", &offset.to_string()),
-                ],
+                &[("type", "alphabeticalByName"), ("size", &limit.to_string()), ("offset", &offset.to_string())],
             )?;
             let albums = answer.album_list2.ok_or(ProviderError::Unsupported)?.album;
             let items: Vec<Item> = albums.into_iter().take(limit).map(album_item).collect();

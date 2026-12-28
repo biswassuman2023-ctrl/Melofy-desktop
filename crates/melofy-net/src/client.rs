@@ -42,10 +42,7 @@ impl HttpClient {
     pub fn new() -> Self {
         // The certificates of Windows, so that a home server's own certificate works as soon as
         // the user has installed it there.
-        let tls = TlsConfig::builder()
-            .provider(TlsProvider::NativeTls)
-            .root_certs(RootCerts::PlatformVerifier)
-            .build();
+        let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
         let config = Config::builder()
             .tls_config(tls)
             // Redirects are followed in `send`, where each target is checked.
@@ -59,8 +56,7 @@ impl HttpClient {
             .timeout_connect(Some(CONNECT))
             .timeout_send_request(Some(CONNECT))
             .build();
-        let agent =
-            Agent::with_parts(config, DefaultConnector::default(), GuardedResolver::default());
+        let agent = Agent::with_parts(config, DefaultConnector::default(), GuardedResolver::default());
         Self { agent }
     }
 
@@ -106,10 +102,7 @@ impl HttpClient {
             let config = request.config();
             let request = match limit {
                 Limit::WholeCall(time) => config.timeout_global(Some(time)).build(),
-                Limit::EachRead(time) => config
-                    .timeout_recv_response(Some(time))
-                    .timeout_per_read(Some(time))
-                    .build(),
+                Limit::EachRead(time) => config.timeout_recv_response(Some(time)).timeout_per_read(Some(time)).build(),
             };
             let response = request.call()?;
             if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
