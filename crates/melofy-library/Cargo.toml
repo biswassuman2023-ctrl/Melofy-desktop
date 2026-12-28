@@ -1,0 +1,15 @@
+[package]
+name = "melofy-library"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "The music on this computer: database, scanner, covers, search"
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+melofy-api = { path = "../melofy-api" }
+melofy-content = { path = "../melofy-content" }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+
+[dev-dependencies]
+lofty = "0.26.0"

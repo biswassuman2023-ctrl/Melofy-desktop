@@ -1,0 +1,11 @@
+[package]
+name = "melofy-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+melofy-api = { path = "../melofy-api" }
+melofy-engine = { path = "../melofy-engine" }
+melofy-net = { path = "../melofy-net" }
+melofy-provider-api = { path = "../melofy-provider-api" }

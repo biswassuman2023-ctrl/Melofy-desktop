@@ -1,0 +1,133 @@
+//! One thread for everything that takes longer than a frame: covers, lyrics and filtered lists.
+
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+use melofy_api::{AlbumId, ArtistId, Library, Lyrics, PlaylistId, Rgb, Sort, SongId};
+use slint::{Rgb8Pixel, SharedPixelBuffer};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CoverUse {
+    Stage,
+    Panel,
+}
+
+pub enum Job {
+    Cover { album: AlbumId, side: u32, use_for: CoverUse },
+    Lyrics(SongId),
+    List { serial: u64, kind: ListKind, filter: String, sort: Sort },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListKind {
+    Albums,
+    Songs,
+    Artists,
+    Playlists,
+}
+
+/// Identifiers of one list in the order of display.
+#[derive(Clone, Debug)]
+pub enum Ids {
+    Albums(Arc<[AlbumId]>),
+    Songs(Arc<[SongId]>),
+    Artists(Arc<[ArtistId]>),
+    Playlists(Arc<[PlaylistId]>),
+}
+
+impl Ids {
+    pub fn len(&self) -> usize {
+        match self {
+            Ids::Albums(ids) => ids.len(),
+            Ids::Songs(ids) => ids.len(),
+            Ids::Artists(ids) => ids.len(),
+            Ids::Playlists(ids) => ids.len(),
+        }
+    }
+
+    /// Where the entry at `index` stands in `other`.
+    pub fn find_in(&self, index: usize, other: &Ids) -> Option<usize> {
+        fn find<T: PartialEq>(from: &[T], index: usize, to: &[T]) -> Option<usize> {
+            let wanted = from.get(index)?;
+            // Mostly it has not moved far; the same place is the best guess.
+            if to.get(index) == Some(wanted) { Some(index) } else { to.iter().position(|id| id == wanted) }
+        }
+        match (self, other) {
+            (Ids::Albums(a), Ids::Albums(b)) => find(a, index, b),
+            (Ids::Songs(a), Ids::Songs(b)) => find(a, index, b),
+            (Ids::Artists(a), Ids::Artists(b)) => find(a, index, b),
+            (Ids::Playlists(a), Ids::Playlists(b)) => find(a, index, b),
+            _ => None,
+        }
+    }
+}
+
+pub enum Done {
+    /// Three bytes per pixel: covers have no transparency, and a large one saves 1 MB.
+    Cover { album: AlbumId, use_for: CoverUse, picture: Option<(SharedPixelBuffer<Rgb8Pixel>, [Rgb; 3])> },
+    Lyrics(SongId, Option<Arc<Lyrics>>),
+    List { serial: u64, ids: Ids },
+}
+
+pub fn list(library: &dyn Library, kind: ListKind, filter: &str, sort: Sort) -> Ids {
+    match kind {
+        ListKind::Albums => Ids::Albums(library.albums(filter, sort)),
+        ListKind::Songs => Ids::Songs(library.songs(filter, sort)),
+        ListKind::Artists => Ids::Artists(library.artists(filter)),
+        ListKind::Playlists => Ids::Playlists(library.playlists(filter)),
+    }
+}
+
+/// Starts the thread. It ends when the sender is dropped.
+pub fn start(library: Arc<dyn Library>, deliver: impl Fn(Done) + Send + 'static) -> std::io::Result<Sender<Job>> {
+    let (sender, jobs) = channel();
+    std::thread::Builder::new().name("melofy-ui-work".into()).spawn(move || work(&*library, &jobs, &deliver))?;
+    Ok(sender)
+}
+
+fn work(library: &dyn Library, jobs: &Receiver<Job>, deliver: &dyn Fn(Done)) {
+    while let Ok(first) = jobs.recv() {
+        let mut waiting = vec![first];
+        waiting.extend(jobs.try_iter());
+        // Fast typing and fast skipping leave requests nobody waits for any more.
+        for index in 0..waiting.len() {
+            if !waiting[index + 1..].iter().any(|later| replaces(later, &waiting[index])) {
+                deliver(run(library, &waiting[index]));
+            }
+        }
+    }
+}
+
+fn replaces(later: &Job, earlier: &Job) -> bool {
+    match (later, earlier) {
+        (Job::Cover { use_for: a, .. }, Job::Cover { use_for: b, .. }) => a == b,
+        (Job::Lyrics(_), Job::Lyrics(_)) | (Job::List { .. }, Job::List { .. }) => true,
+        _ => false,
+    }
+}
+
+fn run(library: &dyn Library, job: &Job) -> Done {
+    match job {
+        Job::Cover { album, side, use_for } => {
+            let picture = library.cover(*album, *side).and_then(|cover| {
+                let side = cover.side;
+                if side == 0 || cover.rgba.len() != side as usize * side as usize * 4 {
+                    return None;
+                }
+                let mut buffer = SharedPixelBuffer::<Rgb8Pixel>::new(side, side);
+                for (to, from) in buffer.make_mut_slice().iter_mut().zip(cover.rgba.chunks_exact(4)) {
+                    *to = Rgb8Pixel::new(from[0], from[1], from[2]);
+                }
+                Some((buffer, cover.fields))
+            });
+            Done::Cover { album: *album, use_for: *use_for, picture }
+        }
+        Job::Lyrics(song) => {
+            let lyrics = library.lyrics(*song).filter(|lyrics| !lyrics.lines.is_empty());
+            Done::Lyrics(*song, lyrics.map(|lyrics| Arc::new(crate::timeline::prepare(&lyrics))))
+        }
+        Job::List { serial, kind, filter, sort } => {
+            Done::List { serial: *serial, ids: list(library, *kind, filter, *sort) }
+        }
+    }
+}

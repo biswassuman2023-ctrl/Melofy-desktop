@@ -1,0 +1,36 @@
+import "../fonts/Archivo-Regular.ttf";
+import "../fonts/ArchivoCondensed-SemiBold.ttf";
+
+// Colours, type sizes and durations of the creative direction. Nothing here depends on a cover:
+// cover colours never recolour controls.
+export global Tokens {
+    out property <color> stage: #160711;
+    out property <color> deep: #270D20;
+    out property <color> raised: #34152B;
+    out property <color> raised2: #421C37;
+    out property <color> plum: #7B2857;
+    out property <color> rose: #D95B96;
+    out property <color> soft: #F3ADC9;
+    out property <color> white: #FFF0F6;
+    out property <color> muted: #C9A3B6;
+    // Words that are not sung yet. Between muted and stage, so that the sung part stands out;
+    // atmosphere.rs keeps the fields dark enough for a contrast of 4.5 with this value.
+    out property <color> unsung: #BA90A6;
+    out property <color> shade: #0B0308A0;
+
+    // Both faces are part of the program (../fonts). Other scripts come from Windows' own fonts.
+    out property <string> text-face: "Archivo";
+    out property <string> title-face: "Archivo Condensed";
+    out property <int> title-weight: 600;
+
+    in property <bool> reduced: false;
+    out property <duration> slide: root.reduced ? 160ms : 420ms;
+    out property <duration> slide-short: root.reduced ? 160ms : 280ms;
+    out property <duration> part: root.reduced ? 0ms : 220ms;
+    out property <duration> grow: root.reduced ? 0ms : 300ms;
+    out property <duration> morph: root.reduced ? 0ms : 280ms;
+    out property <duration> fade: 160ms;
+    out property <duration> tone: 80ms;
+    // The curve is cubic-bezier(0.16, 1, 0.3, 1) everywhere: it leaves quickly and settles slowly,
+    // like a sleeve pushed into place. Slint has no property for a curve, so it is repeated.
+}

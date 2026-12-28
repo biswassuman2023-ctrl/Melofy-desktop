@@ -1,0 +1,10 @@
+[package]
+name = "melofy-content"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "What music files and the files beside them say: tags, lyrics, colours, text for searching"
+
+[dependencies]
+lofty = "0.26.0"
+melofy-api = { path = "../melofy-api" }

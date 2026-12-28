@@ -1,0 +1,100 @@
+# Decisions
+
+What was decided during the work, and why. The 18 basic decisions about language, framework, storage and others, with the rejected alternatives, are in [technology-decisions.md](technology-decisions.md). What we build ourselves and what we take: [build-versus-adopt.md](build-versus-adopt.md).
+
+## Approved by the owner
+
+27 December 2026: version 1 plays local files and OpenSubsonic servers; the creative direction. 28 December 2026:
+
+1. **Slint stays** as the framework.
+2. **One thread per deck** in the audio engine.
+3. **The Boost licence (BSL-1.0) is allowed** for `clipboard-win` and `error-code`, which Slint needs on Windows.
+4. **Phase 1 is closed.** Development of the product begins, and postponed tests move to the phase where they are useful.
+5. **New roadmap** with whole phases instead of milestones, and a permanent project with its own repository.
+
+## Decisions
+
+### Sound
+- **One thread per deck, not one for both.** The brief proposed one decoding thread. A file that hangs, such as a sleeping disk or a server, would then also stop skip and seek. Now each deck reads on its own thread, and a control thread that never waits joins, converts and fills the ring buffer. The callback still only copies.
+- **The ring holds three times the sound we need.** The engine can take back the last 250 ms before they are played, so the next song can change in the final moments of the current one.
+- **Fades of 5 ms** after seeks and refills hide clicks. A song that starts at its first sample is not faded, otherwise gapless would not be exact.
+- **Rate conversion** with `rubato`, and only if a song's rate differs from the device's.
+- **Padding is our own work.** Symphonia trims MP3 but not AAC or ALAC in M4A, and leaves the start delay of Ogg Opus in. The engine reads the edit list, the iTunes gapless tag and the Opus header itself.
+- **The volume slider follows loudness:** gain = position to the power 1.661, so half the way sounds half as loud (10 dB).
+
+### Queue
+- Switching shuffle off keeps the songs already played and goes on in the original order after the current song.
+- Songs that cannot be opened are skipped and leave the round, so a list of broken songs with repeat ends instead of turning for ever.
+- Silent entries of the generated library say that they have no sound.
+
+### Window
+- **Font: Archivo,** built into the program. It replaces Bahnschrift, whose width we had changed in memory; that code is gone. Details [below](#font).
+- **The display sets the rhythm of the lyrics.** A thread waits for its refresh and lets every third one (180 Hz) or second one (144 Hz) start a picture. A timer cannot do this: its pictures end at any point of a refresh. Words, background and progress share each picture.
+- **Whether the window is covered is asked once per second,** not for every picture. The question walks through all open windows.
+- **Own title area** with real Windows behaviour. The frame answers Windows' hit tests; Slint draws the buttons.
+- **No drawing hook in normal use.** Slint's FemtoVG renderer may rebuild its pipelines with a hook ([issue 12030](https://github.com/slint-ui/slint/issues/12030)). Only the measuring switch `--frames` uses one.
+- **Rows are models of visible lines only.** 50,000 songs never become 50,000 elements.
+- **Slint cuts text at its own box.** Every text that can show a name gets a higher box, otherwise Hindi and Bengali lose their upper signs. Archivo needs this more, because its lines are lower than those of Bahnschrift.
+- Three places differ from the concept pictures: Search stands beside Menu in the second row, an album cover is 244 instead of 216 px so that it fills the panel, and lyrics have a slowly moving background (asked for in the text of the brief, not shown in the picture).
+
+### Library
+- **Reading only.** Music folders are never written to. Forgetting a folder removes its songs from the database, not from the disk.
+- **One database file**, `melofy.db`, in `%LOCALAPPDATA%\Melofy`. One thread writes. The window reads from lists in memory, so a scan never holds it up.
+- **Identifiers stay** when a file changes or disappears for a while. Missing files are remembered for 90 days. If a whole folder cannot be read, for example an unplugged disk, nothing is called missing.
+- **Which songs form an album:** title and album artist. Without an album artist, title and folder, with "CD 1" and "Disc 2" joined. Without an album tag, the folder name.
+- **Not read:** links, files that exist only in the cloud (reading would download them), files starting with `._`.
+- **Pictures are untrusted.** Size, side and memory are limited, and a failing decoder does not end the program.
+- `rusqlite` (MIT) with SQLite (public domain) built in, as the evaluation proposed. `image` (MIT or Apache-2.0) opens JPEG, PNG and WebP covers. Both were chosen for age and tests; writing either ourselves would be worse.
+- `melofy-content` is new: colours, lyrics files, tags and search text, used by the library, the demo and the providers alike.
+- **Search and lists live in memory,** not in SQLite. That is fast at 50,000 songs and needs no second index.
+
+### Providers
+- `ureq` instead of `reqwest`: no async runtime for a handful of requests. The [evaluation](framework-and-libraries.md) proposed `reqwest`; this is open for production.
+- An API key travels in the address, as OpenSubsonic wants it. No program here writes a log. When one is added, the lines of `ureq` must be left out, because they may contain the address.
+- Plain HTTP only to this computer and private networks. Tailscale addresses (100.64.0.0/10) are refused for now.
+
+### Project
+- **The tool chain lies in `.toolchain`** inside the project folder, ignored by Git. The computer has no other Rust, and the project must not depend on a temporary folder.
+- **Generated test audio is not in Git.** It is 105 MB and can be made again with one command.
+- **The database file is refused, not changed, if it comes from a newer Melofy.**
+
+## Licences
+- [reports/dependencies.md](../reports/dependencies.md) lists everything; `node tools/licences.js` makes it again.
+- **LAME is LGPL-3.0** (`mp3lame-encoder` 0.3.0, `mp3lame-sys` 0.2.1). It is only in `tools/lab`, which makes test files. No player contains it.
+- **`clipboard-win` and `error-code` are BSL-1.0** (Boost), now allowed. Four packages offer the Unlicense or MIT; we use MIT. All come with Slint's window library.
+- **Slint** is used under its royalty-free licence. It requires the "About Slint" element: Menu, About.
+- No package is patched or taken from outside crates.io.
+
+## Sources
+- Public documentation and the source of the packages we depend on. Slint's documentation for `AboutSlint` and the element names. No outside code was copied.
+- The gapless tag, edit lists, the Opus header and the OpenSubsonic calls were written from general knowledge of the public formats. **The OpenSubsonic specification was not opened**, so names must be checked against it before a real server is used.
+- No source of another player was read. Two helpers briefly went past our stricter rule for the shared package folder: one listed names matching `symphonia*`, one searched inside two Symphonia packages. Both are declared dependencies.
+
+## Font
+
+| | |
+|---|---|
+| Name, version | Archivo 2.001, by Omnibus-Type |
+| Licence | SIL Open Font License 1.1. Read on 28 December 2026 in the project and in the Google Fonts repository; both texts are the same |
+| Reserved font name | **None.** The copyright line is "Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)" and reserves nothing |
+| Source | `https://raw.githubusercontent.com/Omnibus-Type/Archivo/211127690e8ff106c36c935f7e5e697114cff103/` |
+| Changes | None. Ready-made static files of the project, nothing generated |
+
+| File | SHA-256 |
+|---|---|
+| `fonts/ttf/Archivo-Regular.ttf` | `59fbfd8a9bb41301bfe950e7b097fd42d52af224a07761e2c1b2c959a4c9cf9a` |
+| `fonts/ttf/ArchivoCondensed-SemiBold.ttf` | `754eb469a0f6817ce5fddfd1928dca3df76a2b68d9f0bd4499ab4a4945a08691` |
+| `OFL.txt` | `108b4e57c9c796d3d38d0428ca7ee39de47ad93187302718d9b2d8864b9b716b` |
+
+- The files also match the checksums that GitHub states for them.
+- **Width:** Condensed (75 %) is closest to the old titles. ExtraCondensed (62 %) was compared by its numbers and is 13 % narrower.
+- **Figures:** Slint cannot ask for tabular figures. The widest and narrowest figure differ by 5 % of the size, 0.7 px in a list of times. With Bahnschrift it was 24 %.
+- **Languages:** Latin with Vietnamese. Greek, Cyrillic, Hindi, Bengali, Tamil, Arabic, Japanese, Korean and Chinese come from Windows' own fonts.
+
+## Known faults of others
+- `flacenc` 0.5.1 writes a wrong smallest block size into the FLAC header. The lab corrects it in our test files.
+- Windows' AAC and ALAC encoder states no padding. Songs encoded with it keep 5 to 51 ms of silence at the end, in every player that has only the file to go by.
+
+## Open questions
+1. How do other players handle files without padding data? This can only be answered by looking at them, so it was not looked up.
+2. Should shuffle-off continue after the current song, or after the last song played in order?

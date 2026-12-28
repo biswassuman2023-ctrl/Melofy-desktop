@@ -1,0 +1,204 @@
+// The language between the window and its Rust side. The window holds no truth of its own.
+
+// 0 album list, 1 songs, 2 artists, 3 playlists, 4 one artist, 5 one playlist
+export struct Spine {
+    index: int, y: length, title: string, by: string, year: string,
+    fill: color, ink: color, playing: bool,
+}
+export struct SongLine {
+    index: int, y: length, number: string, title: string, artist: string, album: string,
+    time: string, playing: bool, silent: bool,
+}
+export struct ArtistLine { index: int, y: length, name: string, note: string }
+export struct BandSpine {
+    index: int, y: length, title: string, note: string, bands: int,
+    c1: color, c2: color, c3: color, c4: color, ink: color,
+}
+export struct Track { number: string, title: string, time: string, playing: bool, silent: bool }
+// One album opened in place. `extra` is the height above that of a closed spine.
+export struct Panel {
+    index: int, y: length, extra: length, title: string, by: string, tracks: [Track],
+    cover: image, has-cover: bool, playing: bool,
+}
+export struct QueueLine {
+    header: bool, y: length, id: string, title: string, note: string, time: string, playing: bool,
+}
+export struct RailMark { text: string, at: float }
+export struct MenuLine { text: string, keys: string, checked: bool, gap: bool }
+
+export struct LyricWord {
+    text: string, space: bool,
+    // 0 to come, 1 being sung, 2 sung
+    state: int,
+}
+export struct LyricLine { text: string, y: length, far: bool }
+
+export global Ui {
+    // ---- Player -----------------------------------------------------------------------------
+    in property <bool> has-song;
+    in property <string> title: "Nothing playing";
+    in property <string> artist: "Pick a spine to start";
+    in property <string> song-key;
+    in property <bool> playing;
+    in property <bool> buffering;
+    in property <bool> shuffle;
+    in property <string> repeat-text: "Repeat off";
+    in property <float> progress;
+    in property <string> time: "0:00";
+    in property <string> length-text: "0:00";
+    in property <float> length-seconds: 1;
+    in property <float> volume: 1;
+    callback toggle-play();
+    callback next();
+    callback previous();
+    callback toggle-shuffle();
+    callback cycle-repeat();
+    callback seek(float);
+    callback seek-by(int);
+    callback set-volume(float);
+    callback clock(float) -> string;
+
+    // ---- Covers -----------------------------------------------------------------------------
+    in property <image> cover;
+    in property <image> old-cover;
+    in property <bool> has-cover;
+    in property <bool> has-old-cover;
+    // Counts up when the cover changes; `slide-kind` 0 none, 1 fly in from the Collection,
+    // 2 from the right inside the Stage.
+    in property <int> slide-serial;
+    in property <int> slide-kind;
+    in property <length> fly-x;
+    in property <length> fly-y;
+    in property <length> fly-side;
+
+    // ---- Stage ------------------------------------------------------------------------------
+    in property <bool> full;
+    in property <bool> morphing;
+    in property <length> column-width;
+    callback toggle-full();
+    callback resize-column(length);
+    callback stage-size(length);
+
+    // ---- Lyrics -----------------------------------------------------------------------------
+    // 0 no lyrics, 1 text without times, 2 lines, 3 words
+    in property <int> lyric-timing;
+    in property <[LyricLine]> lyric-lines;
+    in property <int> lyric-current: -1;
+    in property <[LyricWord]> lyric-words;
+    in property <bool> lyric-rtl;
+    in property <float> word-progress;
+    in property <bool> following: true;
+    in property <int> lyric-serial;
+    in property <length> lyric-offset;
+    in property <length> lyric-height;
+    in property <string> hum-sung;
+    in property <string> hum-rest;
+    in property <string> hum-next;
+    callback lyric-measured(int, length, bool);
+    callback lyric-viewport(length, length);
+    callback lyric-jump(int);
+    callback lyric-scrolled(length);
+    callback lyric-follow();
+    in property <image> atmosphere;
+    in property <bool> has-atmosphere;
+    in property <image> grain;
+
+    // ---- Collection -------------------------------------------------------------------------
+    in property <int> place;
+    in property <string> count-text;
+    in property <string> sort-text;
+    in property <string> page-title;
+    in property <string> page-note;
+    in property <string> back-text;
+    in property <length> head-height;
+    in property <length> list-height;
+    in property <[Spine]> spines;
+    in property <[SongLine]> songs;
+    in property <[ArtistLine]> artists;
+    in property <[BandSpine]> playlists;
+    in property <int> row-count;
+    in property <Panel> panel-a: { index: -1 };
+    in property <Panel> panel-b: { index: -1 };
+    in property <int> cursor: -1;
+    in property <int> track-cursor: -1;
+    in property <int> selected: -1;
+    in property <string> empty-title;
+    in property <string> empty-text;
+    // Name of the button below it, if there is something to do.
+    in property <string> empty-action;
+    callback empty-act();
+    in property <[RailMark]> rail;
+    in property <string> rail-label;
+    // Where the list is. Rust moves it with a new serial number, for keys, rail and opened albums.
+    in-out property <length> scroll-y;
+    in property <int> scroll-serial;
+    in property <length> scroll-target;
+    in property <bool> gliding;
+    in-out property <bool> list-focused;
+    // Set by keys, cleared by the pointer: the focus ring is only for keyboard focus.
+    in-out property <bool> keyboard;
+    callback go(int);
+    callback go-back();
+    callback cycle-sort();
+    callback list-viewport(length, length);
+    callback list-scrolled(length);
+    callback list-key(string, bool, bool) -> bool;
+    callback rail-to(float);
+    callback row-click(int);
+    callback row-play(int);
+    callback row-menu(int, length, length);
+    callback track-click(int);
+    callback track-play(int);
+    callback track-menu(int, length, length);
+    callback play-page();
+    callback panel-close();
+    callback panel-queue();
+
+    // ---- Search -----------------------------------------------------------------------------
+    in property <bool> searching;
+    in-out property <string> query;
+    callback open-search();
+    callback close-search();
+    callback query-edited(string);
+
+    // ---- Dragging to the Stage --------------------------------------------------------------
+    in-out property <string> drag-title;
+    in-out property <length> drag-x;
+    in-out property <length> drag-y;
+    callback drag-drop(int, int);
+
+    // ---- Over everything --------------------------------------------------------------------
+    in property <bool> queue-open;
+    in property <[QueueLine]> queue;
+    in property <length> queue-height;
+    in property <string> queue-note;
+    callback toggle-queue();
+    callback queue-jump(string);
+    callback queue-remove(string);
+    callback queue-clear();
+    in property <bool> menu-open;
+    in property <[MenuLine]> menu;
+    in property <length> menu-x;
+    in property <length> menu-y;
+    in-out property <int> menu-cursor: -1;
+    callback main-menu(length, length);
+    callback menu-pick(int);
+    callback menu-close();
+    in property <bool> about-open;
+    callback about-close();
+    in property <string> notice;
+
+    callback key(string, bool, bool, bool) -> bool;
+    callback compact(bool);
+    in property <bool> on-top;
+    callback toggle-on-top();
+
+    // ---- Window frame -----------------------------------------------------------------------
+    in property <bool> own-frame;
+    in property <bool> maximised;
+    // 0 none, 1 minimise, 2 maximise, 3 close. Windows owns the pointer over these places.
+    in property <int> frame-hover;
+    callback frame-press(int);
+    callback frame-layout();
+    callback compact-drag();
+}

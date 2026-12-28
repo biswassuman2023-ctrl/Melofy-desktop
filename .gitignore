@@ -1,0 +1,51 @@
+# Build output and programs
+/target/
+/dist/
+*.exe
+*.dll
+*.pdb
+**/*.rs.bk
+
+# Portable Rust and gcc (docs/DEVELOPMENT.md)
+/.toolchain/
+
+# Generated test audio, and music of any kind
+/media/
+/songs/
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.aac
+*.ogg
+*.opus
+*.f32
+
+# Melofy's own data, databases and caches
+/data/
+*.db
+*.db-shm
+*.db-wal
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Private notes, and research about other players (LICENSING.md)
+/private/
+/research/
+/reference/
+
+# Editors, assistants, system
+.vscode/
+.idea/
+.claude/
+*.code-workspace
+*.log
+*.tmp
+Thumbs.db
+desktop.ini

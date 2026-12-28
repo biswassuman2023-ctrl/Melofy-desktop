@@ -1,0 +1,221 @@
+import { Tokens } from "tokens.slint";
+import { Icon } from "icons.slint";
+import { Ui } from "types.slint";
+
+// 2 px off-white line, only for keyboard focus.
+export component Ring inherits Rectangle {
+    in property <bool> shown;
+    in property <length> gap: 2px;
+    in property <bool> round: false;
+    if root.shown && Ui.keyboard: Rectangle {
+        x: -root.gap - 2px;
+        y: -root.gap - 2px;
+        width: root.width + 2 * root.gap + 4px;
+        height: root.height + 2 * root.gap + 4px;
+        border-width: 2px;
+        border-color: Tokens.white;
+        border-radius: root.round ? self.height / 2 : 0px;
+    }
+}
+
+// Focus, pointer, keys and accessibility of everything that can be pressed.
+export component Press inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> round: false;
+    in property <length> ring-gap: 0px;
+    in property <bool> checkable: false;
+    in property <bool> checked: false;
+    out property <bool> hover: touch.has-hover;
+    out property <bool> down: touch.pressed;
+    out property <bool> focused: scope.has-focus;
+    callback clicked();
+    callback wheel(length);
+    callback keyed(string) -> bool;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-checkable: root.checkable;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.clicked(); }
+    scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        focus-gained(reason) => { if (reason == FocusReason.tab-navigation) { Ui.keyboard = true; } }
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == Key.Space) { root.clicked(); return accept; }
+            if (root.keyed(event.text)) { return accept; }
+            return reject;
+        }
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            clicked => { Ui.keyboard = false; root.clicked(); }
+            scroll-event(event) => { root.wheel(event.delta-y); return reject; }
+        }
+    }
+    @children
+    Ring { width: 100%; height: 100%; shown: scope.has-focus; gap: root.ring-gap; round: root.round; }
+}
+
+export component IconButton inherits Press {
+    in property <string> glyph;
+    in property <length> side: 24px;
+    in property <color> ink: Tokens.white;
+    in property <bool> solid: false;
+    // A small dot under the symbol: colour is never the only sign of "on".
+    in property <bool> dot: false;
+    width: 36px;
+    height: 36px;
+    round: true;
+    Rectangle {
+        border-radius: self.height / 2;
+        background: root.down ? Tokens.plum : root.hover ? Tokens.raised2 : transparent;
+        animate background { duration: Tokens.tone; }
+    }
+    Icon { glyph: root.glyph; side: root.side; ink: root.ink; solid: root.solid; }
+    if root.dot: Rectangle {
+        y: parent.height - 5px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: Tokens.white;
+    }
+}
+
+// The one rose button.
+export component Disc inherits Press {
+    in property <string> glyph;
+    round: true;
+    ring-gap: 2px;
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: self.height / 2;
+        background: root.down ? Tokens.rose.darker(12%) : root.hover ? Tokens.rose.brighter(8%) : Tokens.rose;
+        animate background { duration: Tokens.tone; }
+    }
+    Icon { glyph: root.glyph; side: root.height * 0.4; ink: Tokens.deep; solid: true; }
+}
+
+// A word that does something. Used wherever a symbol would have to be explained.
+export component Word inherits Press {
+    in property <length> size: 14px;
+    in property <color> ink: Tokens.muted;
+    in property <bool> lit: false;
+    in property <string> face;
+    width: words.preferred-width;
+    height: 32px;
+    ring-gap: 4px;
+    accessible-role: button;
+    words := Text {
+        x: 0;
+        width: self.preferred-width;
+        height: 100%;
+        text: root.label;
+        vertical-alignment: center;
+        font-size: root.size;
+        color: root.lit || root.hover ? Tokens.white : root.ink;
+        animate color { duration: Tokens.tone; }
+    }
+}
+
+// A title that gives way step by step before it is cut: the printed-spine idea.
+export component FlexTitle inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Tokens.white;
+    in property <length> largest: 44px;
+    in property <length> smallest: 28px;
+    in property <TextVerticalAlignment> align: center;
+    // Fraction of the largest size that would fill the width.
+    property <float> fit: root.width / max(1px, probe.preferred-width);
+    out property <length> size: fit >= 1 ? root.largest
+        : fit >= 0.9 && root.largest * 0.9 >= root.smallest ? root.largest * 0.9
+        : fit >= 0.8 && root.largest * 0.8 >= root.smallest ? root.largest * 0.8
+        : fit >= 0.72 && root.largest * 0.72 >= root.smallest ? root.largest * 0.72
+        : root.smallest;
+    probe := Text {
+        visible: false;
+        accessible-role: none;
+        text: root.text;
+        font-family: Tokens.title-face;
+        font-weight: Tokens.title-weight;
+        font-size: root.largest;
+    }
+    shown := Text {
+        x: 0;
+        // Slint cuts a text at its own box; tall scripts need more room than the title has.
+        y: root.align == TextVerticalAlignment.center ? -10px : 0px;
+        width: 100%;
+        height: parent.height - 2 * self.y;
+        text: root.text;
+        color: root.ink;
+        horizontal-alignment: left;
+        vertical-alignment: root.align;
+        font-family: Tokens.title-face;
+        font-weight: Tokens.title-weight;
+        font-size: root.size;
+        overflow: elide;
+    }
+}
+
+// Progress line with a round handle. The visible line is 3 px, the target 32 px high.
+export component Scrubber inherits Rectangle {
+    in property <float> value;
+    in property <string> label;
+    in property <string> value-text;
+    in property <float> step: 0.02;
+    in property <bool> handle: true;
+    in property <bool> enabled: true;
+    property <float> held;
+    property <float> shown: touch.pressed ? root.held : root.value;
+    callback moved-to(float);
+    callback preview(float);
+    height: 32px;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: root.value-text;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    accessible-value-step: root.step * 100;
+    accessible-enabled: root.enabled;
+    accessible-action-set-value(v) => { root.moved-to(clamp(v.to-float() / 100, 0, 1)); }
+    accessible-action-increment => { root.moved-to(min(1, root.value + root.step)); }
+    accessible-action-decrement => { root.moved-to(max(0, root.value - root.step)); }
+    scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        focus-gained(reason) => { if (reason == FocusReason.tab-navigation) { Ui.keyboard = true; } }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        moved => { root.held = clamp(self.mouse-x / self.width, 0, 1); root.preview(root.held); }
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left) {
+                if (event.kind == PointerEventKind.down) {
+                    Ui.keyboard = false;
+                    root.held = clamp(self.mouse-x / self.width, 0, 1);
+                    root.preview(root.held);
+                } else if (event.kind == PointerEventKind.up) {
+                    root.moved-to(root.held);
+                }
+            }
+        }
+    }
+    track := Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 3px;
+        background: Tokens.raised2;
+        Rectangle { x: 0; width: parent.width * root.shown; background: Tokens.rose; }
+    }
+    if root.handle && root.enabled: Rectangle {
+        x: root.width * root.shown - self.width / 2;
+        y: (root.height - self.height) / 2;
+        width: touch.has-hover || touch.pressed ? 15px : 13px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Tokens.white;
+    }
+    Ring { width: 100%; height: 15px; y: 8px; shown: scope.has-focus; gap: 1px; }
+}

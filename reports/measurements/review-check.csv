@@ -1,0 +1,8 @@
+﻿start,1,first_frame_ms=455 frames=0 seconds=0.1 median_ms=0.00 p95_ms=0.00 p99_ms=0.00 max_ms=0.00 over_16.7=0 draw_median_ms=0.00 draw_p99_ms=0.00 last_frame_s_ago=2.5
+still,1,first_frame_ms=408 frames=0 seconds=30 median_ms=0.00 p95_ms=0.00 p99_ms=0.00 max_ms=0.00 over_16.7=0 draw_median_ms=0.00 draw_p99_ms=0.00 last_frame_s_ago=32.4
+playing,1,shown_ms=1168 private_mb=76.6 ws_mb=83.5 cpu_core_pct=1.75 threads=20 gpu_dedicated_mb=25
+words,1,first_frame_ms=578 frames=920 seconds=15 median_ms=16.53 p95_ms=25.36 p99_ms=66.77 max_ms=67.18 over_16.7=349 draw_median_ms=0.48 draw_p99_ms=5.14 last_frame_s_ago=0.0
+start,2,first_frame_ms=489 frames=0 seconds=0.1 median_ms=0.00 p95_ms=0.00 p99_ms=0.00 max_ms=0.00 over_16.7=0 draw_median_ms=0.00 draw_p99_ms=0.00 last_frame_s_ago=2.0
+still,2,first_frame_ms=393 frames=51 seconds=30 median_ms=7.96 p95_ms=44.99 p99_ms=66.89 max_ms=66.89 over_16.7=7 draw_median_ms=1.01 draw_p99_ms=1.83 last_frame_s_ago=29.4
+playing,2,shown_ms=409 private_mb=83.6 ws_mb=91.2 cpu_core_pct=1.78 threads=21 gpu_dedicated_mb=25.5
+words,2,first_frame_ms=637 frames=890 seconds=15 median_ms=16.53 p95_ms=30.66 p99_ms=66.76 max_ms=131.61 over_16.7=348 draw_median_ms=0.49 draw_p99_ms=8.04 last_frame_s_ago=0.0

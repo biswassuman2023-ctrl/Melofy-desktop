@@ -1,0 +1,60 @@
+before,words,1,disturbed,first_frame_ms=420 frames=906 seconds=15 median_ms=16.51 p95_ms=18.18 p99_ms=66.88 max_ms=67.36 over_16.7=350 draw_median_ms=0.51 draw_p99_ms=6.42 last_frame_s_ago=0.1 refresh_ms=5.5556 others_pct=27.2
+before,words,1,ok,first_frame_ms=494 frames=904 seconds=15 median_ms=16.48 p95_ms=18.14 p99_ms=66.72 max_ms=67.67 over_16.7=359 draw_median_ms=0.47 draw_p99_ms=6.10 last_frame_s_ago=0.0 refresh_ms=5.5565 others_pct=11.5
+after,words,1,ok,first_frame_ms=420 frames=859 seconds=15 median_ms=16.63 p95_ms=17.66 p99_ms=66.80 max_ms=67.76 over_16.7=356 draw_median_ms=0.46 draw_p99_ms=2.88 last_frame_s_ago=0.1 refresh_ms=5.5527 others_pct=10.5
+after,words,2,ok,first_frame_ms=406 frames=862 seconds=15 median_ms=16.60 p95_ms=18.18 p99_ms=67.21 max_ms=67.65 over_16.7=370 draw_median_ms=0.47 draw_p99_ms=2.02 last_frame_s_ago=0.0 refresh_ms=5.5570 others_pct=11.5
+before,words,2,disturbed,first_frame_ms=415 frames=880 seconds=15 median_ms=16.57 p95_ms=28.74 p99_ms=67.04 max_ms=77.67 over_16.7=370 draw_median_ms=0.56 draw_p99_ms=11.75 last_frame_s_ago=0.1 refresh_ms=5.5577 others_pct=31.7
+before,words,2,disturbed,first_frame_ms=456 frames=746 seconds=15 median_ms=16.52 p95_ms=53.20 p99_ms=100.55 max_ms=466.32 over_16.7=315 draw_median_ms=1.03 draw_p99_ms=17.33 last_frame_s_ago=0.1 refresh_ms=5.5573 others_pct=72.7
+before,words,2,ok,first_frame_ms=433 frames=892 seconds=15 median_ms=16.56 p95_ms=20.96 p99_ms=66.91 max_ms=67.43 over_16.7=354 draw_median_ms=0.49 draw_p99_ms=10.44 last_frame_s_ago=0.1 refresh_ms=5.5533 others_pct=9.4
+before,words,3,ok,first_frame_ms=413 frames=882 seconds=15 median_ms=16.59 p95_ms=20.85 p99_ms=66.80 max_ms=67.30 over_16.7=359 draw_median_ms=0.45 draw_p99_ms=10.81 last_frame_s_ago=0.1 refresh_ms=5.5528 others_pct=8.5
+after,words,3,ok,first_frame_ms=422 frames=857 seconds=15 median_ms=16.65 p95_ms=17.68 p99_ms=66.77 max_ms=67.43 over_16.7=362 draw_median_ms=0.47 draw_p99_ms=3.26 last_frame_s_ago=0.1 refresh_ms=5.5542 others_pct=12.4
+after,words,4,ok,first_frame_ms=449 frames=860 seconds=15 median_ms=16.64 p95_ms=17.77 p99_ms=66.83 max_ms=67.35 over_16.7=364 draw_median_ms=0.45 draw_p99_ms=3.18 last_frame_s_ago=0.0 refresh_ms=5.5535 others_pct=11.4
+before,words,4,ok,first_frame_ms=414 frames=889 seconds=15 median_ms=16.57 p95_ms=21.17 p99_ms=66.68 max_ms=68.01 over_16.7=353 draw_median_ms=0.48 draw_p99_ms=11.40 last_frame_s_ago=0.1 refresh_ms=5.5584 others_pct=12.2
+before,words,5,disturbed,first_frame_ms=440 frames=895 seconds=15 median_ms=16.51 p95_ms=21.59 p99_ms=66.83 max_ms=67.17 over_16.7=357 draw_median_ms=0.50 draw_p99_ms=9.93 last_frame_s_ago=0.0 refresh_ms=5.5557 others_pct=31.0
+before,words,5,disturbed,first_frame_ms=503 frames=540 seconds=15 median_ms=16.74 p95_ms=66.99 p99_ms=294.03 max_ms=1489.98 over_16.7=277 draw_median_ms=1.11 draw_p99_ms=57.41 last_frame_s_ago=0.1 refresh_ms=5.5614 others_pct=69.9
+before,words,5,ok,first_frame_ms=427 frames=904 seconds=15 median_ms=16.56 p95_ms=18.14 p99_ms=66.96 max_ms=73.32 over_16.7=328 draw_median_ms=0.49 draw_p99_ms=5.51 last_frame_s_ago=0.0 refresh_ms=5.5537 others_pct=8.9
+after,words,5,ok,first_frame_ms=442 frames=860 seconds=15 median_ms=16.62 p95_ms=17.83 p99_ms=66.87 max_ms=67.44 over_16.7=369 draw_median_ms=0.47 draw_p99_ms=4.58 last_frame_s_ago=0.1 refresh_ms=5.5539 others_pct=9.0
+before,lyrics,1,ok,cpu_core_pct=13.62 private_mb=113.9 threads=20 others_pct=15.0
+after,lyrics,1,disturbed,cpu_core_pct=16.86 private_mb=106.0 threads=21 others_pct=68.2
+after,lyrics,1,disturbed,cpu_core_pct=11.30 private_mb=109.2 threads=21 others_pct=47.4
+after,lyrics,1,disturbed,cpu_core_pct=14.33 private_mb=105.2 threads=21 others_pct=44.9
+after,lyrics,1,disturbed,cpu_core_pct=13.43 private_mb=107.9 threads=19 others_pct=51.4
+after,lyrics,1,disturbed,cpu_core_pct=14.82 private_mb=107.7 threads=21 others_pct=25.9
+after,lyrics,1,disturbed,cpu_core_pct=14.81 private_mb=111.1 threads=21 others_pct=26.2
+after,lyrics,1,disturbed,cpu_core_pct=17.40 private_mb=109.9 threads=21 others_pct=48.5
+after,lyrics,1,disturbed,cpu_core_pct=17.05 private_mb=108.8 threads=21 others_pct=25.9
+after,lyrics,1,disturbed,cpu_core_pct=15.70 private_mb=106.6 threads=21 others_pct=19.9
+after,lyrics,1,disturbed,cpu_core_pct=17.30 private_mb=110.5 threads=21 others_pct=25.7
+after,lyrics,1,disturbed,cpu_core_pct=14.30 private_mb=108.0 threads=21 others_pct=21.9
+after,lyrics,1,disturbed,cpu_core_pct=16.68 private_mb=108.3 threads=21 others_pct=22.8
+after,lyrics,1,disturbed,cpu_core_pct=16.95 private_mb=111.1 threads=21 others_pct=24.7
+after,lyrics,1,ok,cpu_core_pct=16.12 private_mb=110.4 threads=21 others_pct=17.0
+after,lyrics,2,disturbed,cpu_core_pct=17.68 private_mb=107.7 threads=21 others_pct=38.3
+after,lyrics,2,ok,cpu_core_pct=11.90 private_mb=108.1 threads=21 others_pct=16.4
+before,lyrics,2,disturbed,cpu_core_pct=15.60 private_mb=111.5 threads=20 others_pct=47.8
+before,lyrics,2,disturbed,cpu_core_pct=19.98 private_mb=115.3 threads=20 others_pct=45.8
+before,lyrics,2,disturbed,cpu_core_pct=12.68 private_mb=115.1 threads=20 others_pct=25.6
+before,lyrics,2,disturbed,cpu_core_pct=13.96 private_mb=114.8 threads=20 others_pct=26.4
+before,lyrics,2,disturbed,cpu_core_pct=15.00 private_mb=114.4 threads=20 others_pct=27.8
+before,lyrics,2,disturbed,cpu_core_pct=13.41 private_mb=114.6 threads=20 others_pct=23.2
+before,lyrics,2,disturbed,cpu_core_pct=13.98 private_mb=109.9 threads=20 others_pct=20.2
+before,lyrics,2,disturbed,cpu_core_pct=13.84 private_mb=112.3 threads=20 others_pct=25.8
+before,lyrics,2,disturbed,cpu_core_pct=13.74 private_mb=112.1 threads=20 others_pct=45.0
+before,lyrics,2,disturbed,cpu_core_pct=14.38 private_mb=112.8 threads=20 others_pct=30.6
+before,lyrics,2,disturbed,cpu_core_pct=13.49 private_mb=114.0 threads=20 others_pct=25.2
+before,lyrics,2,disturbed,cpu_core_pct=14.14 private_mb=112.6 threads=20 others_pct=28.1
+before,lyrics,2,disturbed,cpu_core_pct=11.92 private_mb=108.1 threads=20 others_pct=53.4
+before,lyrics,2,disturbed,cpu_core_pct=13.65 private_mb=111.3 threads=20 others_pct=42.5
+before,lyrics,2,disturbed,cpu_core_pct=12.11 private_mb=112.0 threads=20 others_pct=35.9
+before,lyrics,2,ok,cpu_core_pct=14.71 private_mb=110.5 threads=20 others_pct=13.4
+before,lyrics,3,ok,cpu_core_pct=13.97 private_mb=113.7 threads=20 others_pct=19.5
+after,lyrics,3,ok,cpu_core_pct=12.80 private_mb=107.5 threads=21 others_pct=19.2
+after,lyrics,4,ok,cpu_core_pct=14.84 private_mb=110.2 threads=21 others_pct=14.9
+before,lyrics,4,disturbed,cpu_core_pct=12.92 private_mb=112.4 threads=20 others_pct=12.2
+before,lyrics,4,ok,cpu_core_pct=13.41 private_mb=110.9 threads=20 others_pct=10.1
+before,lyrics,5,disturbed,cpu_core_pct=12.52 private_mb=110.3 threads=20 others_pct=12.4
+before,lyrics,5,disturbed,cpu_core_pct=14.45 private_mb=111.5 threads=20 others_pct=21.6
+before,lyrics,5,disturbed,cpu_core_pct=15.61 private_mb=105.9 threads=20 others_pct=25.5
+before,lyrics,5,disturbed,cpu_core_pct=14.81 private_mb=111.2 threads=20 others_pct=23.5
+before,lyrics,5,ok,cpu_core_pct=14.00 private_mb=109.9 threads=20 others_pct=15.4
+after,lyrics,5,disturbed,cpu_core_pct=12.03 private_mb=106.1 threads=21 others_pct=22.3
+after,lyrics,5,disturbed,cpu_core_pct=15.26 private_mb=106.9 threads=21 others_pct=11.3

@@ -1,0 +1,108 @@
+import { Tokens } from "tokens.slint";
+import { Icon, Glyphs } from "icons.slint";
+import { Ui } from "types.slint";
+import { Press, IconButton, Disc, FlexTitle, Scrubber, Word } from "components.slint";
+
+// The sleeve on its own.
+export component CompactWindow inherits Window {
+    title: "Melofy";
+    width: 300px;
+    height: 372px;
+    no-frame: true;
+    always-on-top: Ui.on-top;
+    background: Tokens.stage;
+    default-font-family: Tokens.text-face;
+    default-font-size: 15px;
+    forward-focus: scope;
+
+    scope := FocusScope {
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            return Ui.key(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt) ? accept : reject;
+        }
+        sleeve := TouchArea {
+            x: 0;
+            y: 0;
+            width: 300px;
+            height: 300px;
+            // Anywhere on the cover moves the window; a double click goes back.
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { Ui.compact-drag(); }
+            }
+            double-clicked => { Ui.compact(false); }
+            Rectangle { background: Tokens.raised; }
+            if Ui.has-cover: Image {
+                width: 100%;
+                height: 100%;
+                source: Ui.cover;
+                image-fit: ImageFit.cover;
+                accessible-role: image;
+                accessible-label: "Cover of the playing album";
+            }
+        }
+        // Words appear only while the pointer or the keyboard is here.
+        property <bool> awake: sleeve.has-hover || large.hover || pin.hover || large.focused || pin.focused;
+        large-bg := Rectangle {
+            x: 0;
+            y: 0;
+            width: 300px;
+            height: 40px;
+            background: Tokens.stage.with-alpha(88%);
+            opacity: parent.awake ? 1 : 0;
+            large := Word { x: 14px; y: 4px; label: "Open Melofy"; ink: Tokens.white; clicked => { Ui.compact(false); } }
+            pin := Word {
+                x: 300px - self.width - 14px;
+                y: 4px;
+                label: Ui.on-top ? "On top" : "Keep on top";
+                lit: Ui.on-top;
+                checkable: true;
+                checked: Ui.on-top;
+                clicked => { Ui.toggle-on-top(); }
+            }
+        }
+        FlexTitle {
+            x: 14px;
+            y: 311px;
+            width: 146px;
+            height: 26px;
+            text: Ui.title;
+            largest: 21px;
+            smallest: 16px;
+        }
+        Text {
+            x: 14px;
+            height: self.preferred-height + 2 * 3.9px;
+            vertical-alignment: center;
+            y: 338px - 3.9px;
+            width: 146px;
+            text: Ui.artist;
+            font-size: 13px;
+            color: Tokens.soft;
+            horizontal-alignment: left;
+            overflow: elide;
+        }
+        IconButton { x: 168px; y: 316px; glyph: Glyphs.previous; label: "Previous song"; clicked => { Ui.previous(); } }
+        Disc {
+            x: 210px;
+            y: 314px;
+            width: 40px;
+            height: 40px;
+            glyph: Ui.playing ? Glyphs.pause : Glyphs.play;
+            label: Ui.playing ? "Pause" : "Play";
+            clicked => { Ui.toggle-play(); }
+        }
+        IconButton { x: 256px; y: 316px; glyph: Glyphs.next; label: "Next song"; clicked => { Ui.next(); } }
+        // The line lies on the lower edge; only its upper half can be pressed.
+        Scrubber {
+            x: 0;
+            y: 354px;
+            width: 300px;
+            handle: false;
+            label: "Position in the song";
+            value: Ui.progress;
+            value-text: Ui.time + " of " + Ui.length-text;
+            enabled: Ui.has-song;
+            moved-to(at) => { Ui.seek(at); }
+        }
+    }
+}

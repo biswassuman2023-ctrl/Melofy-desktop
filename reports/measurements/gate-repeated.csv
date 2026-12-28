@@ -1,0 +1,10 @@
+﻿words,1,first_frame_ms=375 frames=909 seconds=15 median_ms=16.54 p95_ms=18.07 p99_ms=66.81 max_ms=67.44 over_16.7=348 draw_median_ms=0.47 draw_p99_ms=5.17 last_frame_s_ago=0.0
+words,2,first_frame_ms=384 frames=907 seconds=15 median_ms=16.53 p95_ms=17.72 p99_ms=66.97 max_ms=67.67 over_16.7=341 draw_median_ms=0.47 draw_p99_ms=5.56 last_frame_s_ago=0.0
+words,3,first_frame_ms=393 frames=906 seconds=15 median_ms=16.55 p95_ms=17.90 p99_ms=66.76 max_ms=67.13 over_16.7=335 draw_median_ms=0.47 draw_p99_ms=4.78 last_frame_s_ago=0.1
+words,4,first_frame_ms=386 frames=910 seconds=15 median_ms=16.57 p95_ms=18.47 p99_ms=66.68 max_ms=67.24 over_16.7=329 draw_median_ms=0.46 draw_p99_ms=4.05 last_frame_s_ago=0.0
+words,5,first_frame_ms=386 frames=906 seconds=15 median_ms=16.58 p95_ms=17.49 p99_ms=66.83 max_ms=67.36 over_16.7=344 draw_median_ms=0.46 draw_p99_ms=5.35 last_frame_s_ago=0.1
+still,1,first_frame_ms=388 frames=0 seconds=30 median_ms=0.00 p95_ms=0.00 p99_ms=0.00 max_ms=0.00 over_16.7=0 draw_median_ms=0.00 draw_p99_ms=0.00 last_frame_s_ago=32.4 
+still,2,first_frame_ms=458 frames=0 seconds=30 median_ms=0.00 p95_ms=0.00 p99_ms=0.00 max_ms=0.00 over_16.7=0 draw_median_ms=0.00 draw_p99_ms=0.00 last_frame_s_ago=32.4 
+still,3,first_frame_ms=410 frames=0 seconds=30 median_ms=0.00 p95_ms=0.00 p99_ms=0.00 max_ms=0.00 over_16.7=0 draw_median_ms=0.00 draw_p99_ms=0.00 last_frame_s_ago=32.4 
+still,4,first_frame_ms=404 frames=0 seconds=30 median_ms=0.00 p95_ms=0.00 p99_ms=0.00 max_ms=0.00 over_16.7=0 draw_median_ms=0.00 draw_p99_ms=0.00 last_frame_s_ago=32.4 
+still,5,first_frame_ms=389 frames=0 seconds=30 median_ms=0.00 p95_ms=0.00 p99_ms=0.00 max_ms=0.00 over_16.7=0 draw_median_ms=0.00 draw_p99_ms=0.00 last_frame_s_ago=31.1 

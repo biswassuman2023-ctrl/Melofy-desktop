@@ -1,0 +1,84 @@
+//! Melofy Desktop: the music on this computer, in the window of Melofy.
+//!
+//!     melofy [--data FOLDER] [--folder FOLDER] [--volume 0-100] [--play] [switches of the window]
+
+// Without this, Windows opens a console behind the window. Test runs keep their output, because
+// they are started from a console and redirect it.
+#![windows_subsystem = "windows"]
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use melofy_api::{Command, Library, LibraryCommand, Player, Sort};
+use melofy_core::Session;
+use melofy_engine::CpalOutput;
+use melofy_library::LocalLibrary;
+
+const HELP: &str = "\
+  --data FOLDER            where Melofy keeps its library, instead of the user's own
+  --folder FOLDER          add this music folder
+  --volume 0-100           instead of the last one
+  --play                   start with the newest album";
+const START_VOLUME: f32 = 0.6;
+
+#[derive(Default)]
+struct Start {
+    data: Option<PathBuf>,
+    folder: Option<PathBuf>,
+    volume: Option<f32>,
+    play: bool,
+}
+
+fn start_options(rest: Vec<String>) -> Result<Start, String> {
+    let mut start = Start::default();
+    let mut rest = rest.into_iter();
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--data" => start.data = Some(rest.next().ok_or("--data needs a folder")?.into()),
+            "--folder" => start.folder = Some(rest.next().ok_or("--folder needs a folder")?.into()),
+            "--volume" => {
+                let percent = rest.next().and_then(|v| v.parse::<u8>().ok()).ok_or("--volume needs 0 to 100")?;
+                start.volume = Some(f32::from(percent.min(100)) / 100.0);
+            }
+            "--play" => start.play = true,
+            other => return Err(format!("unknown switch {other}\n{HELP}\n{}", melofy_ui::Options::HELP)),
+        }
+    }
+    Ok(start)
+}
+
+/// Not the roaming folder: a database must not be synchronised by copying its file.
+fn data_folder() -> Result<PathBuf, String> {
+    let local = std::env::var_os("LOCALAPPDATA").ok_or("Windows does not say where programs keep their data")?;
+    Ok(PathBuf::from(local).join("Melofy"))
+}
+
+fn run() -> melofy_ui::Result<()> {
+    let (options, rest) = melofy_ui::Options::from_args(std::env::args().skip(1))?;
+    let start = start_options(rest)?;
+    let folder = start.data.map_or_else(data_folder, Ok)?;
+    let library = Arc::new(LocalLibrary::open(&folder)?);
+    if let Some(music) = start.folder {
+        library.manage(LibraryCommand::AddFolder(music));
+    }
+    let lists: Arc<dyn Library> = library.clone();
+    let session = Arc::new(Session::new(lists.clone(), Box::new(CpalOutput::default()))?);
+    session.send(Command::SetVolume(start.volume.or(library.volume()).unwrap_or(START_VOLUME)));
+    if start.play && let Some(album) = library.albums("", Sort::RecentlyAdded).first() {
+        session.send(Command::PlayAlbum { album: *album, from: None });
+    }
+    melofy_ui::run(session.clone(), lists, options)?;
+    // A volume for one start only is not remembered.
+    if start.volume.is_none() {
+        library.keep_volume(session.player().volume);
+    }
+    Ok(())
+}
+
+fn main() {
+    if let Err(error) = run() {
+        eprintln!("{error}");
+        melofy_platform::dialog::warn("Melofy cannot start", &error.to_string());
+        std::process::exit(1);
+    }
+}

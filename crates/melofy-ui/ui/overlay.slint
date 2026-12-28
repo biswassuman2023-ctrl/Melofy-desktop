@@ -1,0 +1,243 @@
+import { AboutSlint } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import { Icon, Glyphs } from "icons.slint";
+import { Ui, QueueLine } from "types.slint";
+import { Press, Word, FlexTitle } from "components.slint";
+
+component QueueRow inherits Press {
+    in property <QueueLine> entry;
+    height: 44px;
+    ring-gap: -4px;
+    accessible-role: list-item;
+    label: entry.title + ", " + entry.note;
+    clicked => { Ui.queue-jump(root.entry.id); }
+    keyed(key) => { if (key == Key.Delete) { Ui.queue-remove(root.entry.id); return true; } return false; }
+    Rectangle { background: root.hover || drop.hover ? Tokens.raised2 : transparent; }
+    if entry.playing: Icon { x: 18px; glyph: Glyphs.play; side: 13px; ink: Tokens.rose; solid: true; }
+    Text {
+        x: entry.playing ? 40px : 20px;
+        height: self.preferred-height + 2 * 4.5px;
+        vertical-alignment: center;
+        y: 4px - 4.5px;
+        width: parent.width - self.x - 84px;
+        text: entry.title;
+        font-size: 15px;
+        horizontal-alignment: left;
+        color: entry.playing ? Tokens.soft : Tokens.white;
+        overflow: elide;
+    }
+    Text {
+        x: entry.playing ? 40px : 20px;
+        height: self.preferred-height + 2 * 6px;
+        vertical-alignment: center;
+        y: 23px - 6px;
+        width: parent.width - self.x - 84px;
+        text: entry.note;
+        font-size: 13px;
+        horizontal-alignment: left;
+        color: Tokens.muted;
+        overflow: elide;
+    }
+    Text {
+        x: parent.width - self.width - 20px;
+        height: 100%;
+        visible: !drop.visible;
+        vertical-alignment: center;
+        text: entry.time;
+        font-size: 13px;
+        color: Tokens.muted;
+    }
+    drop := Word {
+        x: parent.width - self.width - 20px;
+        y: 6px;
+        visible: (root.hover || self.hover || root.focused) && !root.entry.playing;
+        label: "Remove";
+        size: 13px;
+        clicked => { Ui.queue-remove(root.entry.id); }
+    }
+}
+
+// Lies above the Collection, so it is one of the two things with a shadow.
+export component QueuePanel inherits Rectangle {
+    background: Tokens.raised;
+    drop-shadow-blur: 32px;
+    drop-shadow-color: #00000090;
+    accessible-role: complementary;
+    accessible-label: "Queue";
+    TouchArea { scroll-event(event) => { return accept; } }
+    Text {
+        x: 20px;
+        y: 14px;
+        text: "Queue";
+        font-family: Tokens.title-face;
+        font-weight: Tokens.title-weight;
+        font-size: 28px;
+        color: Tokens.white;
+    }
+    Word { x: parent.width - self.width - 20px; y: 16px; label: "Close"; clicked => { Ui.toggle-queue(); } }
+    Word { x: 20px; y: 52px; label: Ui.repeat-text; clicked => { Ui.cycle-repeat(); } }
+    if Ui.queue-note != "": Word {
+        x: parent.width - self.width - 20px;
+        y: 52px;
+        label: "Clear what follows";
+        clicked => { Ui.queue-clear(); }
+    }
+    Flickable {
+        y: 92px;
+        height: parent.height - 92px;
+        content-width: self.width;
+        content-height: max(self.height, Ui.queue-height);
+        mouse-drag-pan-enabled: false;
+        for line in Ui.queue: Rectangle {
+            x: 0;
+            y: line.y;
+            width: root.width;
+            height: line.header ? 40px : 44px;
+            if line.header: Text {
+                x: 20px;
+                height: self.preferred-height + 2 * 3.9px;
+                vertical-alignment: center;
+                y: 14px - 3.9px;
+                width: parent.width - 40px;
+                text: line.title;
+                font-size: 13px;
+                horizontal-alignment: left;
+                color: Tokens.muted;
+                overflow: elide;
+            }
+            if !line.header: QueueRow { entry: line; }
+        }
+        if Ui.queue-note == "": Text {
+            x: 20px;
+            y: 12px;
+            width: root.width - 40px;
+            text: "Nothing waits after this. Right-click a song and choose Add to queue.";
+            wrap: word-wrap;
+            font-size: 15px;
+            color: Tokens.muted;
+        }
+    }
+}
+
+export component MenuLayer inherits Rectangle {
+    property <length> line-height: 34px;
+    property <length> menu-w: 248px;
+    property <length> menu-h: Ui.menu.length * root.line-height + 12px;
+    init => { scope.focus(); }
+    TouchArea {
+        clicked => { Ui.menu-close(); }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) { Ui.menu-close(); }
+        }
+        scroll-event(event) => { Ui.menu-close(); return accept; }
+    }
+    scope := FocusScope {
+        x: clamp(Ui.menu-x, 8px, max(8px, root.width - root.menu-w - 8px));
+        y: Ui.menu-y + root.menu-h + 8px > root.height ? max(8px, Ui.menu-y - root.menu-h) : Ui.menu-y;
+        width: root.menu-w;
+        height: root.menu-h;
+        focus-lost(reason) => { if (reason == FocusReason.tab-navigation) { Ui.menu-close(); } }
+        key-pressed(event) => {
+            if (event.text == Key.DownArrow) {
+                Ui.menu-cursor = mod(Ui.menu-cursor + 1, Ui.menu.length);
+            } else if (event.text == Key.UpArrow) {
+                Ui.menu-cursor = mod(Ui.menu-cursor + Ui.menu.length - 1, Ui.menu.length);
+            } else if (event.text == Key.Return || event.text == Key.Space) {
+                if (Ui.menu-cursor >= 0) { Ui.menu-pick(Ui.menu-cursor); }
+            } else if (event.text == Key.Escape || event.text == Key.LeftArrow) {
+                Ui.menu-close();
+            }
+            return accept;
+        }
+        Rectangle {
+            background: Tokens.raised;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 6px;
+            drop-shadow-color: #00000090;
+        }
+        for line[i] in Ui.menu: Rectangle {
+            x: 0;
+            y: 6px + i * root.line-height;
+            width: root.menu-w;
+            height: root.line-height;
+            background: i == Ui.menu-cursor ? Tokens.plum : transparent;
+            accessible-role: button;
+            accessible-label: line.text;
+            accessible-checked: line.checked;
+            accessible-item-index: i;
+            accessible-item-count: Ui.menu.length;
+            accessible-action-default => { Ui.menu-pick(i); }
+            if line.gap: Rectangle { y: 0; height: 1px; x: 16px; width: parent.width - 32px; background: Tokens.raised2; }
+            Text { x: 16px; text: line.text; font-size: 14px; color: Tokens.white; }
+            if line.checked: Icon { x: parent.width - 34px; glyph: Glyphs.check; side: 16px; }
+            if !line.checked: Text {
+                x: parent.width - self.width - 16px;
+                text: line.keys;
+                font-size: 13px;
+                color: i == Ui.menu-cursor ? Tokens.white : Tokens.muted;
+            }
+            TouchArea {
+                clicked => { Ui.menu-pick(i); }
+                changed has-hover => { if (self.has-hover) { Ui.menu-cursor = i; } }
+            }
+        }
+    }
+}
+
+export component AboutLayer inherits Rectangle {
+    background: Tokens.shade;
+    init => { scope.focus(); }
+    TouchArea { clicked => { Ui.about-close(); } }
+    scope := FocusScope {
+        width: min(400px, root.width - 32px);
+        height: 320px;
+        key-pressed(event) => {
+            if (event.text == Key.Escape || event.text == Key.Return) { Ui.about-close(); return accept; }
+            return event.text == Key.Tab ? reject : accept;
+        }
+        Rectangle { background: Tokens.raised; TouchArea { } }
+        Text {
+            x: 28px;
+            y: 24px;
+            text: "Melofy";
+            font-family: Tokens.title-face;
+            font-weight: Tokens.title-weight;
+            font-size: 44px;
+            color: Tokens.white;
+        }
+        Text {
+            x: 28px;
+            y: 80px;
+            width: parent.width - 56px;
+            wrap: word-wrap;
+            text: "Desktop prototype. For music you own.";
+            font-size: 15px;
+            color: Tokens.muted;
+        }
+        // Asked for by the royalty-free licence of Slint.
+        AboutSlint { x: 28px; y: 116px; width: 200px; height: 140px; }
+        Word { x: 28px; y: 270px; label: "Close"; ink: Tokens.white; clicked => { Ui.about-close(); } }
+    }
+}
+
+// Quiet, at the foot of the Collection, and gone after a few seconds.
+export component Notice inherits Rectangle {
+    background: Tokens.raised2;
+    width: min(words.preferred-width + 40px, root.parent-width - 48px);
+    in property <length> parent-width;
+    height: words.preferred-height + 24px;
+    accessible-role: text;
+    accessible-label: Ui.notice;
+    accessible-live-region: polite;
+    words := Text {
+        x: 20px;
+        height: self.preferred-height + 2 * 4.5px;
+        vertical-alignment: center;
+        y: 12px - 4.5px;
+        width: root.width - 40px;
+        text: Ui.notice;
+        wrap: word-wrap;
+        font-size: 15px;
+        color: Tokens.white;
+    }
+}

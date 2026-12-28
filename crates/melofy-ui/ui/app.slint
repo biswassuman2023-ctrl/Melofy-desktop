@@ -1,0 +1,141 @@
+import { Tokens } from "tokens.slint";
+import { Icon, Glyphs } from "icons.slint";
+import { Press } from "components.slint";
+import { Ui } from "types.slint";
+import { Stage } from "stage.slint";
+import { Collection } from "collection.slint";
+import { QueuePanel, MenuLayer, AboutLayer, Notice } from "overlay.slint";
+import { CompactWindow } from "compact.slint";
+
+export { Tokens, Ui, CompactWindow }
+
+component FrameButton inherits Press {
+    in property <string> glyph;
+    in property <int> number;
+    property <bool> under: Ui.frame-hover == root.number;
+    width: 44px;
+    height: 36px;
+    clicked => { Ui.frame-press(root.number); }
+    Rectangle { background: root.under ? (root.number == 3 ? Tokens.plum : Tokens.raised2) : transparent; }
+    Icon { glyph: root.glyph; side: 18px; line: 1.4; ink: root.under ? Tokens.white : Tokens.muted; }
+}
+
+export component AppWindow inherits Window {
+    title: Ui.has-song ? Ui.title + " – " + Ui.artist : "Melofy";
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 480px;
+    min-height: 560px;
+    background: Tokens.deep;
+    default-font-family: Tokens.text-face;
+    default-font-size: 15px;
+    forward-focus: scope;
+
+    // Strip below 900 wide, otherwise a column of 36 % that the user can drag.
+    property <bool> strip: root.width < 900px;
+    out property <length> column: clamp(Ui.column-width > 0px ? Ui.column-width : root.width * 0.36, 340px, 560px);
+    // The place of the cover of album panels, for the slide into the Stage.
+    out property <length> list-x: collection.x + (collection.width < 640px ? 24px : 32px);
+    out property <length> progress-width: stage.bar-w;
+    out property <length> list-y: collection.y + 104px;
+
+    // For the frame: left edge of the buttons, and the free part of the header.
+    out property <length> frame-x: root.width - 132px - (collection.width < 640px ? 24px : 32px) + 13px;
+    out property <length> drag-x: Ui.full ? 0px : collection.x + (collection.width < 640px ? 330px : 360px);
+    out property <length> cover-right: min(stage.cover-w, root.frame-x);
+    changed cover-right => { Ui.frame-layout(); }
+    changed frame-x => { Ui.frame-layout(); }
+    changed drag-x => { Ui.frame-layout(); }
+
+    public function focus-search(bytes: int) { collection.focus-search(bytes); }
+    public function focus-list() { collection.focus-list(); }
+    public function focus-window() { scope.focus(); }
+
+    scope := FocusScope {
+        focus-on-tab-navigation: false;
+        focus-on-click: false;
+        key-pressed(event) => {
+            return Ui.key(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt) ? accept : reject;
+        }
+
+        collection := Collection {
+            x: root.strip ? 0px : root.column;
+            y: 0;
+            width: root.width - self.x;
+            height: root.height - (root.strip ? 88px : 0px);
+            visible: !Ui.full || Ui.morphing;
+        }
+        if Ui.notice != "" && !Ui.full: Notice {
+            x: collection.x + (collection.width - self.width) / 2;
+            y: collection.height - self.height - 20px;
+            parent-width: collection.width;
+        }
+        stage := Stage {
+            width: root.width;
+            height: root.height;
+            strip: root.strip;
+            column: root.column;
+        }
+        // The edge between Stage and Collection.
+        if !root.strip && !Ui.full: TouchArea {
+            x: root.column - 4px;
+            width: 8px;
+            mouse-cursor: ew-resize;
+            moved => { Ui.resize-column(clamp(self.x + self.mouse-x + 0px, 340px, 560px)); }
+            double-clicked => { Ui.resize-column(0px); }
+            Rectangle {
+                x: 3px;
+                width: 2px;
+                background: parent.has-hover || parent.pressed ? Tokens.white : transparent;
+            }
+        }
+        // Seen above every size of the Stage.
+        if Ui.own-frame: Rectangle {
+            x: root.frame-x;
+            y: 13px;
+            width: 132px;
+            height: 36px;
+            background: Ui.full && root.strip ? Tokens.stage.with-alpha(80%) : transparent;
+            FrameButton { x: 0; number: 1; glyph: Glyphs.minimise; label: "Minimise"; }
+            FrameButton {
+                x: 44px;
+                number: 2;
+                glyph: Ui.maximised ? Glyphs.restore : Glyphs.maximise;
+                label: Ui.maximised ? "Restore" : "Maximise";
+            }
+            FrameButton { x: 88px; number: 3; glyph: Glyphs.close; label: "Close"; }
+        }
+        if Ui.queue-open: QueuePanel {
+            x: root.width - self.width;
+            y: 60px;
+            width: min(380px, root.width);
+            height: root.height - 60px - (root.strip && !Ui.full ? 88px : 0px);
+        }
+        if Ui.notice != "" && Ui.full: Notice {
+            x: (root.width - self.width) / 2;
+            y: 20px;
+            parent-width: root.width;
+        }
+        // What is being dragged to the Stage.
+        if Ui.drag-title != "": Rectangle {
+            property <bool> over: root.strip ? Ui.drag-y > root.height - 88px : Ui.drag-x < root.column;
+            x: Ui.drag-x + 12px;
+            y: Ui.drag-y + 8px;
+            width: min(320px, tag.preferred-width + 32px);
+            height: 36px;
+            background: self.over ? Tokens.white : Tokens.raised2;
+            tag := Text {
+                x: 16px;
+                width: parent.width - 32px;
+                height: 100%;
+                vertical-alignment: center;
+                text: parent.over ? "Play next: " + Ui.drag-title : Ui.drag-title;
+                font-size: 14px;
+                color: parent.over ? Tokens.deep : Tokens.white;
+                overflow: elide;
+            }
+        }
+        if Ui.menu-open: MenuLayer { width: root.width; height: root.height; }
+        if Ui.about-open: AboutLayer { width: root.width; height: root.height; }
+    }
+}

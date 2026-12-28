@@ -1,0 +1,80 @@
+# Architecture today
+
+28 December 2026. This describes **what exists**. The approved target, with parts not built yet, is in [architecture-plan.md](architecture-plan.md), [modules.md](modules.md), [data-and-state.md](data-and-state.md) and [providers.md](providers.md).
+
+## The idea
+
+Melofy is a player without a window, with a window attached. The window sends **commands** ("play this album") and receives **snapshots** (what is playing, what comes next). It holds no playback rules and never touches disk or network.
+
+```mermaid
+flowchart TB
+  app[apps/melofy-desktop] --> ui & core & library & engine & platform
+  ui[melofy-ui: window] --> api & platform
+  core[melofy-core: session, queue] --> api & engine & papi & net
+  library[melofy-library: database, scan, covers] --> api & content
+  content[melofy-content: tags, lyrics, colours] --> api
+  providers[melofy-providers: local, OpenSubsonic] --> papi & net & content
+  engine[melofy-engine: decode, join, output]
+  platform[melofy-platform: Windows]
+  net[melofy-net: HTTP]
+  papi[melofy-provider-api: contract]
+  api[melofy-api: commands, snapshots]
+```
+
+Arrows mean "depends on". `engine`, `platform`, `net`, `provider-api` and `api` depend on no other part of Melofy.
+
+| Package | Responsibility |
+|---|---|
+| `melofy-api` | Commands, snapshots, the traits `Player` and `Library`, closed lists of problems |
+| `melofy-core` | Playback session and queue: shuffle, repeat, preparing the next song |
+| `melofy-engine` | From bytes to sound. Knows no interface, network or library |
+| `melofy-library` | Music folders, SQLite, scan, search, covers. Implements `Library` |
+| `melofy-content` | Tags, lyrics files, search text, colours. Everything read from untrusted files |
+| `melofy-ui` | Slint files, view logic, keyboard, test driver |
+| `melofy-platform` | Window frame, folder window, display rhythm, system state |
+| `melofy-provider-api`, `-providers`, `-net` | Sources of music. **Tested, not yet connected to the window** (Phase 8) |
+| `melofy-demo` | An invented library of 50,000 songs. Never part of `melofy.exe` |
+| `tools/lab` | Makes and checks test audio. Never part of `melofy.exe` |
+
+## Threads
+
+| Thread | Work | Rule |
+|---|---|---|
+| Main | Window | Never waits for disk or network |
+| `melofy-ui-work` | Search, covers, lyrics for the window | |
+| `melofy-clock` | Gives the rhythm of the display while lyrics move | Asleep otherwise |
+| `melofy-session` | Queue and playback state | Short tasks only |
+| `melofy-control` | Joins, converts, fills the ring buffer | Never waits |
+| `melofy-deck`, two | Open and decode one song each | May wait |
+| Audio callback | Copies samples, changes volume | **No allocation, no lock** (tested) |
+| `melofy-library` | The only writer of the database; scan | Stops for every command |
+
+## Library
+
+- **One file,** `melofy.db`, with numbered migrations. A database from a newer Melofy is refused and not changed.
+- Tables: `folder`, `song`, `album` and `artist` (lasting numbers, spine colours), `setting`.
+- All lists are kept **in memory** as an index that never changes. After a scan, a new index replaces it. Readers are never held up; 50,000 songs load in about half a second in a test build.
+- The scan compares path, size and date, reads tags of new and changed files on four threads, and writes 200 at a time. Spine colours follow in a second pass.
+- Covers and lyrics are read from the files when they are shown. There is no cover cache on disk yet.
+
+## Sound
+
+Two decks decode ahead. The control thread joins them to the sample, converts the rate only if needed, and fills a ring buffer. It can take back the last 250 ms, so the next song may change in the final moments. Position counts what the device has really played. Details and measurements: [playback.md](../reports/playback.md).
+
+## Window
+
+- Lists hold only visible rows. Nothing is drawn while nothing changes.
+- Position is calculated from "position P at time T", so playback itself needs no redrawing.
+- The window has its own title area with real Windows behaviour (snap, resize, maximise).
+- Results of the framework test: [framework.md](../reports/framework.md).
+
+## Differences from the plan
+
+| Plan | Today | Reason |
+|---|---|---|
+| Search in SQLite (FTS5) | In memory | Faster and simpler at 50,000 songs |
+| Recordings with several references | One song is one file | Phase 3 |
+| One decode thread | One thread for each deck | A hanging file must not block skipping |
+| Async runtime for the network | Blocking `ureq` on own threads | Few requests; open until Phase 8 |
+| `melofy-model` | Part of `melofy-api` | Not needed as a package yet |
+| Cache service | None | Phase 3 |

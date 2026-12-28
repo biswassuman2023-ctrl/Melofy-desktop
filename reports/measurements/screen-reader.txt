@@ -1,0 +1,44 @@
+window 'Breakwater - Harbour Static', 156 elements
+  Tab        Places
+  TabItem    Albums selected=False position=1
+  TabItem    Songs selected=True position=2
+  TabItem    Artists selected=False position=3
+  TabItem    Playlists selected=False position=4
+  Button     Recently added can-press
+  Button     Menu can-press
+  Button     Search  Ctrl K can-press
+  List       50,000 songs
+  ListItem   Paper Lanterns, Ines Marrow, Paper Lanterns, 1:04 selected=False position=1 size=50000
+  ListItem   Tin Roof, First Rain, Ines Marrow, Paper Lanterns, 1:00 selected=False position=2 size=50000
+  ListItem   Thread and Candle, Ines Marrow, Paper Lanterns, 1:04 selected=False position=3 size=50000
+  ListItem   The Bridge Is Mostly Light, Ines Marrow, Paper Lanterns, 4:17 selected=False position=4 size=50000
+  ListItem   Small Hours, Small Boats, Ines Marrow, Paper Lanterns, 2:11 selected=True position=5 size=50000
+  ListItem   What the Wick Remembers, Ines Marrow, Paper Lanterns, 3:24 selected=False position=6 size=50000
+  ListItem   Festival of One, Ines Marrow, Paper Lanterns, 8:05 selected=False position=7 size=50000
+  ListItem   Carry It Home, Ines Marrow, Paper Lanterns, 4:35 selected=False position=8 size=50000
+  ListItem   Breakwater, Harbour Static, Low Tide Radio, 1:52, playing selected=False position=9 size=50000
+  ListItem   Low Tide Radio, Harbour Static, Low Tide Radio, 3:30 selected=False position=10 size=50000
+  ListItem   Ferry in Fog, Harbour Static, Low Tide Radio, 1:28 selected=False position=11 size=50000
+  ListItem   Signal Loss, Harbour Static, Low Tide Radio, 1:51 selected=False position=12 size=50000
+  ListItem   Lamplight on Wet Sand, Harbour Static, Low Tide Radio, 1:57 selected=False position=13 size=50000
+  ListItem   The Neighbours Broke the Good Umbrella, Nine Floors, Glass Elevator, 3:25 selected=False position=14 size=50000
+  ListItem   Lucky Typewriter, Nine Floors, Glass Elevator, 3:47 selected=False position=15 size=50000
+  ListItem   Shallow Harbour, Nine Floors, Glass Elevator, 3:02 selected=False position=16 size=50000
+  ListItem   What the Lighthouse Keeper Said About the Bridge, Nine Floors, Glass Elevator, 4:19 selected=False position=17 size=50000
+  ListItem   What the Lighthouse Keeper Said About the Snowfall (Live at the Old Ferry Terminal), Nine Floors, Glass Elevator, 4:54 selected=False position=18 size=50000
+  ListItem   Sundial in Slow Motion, Nine Floors, Glass Elevator, 4:11 selected=False position=19 size=50000
+  ListItem   Muddy Village, Nine Floors, Glass Elevator, 2:49 selected=False position=20 size=50000
+  Slider     Position in the list value=0 of 0-100
+  Image      Cover of the playing album
+  Button     Open the full Stage can-press
+  Slider     Position in the song text='0:02 of 1:52'
+  Button     Previous song can-press
+  Button     Pause can-press
+  Button     Next song can-press
+  Button     Shuffle toggle=Off
+  Button     Queue toggle=Off
+  Slider     Volume value=0 of 0-100 can-press
+  Button     Minimise can-press
+  Button     Maximise can-press
+  Button     Close can-press
+controls without a name: 0

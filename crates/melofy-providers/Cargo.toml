@@ -1,0 +1,15 @@
+[package]
+name = "melofy-providers"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+melofy-provider-api = { path = "../melofy-provider-api" }
+melofy-net = { path = "../melofy-net" }
+melofy-content = { path = "../melofy-content" }
+serde = { version = "1.0.230", features = ["derive"] }
+url = "2.5.9"
+serde_json = "1.0.157"
+md-5 = "0.11.0"
+getrandom = "0.4.4"

@@ -1,0 +1,17 @@
+[package]
+name = "melofy-desktop"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "melofy"
+path = "src/main.rs"
+
+[dependencies]
+melofy-api = { path = "../../crates/melofy-api" }
+melofy-core = { path = "../../crates/melofy-core" }
+melofy-engine = { path = "../../crates/melofy-engine" }
+melofy-library = { path = "../../crates/melofy-library" }
+melofy-platform = { path = "../../crates/melofy-platform" }
+melofy-ui = { path = "../../crates/melofy-ui" }

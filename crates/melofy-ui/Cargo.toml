@@ -1,0 +1,27 @@
+[package]
+name = "melofy-ui"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+melofy-api = { path = "../melofy-api" }
+melofy-platform = { path = "../melofy-platform" }
+# Chosen features only: no image decoders, no tray, no second widget style.
+slint = { version = "=1.19.1", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-femtovg",
+    "renderer-software",
+    "accessibility",
+    "unstable-winit-030",
+] }
+
+png = "0.18" # only for the pictures of the test driver
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+[dev-dependencies]
+melofy-demo = { path = "../melofy-demo" }
