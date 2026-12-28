@@ -296,6 +296,10 @@ fn a_service_that_keeps_back_the_rest_of_a_song_is_left_alone() {
         thread::sleep(Duration::from_millis(200));
         assert_eq!(b.count("player one") + b.count("player two"), asked);
         assert_ne!(b.session.player().state, PlayState::Playing);
+        // The reason stays the true one: no word of a pause that would help.
+        b.session.send(Command::Play);
+        b.until("another notice", |p, _| p.notice.as_ref().unwrap().serial > notice.serial);
+        assert_eq!(b.session.player().notice.as_ref().unwrap().problem, Problem::Withheld);
     }
 }
 

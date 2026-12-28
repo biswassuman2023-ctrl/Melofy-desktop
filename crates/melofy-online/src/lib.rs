@@ -9,6 +9,7 @@ mod load;
 
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 
 use melofy_api::*;
@@ -51,7 +52,14 @@ impl OnlineLibrary {
             let (client, shared) = (client.clone(), shared.clone());
             let open = move |cancel: &Cancel| -> io::Result<Box<dyn Source>> {
                 let media = shared.music.open(&id);
-                shared.known().set_problem(song, media.as_ref().err().map(|error| problem(*error)));
+                let stated = media.as_ref().err().map(|error| match problem(*error) {
+                    Problem::Busy if shared.withheld.load(Ordering::Acquire) => Problem::Withheld,
+                    other => other,
+                });
+                if stated.is_none() {
+                    shared.withheld.store(false, Ordering::Release);
+                }
+                shared.known().set_problem(song, stated);
                 match media {
                     Ok(media) => {
                         let inner = opener(media, client.clone())(cancel);
@@ -82,6 +90,7 @@ struct Watched {
 fn told(shared: &Shared, song: SongId, begun: bool, error: io::Error) -> io::Error {
     if error.kind() == io::ErrorKind::PermissionDenied {
         if begun {
+            shared.withheld.store(true, Ordering::Release);
             shared.music.pause();
         }
         let problem = if begun { Problem::Withheld } else { Problem::NotPermitted };

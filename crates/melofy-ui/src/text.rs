@@ -64,7 +64,7 @@ pub fn notice(notice: &Notice) -> String {
         Problem::NeedsSignIn => format!("YouTube plays {song} only with an account."),
         Problem::NotPermitted => format!("{song} may not be played here."),
         Problem::Busy => "YouTube Music asks for a pause. Try again in ten minutes.".into(),
-        Problem::Withheld => "YouTube gives Melofy only the first minute of songs at the moment.".into(),
+        Problem::Withheld => "YouTube is cutting songs off after about a minute. Your queue is kept.".into(),
         Problem::Offline => format!("{song} is on a server that cannot be reached now."),
         Problem::Unsupported => format!("Melofy cannot play the format of {song}."),
         Problem::Damaged => format!("The file of {song} is damaged."),

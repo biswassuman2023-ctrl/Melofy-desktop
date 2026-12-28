@@ -1,7 +1,7 @@
 //! Loads lists in the background.
 
 use std::io;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
@@ -27,6 +27,8 @@ pub struct Shared {
     pub listeners: Mutex<Vec<Arc<dyn Fn() + Send + Sync>>>,
     known: Mutex<Known>,
     version: AtomicU64,
+    /// The last song was cut off, so a pause is not about too many questions.
+    pub withheld: AtomicBool,
     /// Lists to load.
     orders: Mutex<Sender<PlaylistId>>,
 }
@@ -39,6 +41,7 @@ impl Shared {
             listeners: Mutex::default(),
             known: Mutex::default(),
             version: AtomicU64::new(0),
+            withheld: AtomicBool::new(false),
             orders: Mutex::new(orders),
         });
         let waiting = Arc::new(Mutex::new(waiting));
