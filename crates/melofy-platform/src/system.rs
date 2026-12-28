@@ -3,14 +3,15 @@
 use std::time::Duration;
 
 use windows::Win32::Foundation::FILETIME;
+use windows::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
+use windows::Win32::System::SystemInformation::{GetLocalTime, GetSystemTimePreciseAsFileTime};
 use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 use windows::Win32::UI::WindowsAndMessaging::{
     SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
 };
-use windows::core::{BOOL, w};
+use windows::core::{BOOL, PCWSTR, w};
 
 /// True if the user turned off "Animation effects" in Windows. False if unknown,
 /// since that is the Windows default.
@@ -44,6 +45,20 @@ pub fn light_apps() -> bool {
         )
     };
     asked.is_ok() && light == 1
+}
+
+/// Pixels of the main screen, whatever its scaling. 0 if unknown.
+pub fn screen_pixels() -> u32 {
+    let mut mode = DEVMODEW { dmSize: size_of::<DEVMODEW>() as u16, ..Default::default() };
+    // SAFETY: the function fills the structure, whose size is stated in it.
+    let known = unsafe { EnumDisplaySettingsW(PCWSTR::null(), ENUM_CURRENT_SETTINGS, &raw mut mode) };
+    if known.as_bool() { mode.dmPelsWidth * mode.dmPelsHeight } else { 0 }
+}
+
+/// 0 to 23, in the time zone of the user.
+pub fn local_hour() -> u16 {
+    // SAFETY: the function has no conditions.
+    unsafe { GetLocalTime() }.wHour
 }
 
 /// Time since Windows created this process, loading of the program included.

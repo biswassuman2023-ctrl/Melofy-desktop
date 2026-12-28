@@ -12,6 +12,7 @@ use melofy_api::{
 };
 use slint::{ComponentHandle, Timer, VecModel};
 
+use crate::art::ArtState;
 use crate::clock::Clock;
 use crate::collection::CollectionState;
 use crate::covers::CoverState;
@@ -19,7 +20,7 @@ use crate::lyrics::LyricState;
 use crate::menus::MenuState;
 use crate::options::Options;
 use crate::search::SearchState;
-use crate::tiles::TileState;
+use crate::side::SideState;
 use crate::worker::{Done, Job, Workers};
 use crate::{AppWindow, CompactWindow, SettingLine, Ui};
 
@@ -36,7 +37,7 @@ pub struct App {
     pub shown_status: RefCell<Option<LibraryStatus>>,
     pub options: Options,
     pub reduced: Cell<bool>,
-    /// A row had the focus when the full Stage opened.
+    /// A row had the focus when the full player opened.
     pub list_before_full: Cell<bool>,
     pub jobs: Workers,
     pub snapshot: RefCell<Arc<PlayerSnapshot>>,
@@ -46,7 +47,8 @@ pub struct App {
     pub collection: RefCell<CollectionState>,
     pub menus: RefCell<MenuState>,
     pub search: RefCell<SearchState>,
-    pub tiles: RefCell<TileState>,
+    pub art: RefCell<ArtState>,
+    pub side: RefCell<SideState>,
     /// What the button beside the message takes back.
     pub undo: RefCell<Option<Undo>>,
     pub timers: Timers,
@@ -58,6 +60,8 @@ pub struct App {
     pub clock: RefCell<Option<Clock>>,
     /// What `hidden` said last. Asking walks through the open windows, too slow for each picture.
     pub was_hidden: Cell<bool>,
+    /// While words run, the progress line waits for their next picture instead of asking for its own.
+    pub progress_due: Cell<bool>,
     #[cfg(windows)]
     pub frame: RefCell<Option<melofy_platform::frame::Frame>>,
 }
@@ -72,7 +76,10 @@ pub enum Undo {
 pub struct Timers {
     pub progress: Timer,
     pub lyrics: Timer,
-    pub atmosphere: Timer,
+    pub clock: Timer,
+    pub art: Timer,
+    pub art_sides: Timer,
+    pub backdrop: Timer,
     pub notice: Timer,
     pub slide: Timer,
     pub morph: Timer,
@@ -112,7 +119,8 @@ impl App {
             window,
             compact: RefCell::default(),
             player,
-            tiles: RefCell::new(TileState::start(library.clone())?),
+            art: RefCell::new(ArtState::start(&library)?),
+            side: RefCell::default(),
             library,
             settings: RefCell::new(preferences.get()),
             preferences,
@@ -134,6 +142,7 @@ impl App {
             choosing: Cell::new(false),
             clock: RefCell::default(),
             was_hidden: Cell::new(false),
+            progress_due: Cell::new(false),
             #[cfg(windows)]
             frame: RefCell::default(),
         });
@@ -164,7 +173,8 @@ impl App {
 
     fn delivered(self: &Rc<Self>, done: Done) {
         match done {
-            Done::Cover { album, use_for, picture } => self.cover_arrived(album, use_for, picture),
+            Done::Song { album, small, backdrop } => self.song_cover_arrived(album, small, backdrop),
+            Done::Cover { art, use_for, picture } => self.cover_arrived(art, use_for, picture),
             Done::Lyrics(song, lyrics) => self.lyrics_arrived(song, lyrics),
             Done::List { serial, ids } => self.list_arrived(serial, ids),
             Done::Found { serial, query, found } => self.found(serial, &query, &found),
@@ -205,6 +215,7 @@ impl App {
         self.wire_lyrics(&ui);
         self.wire_collection(&ui);
         self.wire_menus(&ui);
+        self.wire_side(&ui);
         self.wire_search(&ui);
         self.wire_settings(&ui);
         self.wire_keys(&ui);

@@ -4,8 +4,8 @@ use std::path::Path;
 
 use slint::Color;
 
+use crate::backdrop::{self, contrast};
 use crate::collection::plate;
-use crate::sheet::contrast;
 
 fn sources() -> Vec<(String, String)> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
@@ -53,29 +53,38 @@ fn colours_and_sizes_come_from_the_tokens() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-#[test]
-fn text_can_be_read_in_both_appearances() {
-    for tones in ["night: {", "day: {"] {
-        for ground in ["ground", "raised", "raised2"] {
-            for ink in ["ink", "muted", "soft"] {
-                let found = contrast(token(tones, ground), token(tones, ink));
-                assert!(found >= 4.5, "{tones} {ink} on {ground}: {found:.2}");
-            }
-        }
-        let chosen = contrast(token(tones, "select"), token(tones, "on-select"));
-        assert!(chosen >= 4.5, "{tones} {chosen:.2}");
-        // Signs and lines are not text: 3 is enough.
-        let sign = contrast(token(tones, "ground"), token(tones, "now"));
-        assert!(sign >= 3.0, "{tones} {sign:.2}");
-    }
+/// A colour with its strength, as it is written in the tokens.
+fn strength(start: &str, name: &str) -> f32 {
+    let (_, tokens) = sources().into_iter().find(|(file, _)| file == "tokens.slint").unwrap();
+    let block = &tokens[tokens.find(start).unwrap()..];
+    let value = &block[block.find(&format!(" {name}: #")).unwrap()..];
+    let value = &value[value.find('#').unwrap() + 1..];
+    let end = value.find(|c: char| !c.is_ascii_hexdigit()).unwrap();
+    if end == 8 { u8::from_str_radix(&value[6..8], 16).unwrap() as f32 / 255.0 } else { 1.0 }
 }
 
 #[test]
-fn the_stage_can_be_read() {
-    let value = |name: &str| token("in property <bool> light", &format!("property <color> {name}"));
-    for ink in ["white", "muted", "soft", "unsung"] {
-        let found = contrast(value("stage"), value(ink));
-        assert!(found >= 4.5, "{ink}: {found:.2}");
+fn text_can_be_read_in_both_appearances() {
+    for tones in ["night: {", "day: {"] {
+        for ink in ["ink", "muted"] {
+            let found = contrast(token(tones, "pop"), token(tones, ink));
+            assert!(found >= 4.5, "{tones} {ink} in menus: {found:.2}");
+        }
+        let chosen = contrast(token(tones, "primary"), token(tones, "on-primary"));
+        assert!(chosen >= 4.5, "{tones} {chosen:.2}");
+    }
+}
+
+/// The backdrop is kept light or dark enough for the glass that is described in the tokens. What
+/// it reaches with the quiet text is tested there.
+#[test]
+fn the_backdrop_knows_the_glass() {
+    for (tones, name, (glass, strong)) in
+        [("day: {", "glass-bottom", backdrop::GLASS_DAY), ("night: {", "glass-top", backdrop::GLASS_NIGHT)]
+    {
+        let written = token(tones, name);
+        assert_eq!([written.red(), written.green(), written.blue()].map(f32::from), glass, "{tones}");
+        assert!((strength(tones, name) - strong).abs() < 0.005, "{tones}");
     }
 }
 

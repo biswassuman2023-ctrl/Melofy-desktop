@@ -33,14 +33,13 @@ What was decided during the work, and why. The 18 basic decisions about language
 - Silent entries of the generated library say that they have no sound.
 
 ### Window
-- **Font: Archivo,** built into the program. It replaces Bahnschrift, whose width we had changed in memory; that code is gone. Details [below](#font).
-- **The display sets the rhythm of the lyrics.** A thread waits for its refresh and lets every third one (180 Hz) or second one (144 Hz) start a picture. A timer cannot do this: its pictures end at any point of a refresh. Words, background and progress share each picture.
+- **Font: Segoe UI Variable,** which is part of Windows 11. It suits the glass, and nothing has to be loaded or shipped. Archivo is gone.
+- **The display sets the rhythm of the lyrics.** A thread waits for its refresh and lets every third one (180 Hz) or second one (144 Hz) start a picture. A timer cannot do this: its pictures end at any point of a refresh. Words and progress share each picture.
 - **Whether the window is covered is asked once per second,** not for every picture. The question walks through all open windows.
 - **Own title area** with real Windows behaviour. The frame answers Windows' hit tests; Slint draws the buttons.
 - **No drawing hook in normal use.** Slint's FemtoVG renderer may rebuild its pipelines with a hook ([issue 12030](https://github.com/slint-ui/slint/issues/12030)). Only the measuring switch `--frames` uses one.
 - **Rows are models of visible lines only.** 50,000 songs never become 50,000 elements.
-- **Slint cuts text at its own box.** Every text that can show a name gets a higher box, otherwise Hindi and Bengali lose their upper signs. Archivo needs this more, because its lines are lower than those of Bahnschrift.
-- Three places differ from the concept pictures: Search stands beside Menu in the second row, an album cover is 244 instead of 216 px so that it fills the panel, and lyrics have a slowly moving background (asked for in the text of the brief, not shown in the picture).
+- **Slint cuts text at its own box.** Every text that can show a name gets a higher box, otherwise Hindi and Bengali lose their upper signs.
 
 ### Library
 - **Reading only.** Music folders are never written to. Forgetting a folder removes its songs from the database, not from the disk.
@@ -84,34 +83,17 @@ What was decided during the work, and why. The 18 basic decisions about language
 - **For the streaming phase, the source of Aeri (GPL-3.0) was read** at the owner's request, to learn how YouTube Music answers. Its code was not copied, and Melofy's parts were written anew, but by the same assistant that had read it. This is weaker than the separation that [LICENSING.md](../LICENSING.md) describes; keep it in mind when a licence is chosen.
 - Before that, no source of another player was read. Two helpers briefly went past our stricter rule for the shared package folder: one listed names matching `symphonia*`, one searched inside two Symphonia packages. Both are declared dependencies.
 
-## Design system (Phase 2)
-- **One look, two appearances.** The Stage stays dark in both, so that covers and lyrics keep their character.
-- **The brand is the existing one:** star on its rose ground, and the wordmark of the website. The star was traced from the picture, so that it is sharp at every size.
+## Interface (Phase 3)
+- **Light glass, menu at the left or floating:** the owner's choice between three styles and their mixtures.
+- **Slint cannot blur what lies behind an element.** So the cover is blurred once for each song into a small picture, and the panels are half transparent. This also costs least: nothing is calculated while the window is drawn. Menus are solid, because text would shine through.
+- **Slint's software renderer is the standard.** With the graphics card, 80 % of the memory of Melofy belonged to its driver. Without it, only what has changed is drawn again. On screens above 2560×1600 the card is used, because a full window would take too long there. `--renderer` chooses by hand.
+- **The background follows the glass, not the other way round.** It is lightened or darkened until quiet text has a contrast of 4.5, with every cover.
+- **Fixed limits for pictures in memory:** 16 MB for tiles, 3 MB for small covers. The old look kept the large cover all the time; now only the full and the mini player load it.
+- **No moving background behind the lyrics** any more. It drew the window 15 times per second.
+- **The brand is the existing one,** unchanged. The star was traced from the picture, so that it is sharp at every size.
 - **Settings are stored as version and text, one entry for each value.** A damaged entry costs only itself.
-- **Designs of later versions live in the component sheet,** not in `melofy.exe`: no dead controls in the product.
 - **Pictures are compared on the development computer,** not on GitHub, whose machines have no graphics card.
 - **Actions instead of questions:** what can be undone happens at once, and a message offers to take it back.
-
-## Font
-
-| | |
-|---|---|
-| Name, version | Archivo 2.001, by Omnibus-Type |
-| Licence | SIL Open Font License 1.1. Read on 28 December 2026 in the project and in the Google Fonts repository; both texts are the same |
-| Reserved font name | **None.** The copyright line is "Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)" and reserves nothing |
-| Source | `https://raw.githubusercontent.com/Omnibus-Type/Archivo/211127690e8ff106c36c935f7e5e697114cff103/` |
-| Changes | None. Ready-made static files of the project, nothing generated |
-
-| File | SHA-256 |
-|---|---|
-| `fonts/ttf/Archivo-Regular.ttf` | `59fbfd8a9bb41301bfe950e7b097fd42d52af224a07761e2c1b2c959a4c9cf9a` |
-| `fonts/ttf/ArchivoCondensed-SemiBold.ttf` | `754eb469a0f6817ce5fddfd1928dca3df76a2b68d9f0bd4499ab4a4945a08691` |
-| `OFL.txt` | `108b4e57c9c796d3d38d0428ca7ee39de47ad93187302718d9b2d8864b9b716b` |
-
-- The files also match the checksums that GitHub states for them.
-- **Width:** Condensed (75 %) is closest to the old titles. ExtraCondensed (62 %) was compared by its numbers and is 13 % narrower.
-- **Figures:** Slint cannot ask for tabular figures. The widest and narrowest figure differ by 5 % of the size, 0.7 px in a list of times. With Bahnschrift it was 24 %.
-- **Languages:** Latin with Vietnamese. Greek, Cyrillic, Hindi, Bengali, Tamil, Arabic, Japanese, Korean and Chinese come from Windows' own fonts.
 
 ## Known faults of others
 - `flacenc` 0.5.1 writes a wrong smallest block size into the FLAC header. The lab corrects it in our test files.

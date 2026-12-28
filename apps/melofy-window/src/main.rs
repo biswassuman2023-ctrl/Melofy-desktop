@@ -44,13 +44,6 @@ fn start_options(rest: Vec<String>) -> Result<Start, String> {
 }
 
 fn main() -> melofy_ui::Result<()> {
-    // The component sheet instead of the window: --sheet PAGE [--appearance light] [--size WxH] [--snapshot FILE]
-    if std::env::args().any(|arg| arg == "--sheet") {
-        return melofy_ui::run_sheet(
-            Arc::new(DemoLibrary::new(None)),
-            melofy_ui::SheetOptions::from_args(std::env::args().skip(1))?,
-        );
-    }
     let (options, rest) = melofy_ui::Options::from_args(std::env::args().skip(1))?;
     let start = start_options(rest)?;
 
@@ -65,7 +58,7 @@ fn main() -> melofy_ui::Result<()> {
     let library: Arc<dyn Library> = Arc::new(DemoLibrary::new(Some(&start.songs)));
     let session = Arc::new(Session::new(library.clone(), Box::new(CpalOutput::default()))?);
     session.send(Command::SetVolume(start.volume));
-    // Begin with a song on the Stage: the second album has audio, and its songs flow into each
+    // Begin with a song: the second album has audio, and its songs flow into each
     // other. Paused, unless asked otherwise; the pause arrives long before the first sample.
     let album = library.albums("", Sort::RecentlyAdded).get(1).copied().unwrap_or(AlbumId(1));
     if !matches!(options.scene, Some(melofy_ui::Scene::Empty)) {

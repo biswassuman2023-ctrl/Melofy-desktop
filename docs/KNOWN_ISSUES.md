@@ -25,11 +25,10 @@
 | Search compares beginnings of names; it does not forgive typing mistakes | 3 |
 | "Undo" after forgetting a folder reads it again, so its songs count as newly added | 3 |
 | A changed cover shows in the cover grid only after a restart or after much scrolling | 3 |
-| A cover added later as a picture file does not change the colour of the spine | 3 |
 | Loudness, equaliser, crossfade, choice of device | 4 |
 | M4A files without padding data keep 5 to 51 ms of silence at the end; the file does not say more | 4 |
 | No playlists; the queue is lost on closing | 5 |
-| The full lyrics view uses about 13 % of one processor core, target 8 %. Slint's renderer redraws the whole window for each picture. **Does not block development** | 6 |
+| The full lyrics view uses about 8 % of one processor core at 1440×900, the target. Not yet measured on a slow computer | 6 |
 | A theme changed in Windows while Melofy runs is followed; high contrast is not | 7 |
 | No media keys, tray, "Open with" or drag and drop | 7 |
 | OpenSubsonic was tested only against our own fake server, without HTTPS, and is not connected to the window. Its calls must be compared with the full specification | 8 |

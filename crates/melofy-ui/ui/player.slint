@@ -1,0 +1,297 @@
+import { Tokens } from "tokens.slint";
+import { Glyphs } from "icons.slint";
+import { Ui } from "types.slint";
+import { Glass, Popover } from "glass.slint";
+import { Press, IconButton, Disc, FlexTitle, Scrubber, Line, Art } from "components.slint";
+import { LyricsView } from "lyrics.slint";
+
+component VolumeButton inherits IconButton {
+    glyph: Ui.volume > 0 ? Glyphs.volume : Glyphs.silent;
+    label: "Volume";
+    accessible-role: slider;
+    accessible-value: round(Ui.volume * 100);
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    accessible-value-step: 5;
+    accessible-action-set-value(v) => { Ui.set-volume(clamp(v.to-float() / 100, 0, 1)); }
+    accessible-action-increment => { Ui.set-volume(min(1, Ui.volume + 0.05)); }
+    accessible-action-decrement => { Ui.set-volume(max(0, Ui.volume - 0.05)); }
+    wheel(delta) => { Ui.set-volume(clamp(Ui.volume + (delta > 0 ? 0.05 : -0.05), 0, 1)); }
+    keyed(key) => {
+        if (key == Key.UpArrow) { Ui.set-volume(min(1, Ui.volume + 0.05)); return true; }
+        if (key == Key.DownArrow) { Ui.set-volume(max(0, Ui.volume - 0.05)); return true; }
+        return false;
+    }
+}
+
+// Upright slider above the volume symbol.
+export component VolumePanel inherits Popover {
+    width: 52px;
+    height: 184px;
+    property <length> run: 136px;
+    TouchArea {
+        mouse-cursor: pointer;
+        moved => { Ui.set-volume(clamp(1 - (self.mouse-y - 24px) / root.run, 0, 1)); }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) { Ui.set-volume(clamp(1 - (self.mouse-y - 24px) / root.run, 0, 1)); }
+        }
+        scroll-event(event) => {
+            Ui.set-volume(clamp(Ui.volume + (event.delta-y > 0 ? 0.05 : -0.05), 0, 1));
+            return accept;
+        }
+    }
+    Rectangle {
+        y: 24px;
+        width: 6px;
+        height: root.run;
+        border-radius: 3px;
+        background: Tokens.room.line;
+        Rectangle { y: parent.height - self.height; height: max(6px, parent.height * Ui.volume); border-radius: 3px; background: Tokens.room.ink; }
+    }
+    Rectangle {
+        y: 24px + root.run * (1 - Ui.volume) - self.height / 2;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: Tokens.room.ink;
+    }
+}
+
+component Controls inherits Rectangle {
+    in property <bool> small;
+    in property <length> disc: 52px;
+    in property <length> gap: 8px;
+    property <length> step: 38px + root.gap;
+    property <length> from: root.small ? 0px : root.step;
+    width: 2 * root.from + 2 * root.step + root.disc;
+    height: root.disc;
+    Rectangle {
+        if !root.small: IconButton {
+            x: 0;
+            glyph: Glyphs.shuffle;
+            side: 20px;
+            label: "Shuffle";
+            checkable: true;
+            checked: Ui.shuffle;
+            dot: Ui.shuffle;
+            ink: Ui.shuffle ? Tokens.room.ink : Tokens.room.muted;
+            clicked => { Ui.toggle-shuffle(); }
+        }
+        IconButton { x: root.from; glyph: Glyphs.previous; solid: true; label: "Previous song"; clicked => { Ui.previous(); } }
+        Disc {
+            x: root.from + root.step;
+            width: root.disc;
+            height: root.disc;
+            glyph: Ui.playing ? Glyphs.pause : Glyphs.play;
+            label: Ui.playing ? "Pause" : "Play";
+            clicked => { Ui.toggle-play(); }
+        }
+        IconButton { x: root.from + root.step + root.disc + root.gap; glyph: Glyphs.next; solid: true; label: "Next song"; clicked => { Ui.next(); } }
+        if !root.small: IconButton {
+            x: parent.width - self.width;
+            glyph: Ui.repeat == 2 ? Glyphs.repeat-one : Glyphs.repeat;
+            side: 20px;
+            label: Ui.repeat-text;
+            dot: Ui.repeat > 0;
+            ink: Ui.repeat > 0 ? Tokens.room.ink : Tokens.room.muted;
+            clicked => { Ui.cycle-repeat(); }
+        }
+    }
+}
+
+component Position inherits Rectangle {
+    in property <length> thick: 5px;
+    in property <bool> times: true;
+    out property <length> line-w: line.width;
+    height: 32px;
+    if root.times: Line { x: 0; width: 44px; align: right; text: Ui.time; size: Tokens.detail; ink: Tokens.room.muted; }
+    line := Scrubber {
+        x: root.times ? 56px : 0px;
+        width: max(0px, parent.width - (root.times ? 112px : 0px));
+        thick: root.thick;
+        label: "Position in the song";
+        value: Ui.progress;
+        value-text: Ui.time + " of " + Ui.length-text;
+        step: 5 / Ui.length-seconds;
+        enabled: Ui.has-song;
+        moved-to(at) => { Ui.seek(at); }
+    }
+    if root.times: Line { x: parent.width - 44px; width: 44px; text: Ui.length-text; size: Tokens.detail; ink: Tokens.room.muted; }
+}
+
+// The player at the foot of the window. Its cover is drawn by `PlayerCover`, which also belongs to
+// the full player.
+export component PlayerBar inherits Glass {
+    in-out property <bool> volume-open;
+    // Without shuffle and repeat; then in one block with the position below it.
+    property <bool> tight: root.width < 980px;
+    property <bool> small: root.width < 820px;
+    out property <length> cover-side: root.small ? 52px : 60px;
+    out property <length> cover-x: 14px;
+    out property <length> cover-y: root.small ? 10px : 14px;
+    property <length> text-x: root.cover-x + root.cover-side + 14px;
+    property <length> controls-w: controls.width;
+    property <length> extras-w: root.small ? 38px : 164px;
+    property <length> text-w: root.small ? root.width - self.text-x - root.controls-w - root.extras-w - 28px : clamp(root.width * 0.19, 130px, 260px);
+    property <length> controls-x: root.small ? root.width - root.extras-w - root.controls-w - 14px : root.text-x + root.text-w + 18px;
+    property <length> extras-x: root.width - root.extras-w - 14px;
+    property <length> middle: root.small ? 36px : root.height / 2;
+    out property <length> line-w: position.line-w;
+    out property <length> volume-x: root.extras-x + 84px;
+    height: 88px;
+
+    Press {
+        x: 8px;
+        y: 8px;
+        width: root.text-x + root.text-w - 8px;
+        height: root.small ? 56px : 72px;
+        corner: 20px;
+        ring-gap: -2px;
+        enabled: Ui.has-song;
+        label: "Open the full player: " + Ui.title + ", " + Ui.artist;
+        clicked => { Ui.toggle-full(); }
+        Rectangle { border-radius: 20px; background: parent.hover ? Tokens.room.hover : transparent; }
+    }
+    Line { x: root.text-x; y: root.middle - 21px; width: root.text-w - 6px; text: Ui.title; weight: Tokens.strong; }
+    Line { x: root.text-x; y: root.middle + 1px; width: root.text-w - 6px; text: Ui.artist; size: Tokens.detail; ink: Tokens.room.muted; }
+    controls := Controls {
+        x: root.controls-x;
+        y: root.middle - self.height / 2;
+        small: root.tight;
+        disc: root.small ? 44px : 52px;
+        gap: root.small ? 4px : 8px;
+    }
+    position := Position {
+        x: root.small ? 18px : root.controls-x + root.controls-w + 12px;
+        y: root.small ? 60px : root.middle - 16px;
+        width: root.small ? root.width - 36px : root.extras-x - self.x - 14px;
+        height: root.small ? 24px : 32px;
+        times: !root.small;
+        thick: root.small ? 4px : 5px;
+    }
+    if !root.small: IconButton {
+        x: root.extras-x;
+        glyph: Glyphs.lyrics;
+        side: 20px;
+        label: "Lyrics";
+        checkable: true;
+        checked: Ui.lyrics-open;
+        dot: Ui.lyrics-open;
+        clicked => { Ui.toggle-lyrics(); }
+    }
+    IconButton {
+        x: root.extras-x + (root.small ? 0px : 42px);
+        y: root.middle - 19px;
+        glyph: Glyphs.queue;
+        side: 20px;
+        label: "Up next";
+        checkable: true;
+        checked: Ui.queue-open;
+        dot: Ui.queue-open;
+        clicked => { Ui.toggle-queue(); }
+    }
+    if !root.small: VolumeButton { x: root.extras-x + 84px; side: 20px; clicked => { root.volume-open = !root.volume-open; } }
+    if !root.small: IconButton { x: root.extras-x + 126px; glyph: Glyphs.full; side: 20px; label: "Full player"; enabled: Ui.has-song; clicked => { Ui.toggle-full(); } }
+}
+
+// The song alone: cover, position and words over the whole window.
+export component FullPlayer inherits Rectangle {
+    in-out property <bool> volume-open;
+    // Fades in while the cover grows out of the bar.
+    in property <float> open;
+    property <bool> words: Ui.lyric-timing > 0;
+    property <bool> tall: root.width < 900px;
+    // Cover small in a corner, to leave the room to the words.
+    property <bool> corner: root.tall && root.words;
+    property <length> pad: root.tall ? 24px : 64px;
+    property <length> left-w: root.tall ? root.width - 2 * root.pad
+        : root.words ? min(root.width * 0.38, 560px) : min(root.width - 2 * root.pad, 560px);
+    property <length> left-x: root.tall ? root.pad
+        : root.words ? max(root.pad, (root.width * 0.5 - root.left-w) * 0.6) : (root.width - root.left-w) / 2;
+    out property <length> cover-side: root.corner ? 84px : max(120px, min(root.left-w, root.height - 296px));
+    property <length> block: root.cover-side + 196px;
+    out property <length> cover-x: root.corner ? root.pad : root.left-x + (root.left-w - root.cover-side) / 2;
+    out property <length> cover-y: root.corner ? 64px : max(60px, (root.height - root.block) / 2);
+    property <length> under-w: root.tall ? root.left-w : root.cover-side < 340px ? min(root.left-w, 420px) : root.cover-side;
+    property <length> under-x: root.left-x + (root.left-w - root.under-w) / 2;
+    property <length> under-y: root.corner ? root.height - 152px : root.cover-y + root.cover-side + 84px;
+    out property <length> line-w: position.line-w;
+    out property <length> volume-x: root.under-x + root.under-w - 45px;
+    out property <length> volume-y: root.under-y + 48px;
+    changed cover-side => { Ui.full-size(self.cover-side); }
+    init => { Ui.full-size(self.cover-side); }
+    background: @linear-gradient(160deg, Tokens.room.glass-top 0%, Tokens.room.glass-bottom 100%);
+    // Anything but 1 makes Slint keep a layer as large as the window, even while this is hidden.
+    opacity: Ui.full ? root.open : 1;
+    TouchArea { scroll-event(event) => { return accept; } }
+
+    IconButton { x: 14px; y: 12px; glyph: Glyphs.down; side: 24px; label: "Close the full player"; clicked => { Ui.toggle-full(); } }
+    FlexTitle {
+        x: root.corner ? root.pad + 104px : root.under-x;
+        y: root.corner ? 74px : root.cover-y + root.cover-side + 20px;
+        width: root.corner ? root.width - self.x - root.pad : root.under-w;
+        height: 36px;
+        text: Ui.title;
+        largest: 28px;
+        smallest: Tokens.lead;
+    }
+    Line {
+        x: root.corner ? root.pad + 104px : root.under-x;
+        y: root.corner ? 112px : root.cover-y + root.cover-side + 57px;
+        width: root.corner ? root.width - self.x - root.pad : root.under-w;
+        text: Ui.artist;
+        size: 16px;
+        ink: Tokens.room.muted;
+    }
+    position := Position { x: root.under-x - 6px; y: root.under-y + 6px; width: root.under-w + 12px; thick: 6px; }
+    Controls { x: root.under-x + (root.under-w - self.width) / 2; y: root.under-y + 48px; disc: 60px; gap: root.under-w < 380px ? 4px : 12px; }
+    VolumeButton { x: root.under-x + root.under-w - 38px; y: root.under-y + 59px; side: 20px; visible: root.under-w > 380px; clicked => { root.volume-open = !root.volume-open; } }
+    // Only one place at a time shows the words, so that their lines are measured there.
+    if root.words && Ui.full: LyricsView {
+        property <length> from: root.corner ? root.pad : max(root.width * 0.5, root.left-x + root.left-w + 56px);
+        x: self.from;
+        y: root.corner ? 170px : 56px;
+        width: root.width - self.from - root.pad;
+        height: root.corner ? root.height - 170px - 160px : root.height - 56px;
+        size: root.corner ? 24px : clamp(root.width * 0.0265, 28px, 44px);
+    }
+}
+
+// The playing cover. It lives in the bar and grows into the full player, so it is one element with
+// two places. A cover that is started in the list flies from there.
+export component PlayerCover inherits Rectangle {
+    // 0 in the bar, 1 in the full player.
+    in property <float> open;
+    in property <length> bar-x;
+    in property <length> bar-y;
+    in property <length> bar-side;
+    in property <length> full-x;
+    in property <length> full-y;
+    in property <length> full-side;
+    property <float> slid: 1;
+    property <bool> slide-now: false;
+    property <int> serial: Ui.slide-serial;
+    property <float> way: Ui.slide-kind == 1 ? root.slid : 1;
+    property <length> at-x: root.bar-x + (root.full-x - root.bar-x) * root.open;
+    property <length> at-y: root.bar-y + (root.full-y - root.bar-y) * root.open;
+    property <length> side: root.bar-side + (root.full-side - root.bar-side) * root.open;
+    changed serial => {
+        root.slide-now = false;
+        root.slid = 0;
+        root.slide-now = true;
+        root.slid = 1;
+    }
+    animate slid { duration: Tokens.slide; easing: cubic-bezier(0.16, 1, 0.3, 1); enabled: root.slide-now; }
+    if root.slid < 1: Art { x: root.at-x; y: root.at-y; width: root.side; height: root.side; source: Ui.old-small-cover; }
+    Art {
+        x: Ui.fly-x + (root.at-x - Ui.fly-x) * root.way;
+        y: Ui.fly-y + (root.at-y - Ui.fly-y) * root.way;
+        width: Ui.fly-side + (root.side - Ui.fly-side) * root.way;
+        height: self.width;
+        opacity: Ui.slide-kind == 1 ? 1 : root.slid;
+        rounding: root.open > 0.5 ? 0.08 : 0.22;
+        source: Ui.slide-kind == 1 && Ui.fly-cover.width > 0 ? Ui.fly-cover : root.open > 0 && Ui.cover.width > 0 ? Ui.cover : Ui.small-cover;
+        accessible-role: image;
+        accessible-label: "Cover of the playing album";
+    }
+}

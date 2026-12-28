@@ -1,4 +1,4 @@
-import { Tokens, Tones } from "tokens.slint";
+import { Tokens } from "tokens.slint";
 
 // The wordmark of Melofy: "melofy" in Bricolage Grotesque, drawn as outlines, with a thin wave cut
 // through every letter. Taken unchanged from the website of Melofy. The font it was drawn from is
@@ -6,7 +6,7 @@ import { Tokens, Tones } from "tokens.slint";
 export component Wordmark inherits Rectangle {
     in property <color> ink: Tokens.room.ink;
     // The wave shows what lies behind, so it needs the colour of the ground.
-    in property <color> ground: Tokens.room.ground;
+    in property <color> ground: Tokens.room.pop;
     height: 40px;
     width: self.height * 713 / 218;
     accessible-role: image;

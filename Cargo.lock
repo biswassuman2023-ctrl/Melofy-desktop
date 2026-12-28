@@ -3034,7 +3034,6 @@ dependencies = [
 name = "melofy-platform"
 version = "0.1.0"
 dependencies = [
- "png",
  "raw-window-handle",
  "slint",
  "windows",

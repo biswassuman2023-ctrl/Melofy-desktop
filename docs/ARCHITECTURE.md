@@ -93,4 +93,4 @@ Two decks decode ahead. The control thread joins them to the sample, converts th
 
 - **Places:** every page is a `Visit` (page, filter, scroll position, cursor, opened album). *Back* returns to the last one (`visits.rs`).
 - **Rows and tiles** share one arithmetic (`geometry.rs`); only what can be seen exists as an element.
-- **Component sheet:** `melofy-window.exe --sheet controls`. It uses the same components as the product; the designs of later versions are in `ui/designs.slint` and are never opened by `melofy.exe`.
+- **Covers:** `art.rs` loads only what can be seen, in the size that is shown, with a fixed limit in memory. `backdrop.rs` makes the blurred background once for each song. Rules: [DESIGN.md](DESIGN.md#light-and-small).

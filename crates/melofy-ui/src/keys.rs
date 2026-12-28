@@ -2,12 +2,13 @@
 
 use std::rc::Rc;
 
-use melofy_api::Command;
+use melofy_api::{Command, Side};
 use slint::SharedString;
 use slint::platform::Key;
 
 use crate::app::App;
 use crate::collection::Page;
+use crate::worker::ListKind;
 use crate::{Ui, text};
 
 fn is(text: &str, key: Key) -> bool {
@@ -93,7 +94,8 @@ impl App {
                 self.set_full(false);
                 self.open_search(None);
             }
-            'j' => self.toggle_queue(),
+            'j' => self.toggle_side(Side::Queue),
+            'l' => self.toggle_side(Side::Lyrics),
             _ => return false,
         }
         true
@@ -109,10 +111,13 @@ impl App {
         let ui = self.ui();
         if compact {
             self.set_compact(false);
-        } else if ui.get_queue_open() {
-            self.toggle_queue();
         } else if ui.get_full() {
             self.set_full(false);
+        } else if self.close_drawer() {
+            self.window.invoke_focus_window();
+        } else if !self.side_docked() && self.side() != Side::None {
+            // Beside the list it is not in the way.
+            self.show_side(Side::None);
         } else if ui.get_searching() {
             self.close_search();
         } else if ui.get_chosen() > 0 {
@@ -203,9 +208,9 @@ impl App {
 
     /// Enter plays; on names and playlists it goes there first, where one more Enter plays.
     fn enter(self: &Rc<Self>, index: usize) {
-        let page = self.collection.borrow().page;
-        match page {
-            Page::Artists | Page::Playlists | Page::Online => self.row_click(index, false, false),
+        let kind = self.collection.borrow().ids.kind();
+        match kind {
+            ListKind::Artists | ListKind::Playlists => self.row_click(index, false, false),
             _ => self.row_play(index),
         }
     }

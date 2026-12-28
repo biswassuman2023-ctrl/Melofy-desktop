@@ -1,7 +1,7 @@
 import { Tokens } from "tokens.slint";
 import { Icon, Glyphs } from "icons.slint";
-import { Ui, Tile, Spine, SongLine, ArtistLine, BandSpine, Panel, Track } from "types.slint";
-import { Press, FlexTitle, Disc, Word } from "components.slint";
+import { Ui, Tile, SongLine, ArtistLine, Shelf, Card, Panel, Track } from "types.slint";
+import { Press, FlexTitle, Disc, IconButton, Pill, Word, Line, Art } from "components.slint";
 
 // What all rows share: one tab stop for the whole list that follows the cursor, pointer, drag.
 export component Row inherits Rectangle {
@@ -13,13 +13,9 @@ export component Row inherits Rectangle {
     in property <bool> selected: false;
     in property <int> count: Ui.row-count;
     in property <bool> is-cursor: root.index == Ui.cursor && Ui.track-cursor < 0;
-    in property <color> ring: Tokens.room.ink;
-    // Height of the frame that shows the focus.
-    in property <length> ring-height: root.height;
+    in property <length> corner: Tokens.round-row;
     in property <int> track: -1;
-    // Only for the component sheet: 1 as under the pointer, 3 as with the focus.
-    in property <int> pose;
-    out property <bool> hover: touch.has-hover || root.pose == 1;
+    out property <bool> hover: touch.has-hover;
     property <bool> dragging: false;
     property <bool> control: false;
     property <bool> shift: false;
@@ -92,408 +88,334 @@ export component Row inherits Rectangle {
         }
     }
     @children
-    if root.pose == 3 || (root.is-cursor && Ui.list-focused && Ui.keyboard): Rectangle {
-        y: 0;
-        width: 100%;
-        height: root.ring-height;
+    if root.is-cursor && Ui.list-focused && Ui.keyboard: Rectangle {
+        border-radius: root.corner;
         border-width: 2px;
-        border-color: root.ring;
-        // On a picture, whose colours are not known, a second line keeps the first one visible.
-        if root.ring-height != root.height: Rectangle {
-            width: parent.width - 4px;
-            height: parent.height - 4px;
-            border-width: 2px;
-            border-color: Tokens.room.ground;
-        }
+        border-color: Tokens.room.ink;
     }
 }
 
-export component SpineRow inherits Row {
-    in property <Spine> entry;
-    in property <bool> narrow;
-    height: 40px;
-    index: entry.index;
-    label: entry.title + ", " + entry.by + (entry.year != "" ? ", " + entry.year : "") + (entry.playing ? ", playing" : "");
-    drag-title: entry.title;
-    background: entry.fill;
-    ring: entry.ink;
-    selected: entry.selected;
-    played => { Ui.row-play(root.entry.index); }
-    picked(control, shift) => { Ui.row-click(root.entry.index, control, shift); }
-    menu(x, y) => { Ui.row-menu(root.entry.index, x, y); }
-    // A pulled-out spine catches a little light.
-    Rectangle {
-        background: root.entry.ink.with-alpha(root.hover ? 10% : 0%);
-        animate background { duration: Tokens.tone; }
-    }
-    // Chosen among several: a frame in the colour of its own text, and a sign at the edge.
-    if entry.selected: Rectangle { border-width: 2px; border-color: entry.ink; }
-    property <length> meta: narrow ? 0px : 60px;
-    by := Text {
-        x: parent.width - self.width - root.meta - 16px;
-        width: min(self.preferred-width, parent.width * (root.narrow ? 0.36 : 0.34));
-        height: 100%;
-        vertical-alignment: center;
-        horizontal-alignment: right;
-        text: entry.by;
-        font-size: Tokens.label;
-        color: entry.ink;
-        overflow: elide;
-    }
-    if !root.narrow: Text {
-        x: parent.width - self.width - 16px;
-        width: 56px;
-        height: 100%;
-        vertical-alignment: center;
-        horizontal-alignment: right;
-        text: entry.year;
-        font-size: Tokens.detail;
-        color: entry.ink;
-    }
-    if entry.playing || entry.selected: Icon {
-        x: 18px;
-        glyph: entry.selected ? Glyphs.check : Glyphs.play;
-        side: 14px;
-        ink: entry.ink;
-        solid: !entry.selected;
-        line: 2.6;
-    }
-    FlexTitle { p: Tokens.room;
-        x: 18px + (entry.playing || entry.selected ? 22px : 0px);
-        width: by.x - self.x - 20px;
-        height: 100%;
-        text: entry.title;
-        ink: entry.ink;
-        largest: Tokens.spine;
-        smallest: 16px;
-    }
-}
-
-component Cell inherits Text {
-    height: 100%;
-    vertical-alignment: center;
-    horizontal-alignment: left;
-    font-size: Tokens.label;
-    overflow: elide;
-    accessible-role: none;
+// The sign on a picture or before a title: this plays now.
+component PlayingSign inherits Icon {
+    glyph: Ui.playing ? Glyphs.volume : Glyphs.pause;
+    side: 17px;
+    solid: !Ui.playing;
+    ink: Tokens.room.ink;
 }
 
 export component SongRow inherits Row {
     in property <SongLine> entry;
-    height: 36px;
+    height: 56px;
     index: entry.index;
     selected: entry.selected;
     label: entry.title + ", " + entry.artist + ", " + entry.album + ", " + entry.time + (entry.playing ? ", playing" : "");
     drag-title: entry.title;
-    background: root.selected ? Tokens.room.select : root.hover ? Tokens.room.raised : transparent;
-    ring: root.selected ? Tokens.room.on-select : Tokens.room.ink;
+    border-radius: Tokens.round-row;
+    background: root.selected || entry.playing ? Tokens.room.fill : root.hover ? Tokens.room.hover : transparent;
     played => { Ui.row-play(root.entry.index); }
     picked(control, shift) => { Ui.row-click(root.entry.index, control, shift); }
     menu(x, y) => { Ui.row-menu(root.entry.index, x, y); }
-    property <color> quiet: root.selected ? Tokens.room.on-select : Tokens.room.muted;
-    if entry.playing: Icon {
-        x: 14px;
-        glyph: Glyphs.play;
-        side: 13px;
-        ink: root.selected ? Tokens.room.on-select : Tokens.room.now;
-        solid: true;
-    }
-    if !entry.playing && Ui.columns.number: Cell {
+    if entry.playing: PlayingSign { x: 14px; }
+    if !entry.playing && root.selected && Ui.chosen > 0: Icon { x: 14px; glyph: Glyphs.check; side: 17px; line: 2.4; }
+    if !entry.playing && !(root.selected && Ui.chosen > 0) && Ui.columns.number: Text {
         x: 0;
-        width: 32px;
+        width: 34px;
+        height: 100%;
+        vertical-alignment: center;
         horizontal-alignment: right;
         text: entry.number;
         font-size: Tokens.detail;
-        color: root.quiet;
+        color: Tokens.room.muted;
+        accessible-role: none;
     }
-    Cell {
-        x: Ui.columns.title-x;
-        width: Ui.columns.title-w;
+    Art { x: Ui.columns.title-x; width: 44px; height: 44px; source: entry.cover; fill: entry.fill; }
+    Line {
+        x: Ui.columns.title-x + 58px;
+        y: 8px;
+        width: Ui.columns.title-w - 58px;
         text: entry.title;
-        font-size: Tokens.body;
-        color: root.selected ? Tokens.room.on-select : entry.playing ? Tokens.room.soft : Tokens.room.ink;
+        weight: Tokens.strong;
     }
-    if Ui.columns.artist-w > 0px: Cell { x: Ui.columns.artist-x; width: Ui.columns.artist-w; text: entry.artist; color: root.quiet; }
-    if Ui.columns.album-w > 0px: Cell { x: Ui.columns.album-x; width: Ui.columns.album-w; text: entry.album; color: root.quiet; }
-    if Ui.columns.year-w > 0px: Cell { x: Ui.columns.year-x; width: Ui.columns.year-w; text: entry.year; font-size: Tokens.detail; color: root.quiet; }
-    if Ui.columns.time-w > 0px: Cell {
+    Line {
+        x: Ui.columns.title-x + 58px;
+        y: 29px;
+        width: Ui.columns.title-w - 58px;
+        text: entry.artist;
+        size: Tokens.detail;
+        ink: Tokens.room.muted;
+    }
+    if Ui.columns.album-w > 0px: Line { x: Ui.columns.album-x; y: 18px; width: Ui.columns.album-w; text: entry.album; size: Tokens.label; ink: Tokens.room.muted; }
+    if Ui.columns.year-w > 0px: Line { x: Ui.columns.year-x; y: 19px; width: Ui.columns.year-w; text: entry.year; size: Tokens.detail; ink: Tokens.room.muted; }
+    if Ui.columns.time-w > 0px: Line {
         x: Ui.columns.time-x;
+        y: 19px;
         width: Ui.columns.time-w;
-        horizontal-alignment: right;
         text: entry.time;
-        font-size: Tokens.detail;
-        color: root.quiet;
+        size: Tokens.detail;
+        ink: Tokens.room.muted;
+        align: right;
+        visible: !more.shown;
+    }
+    more := IconButton {
+        property <bool> shown: (root.hover || self.hover) && Ui.columns.time-w > 0px;
+        visible: self.shown;
+        x: Ui.columns.time-x + Ui.columns.time-w - 34px;
+        glyph: Glyphs.dots;
+        solid: true;
+        side: 18px;
+        label: "More for " + entry.title;
+        clicked => { Ui.row-menu(root.entry.index, self.absolute-position.x, self.absolute-position.y + self.height); }
     }
 }
 
 component Heading inherits Press {
     in property <int> order: -1;
     in property <bool> at-end: false;
-    p: Tokens.room;
     height: 28px;
+    corner: 8px;
     enabled: root.order >= 0;
     ring-gap: -2px;
     clicked => { Ui.sort-by(root.order); }
-    Text {
-        x: 0;
-        width: parent.width;
+    Line {
+        width: 100%;
         height: 100%;
-        vertical-alignment: center;
-        horizontal-alignment: root.at-end ? right : left;
+        align: root.at-end ? right : left;
         text: root.label;
-        font-size: Tokens.detail;
-        color: root.checked || (root.hover && root.enabled) ? Tokens.room.ink : Tokens.room.muted;
-        overflow: elide;
-        accessible-role: none;
+        size: Tokens.detail;
+        weight: root.checked ? Tokens.strong : 400;
+        ink: root.checked || (root.hover && root.enabled) ? Tokens.room.ink : Tokens.room.muted;
     }
 }
 
 // Names of the columns. A click on one sorts by it.
 export component SongHeadings inherits Rectangle {
     in property <int> order;
-    in property <bool> can-sort;
     height: 28px;
-    Heading { x: Ui.columns.title-x; width: Ui.columns.title-w; label: "Title"; order: root.can-sort ? 1 : -1; checked: root.order == 1; }
-    if Ui.columns.artist-w > 0px: Heading { x: Ui.columns.artist-x; width: Ui.columns.artist-w; label: "Artist"; order: root.can-sort ? 2 : -1; checked: root.order == 2; }
+    Heading { x: Ui.columns.title-x; width: Ui.columns.title-w; label: "Title"; order: 1; checked: root.order == 1; }
     if Ui.columns.album-w > 0px: Heading { x: Ui.columns.album-x; width: Ui.columns.album-w; label: "Album"; }
-    if Ui.columns.year-w > 0px: Heading { x: Ui.columns.year-x; width: Ui.columns.year-w; label: "Year"; order: root.can-sort ? 3 : -1; checked: root.order == 3; }
+    if Ui.columns.year-w > 0px: Heading { x: Ui.columns.year-x; width: Ui.columns.year-w; label: "Year"; order: 3; checked: root.order == 3; }
     if Ui.columns.time-w > 0px: Heading { x: Ui.columns.time-x; width: Ui.columns.time-w; label: "Time"; at-end: true; }
-    Rectangle { y: 27px; height: 1px; background: Tokens.room.raised2; }
 }
 
-// An album by its picture. The cover has no frame and no rounding, like the sleeve on the Stage.
-export component CoverTile inherits Row {
-    in property <Tile> entry;
-    width: Ui.tile-side;
-    height: Ui.tile-side + 46px;
-    ring-height: Ui.tile-side;
-    index: entry.index;
-    label: entry.title + ", " + entry.by + (entry.playing ? ", playing" : "");
-    drag-title: entry.title;
-    selected: entry.selected;
-    played => { Ui.row-play(root.entry.index); }
-    picked(control, shift) => { Ui.row-click(root.entry.index, control, shift); }
-    menu(x, y) => { Ui.row-menu(root.entry.index, x, y); }
-    picture := Rectangle {
-        x: 0;
-        y: 0;
-        width: Ui.tile-side;
-        height: Ui.tile-side;
-        background: entry.fill;
-        clip: true;
-        if entry.has-cover: Image {
-            width: 100%;
-            height: 100%;
-            source: entry.cover;
-            image-fit: ImageFit.cover;
-            accessible-role: none;
-        }
-        // The title stands in for a missing cover, as on a spine.
-        if !entry.has-cover: Text {
-            x: 12px;
+// A cover, and what it says and does. Used in the grid and on the shelves.
+component Picture inherits Rectangle {
+    in property <string> title;
+    in property <image> cover;
+    in property <color> fill;
+    in property <color> ink;
+    in property <bool> playing;
+    in property <bool> selected;
+    in property <bool> live;
+    callback play();
+    property <length> corner: root.width * 0.12;
+    border-radius: root.corner;
+    if root.cover.width <= 0: Rectangle {
+        border-radius: root.corner;
+        background: root.fill;
+        // The title stands in for a missing cover.
+        Text {
+            x: 14px;
             y: 12px;
-            width: parent.width - 24px;
+            width: parent.width - 28px;
             height: parent.height - 24px;
-            text: entry.title;
+            visible: !root.playing && !root.selected && !root.live;
+            text: root.title;
             wrap: word-wrap;
             overflow: elide;
             vertical-alignment: bottom;
             horizontal-alignment: left;
-            font-family: Tokens.title-face;
-            font-weight: Tokens.title-weight;
-            font-size: Tokens.spine;
-            color: entry.ink;
+            font-weight: Tokens.bold;
+            font-size: Tokens.lead;
+            color: root.ink;
             accessible-role: none;
         }
-        Rectangle {
-            background: Tokens.white.with-alpha(root.hover ? 10% : 0%);
-            animate background { duration: Tokens.tone; }
-        }
-        if entry.selected: Rectangle { border-width: 4px; border-color: Tokens.room.select; }
-        // A round sign on a square: playing, or chosen.
-        if entry.playing || entry.selected: Rectangle {
-            x: parent.width - 40px;
-            y: parent.height - 40px;
-            width: 32px;
-            height: 32px;
-            border-radius: 16px;
-            background: entry.selected ? Tokens.plum : Tokens.rose;
-            Icon {
-                glyph: entry.selected ? Glyphs.check : Glyphs.play;
-                side: 15px;
-                line: 2.6;
-                ink: entry.selected ? Tokens.white : Tokens.deep;
-                solid: !entry.selected;
-            }
-        }
     }
-    Text {
-        x: 0;
-        y: Ui.tile-side + 3px;
-        width: 100%;
-        height: 26px;
-        vertical-alignment: center;
-        horizontal-alignment: left;
-        text: entry.title;
-        font-size: Tokens.body;
-        color: entry.playing ? Tokens.room.soft : Tokens.room.ink;
-        overflow: elide;
-        accessible-role: none;
+    if root.cover.width > 0: Image { width: 100%; height: 100%; source: root.cover; image-fit: ImageFit.fill; accessible-role: none; }
+    if root.selected: Rectangle { border-radius: root.corner; border-width: 3px; border-color: Tokens.room.ink; }
+    if root.playing || root.selected || root.live || button.hover: Rectangle {
+        x: 10px;
+        y: parent.height - 46px;
+        width: 36px;
+        height: 36px;
+        border-radius: 18px;
+        visible: root.playing || root.selected;
+        background: Tokens.room.pop;
+        if root.selected: Icon { glyph: Glyphs.check; side: 17px; line: 2.4; }
+        if !root.selected: PlayingSign { }
     }
-    Text {
-        x: 0;
-        y: Ui.tile-side + 23px;
-        width: 100%;
-        height: 23px;
-        vertical-alignment: center;
-        horizontal-alignment: left;
-        text: entry.by;
-        font-size: Tokens.detail;
-        color: Tokens.room.muted;
-        overflow: elide;
-        accessible-role: none;
+    button := Disc {
+        x: parent.width - 50px;
+        y: parent.height - 50px;
+        width: 40px;
+        height: 40px;
+        visible: root.live || self.hover;
+        glyph: root.playing && Ui.playing ? Glyphs.pause : Glyphs.play;
+        label: "Play " + root.title;
+        clicked => { if (root.playing) { Ui.toggle-play(); } else { root.play(); } }
     }
 }
 
-// Names only, set like the index of a record shop.
+export component CoverTile inherits Row {
+    in property <Tile> entry;
+    width: Ui.tile-side;
+    height: Ui.tile-side + 50px;
+    index: entry.index;
+    corner: Ui.tile-side * 0.12;
+    label: entry.title + ", " + entry.by + (entry.playing ? ", playing" : "");
+    drag-title: entry.title;
+    selected: entry.selected;
+    can-drag: Ui.place != 3 && Ui.place != 9;
+    played => { Ui.row-play(root.entry.index); }
+    picked(control, shift) => { Ui.row-click(root.entry.index, control, shift); }
+    menu(x, y) => { Ui.row-menu(root.entry.index, x, y); }
+    Picture {
+        x: 0;
+        y: 0;
+        width: Ui.tile-side;
+        height: Ui.tile-side;
+        title: entry.title;
+        cover: entry.cover;
+        fill: entry.fill;
+        ink: entry.ink;
+        playing: entry.playing;
+        selected: entry.selected;
+        live: root.hover;
+        play => { Ui.row-play(root.entry.index); }
+    }
+    Line { x: 3px; y: Ui.tile-side + 7px; width: parent.width - 6px; text: entry.title; weight: Tokens.strong; }
+    Line { x: 3px; y: Ui.tile-side + 27px; width: parent.width - 6px; text: entry.by; size: Tokens.detail; ink: Tokens.room.muted; }
+}
+
 export component ArtistRow inherits Row {
     in property <ArtistLine> entry;
-    height: 44px;
+    height: 60px;
     index: entry.index;
     can-drag: false;
     label: entry.name + ", " + entry.note;
-    background: root.hover ? Tokens.room.raised : transparent;
+    border-radius: Tokens.round-row;
+    background: root.hover ? Tokens.room.hover : transparent;
     played => { Ui.row-play(root.entry.index); }
     picked(control, shift) => { Ui.row-click(root.entry.index, control, shift); }
     menu(x, y) => { Ui.row-menu(root.entry.index, x, y); }
-    FlexTitle { p: Tokens.room;
-        x: 12px;
-        width: parent.width - 140px;
-        height: 100%;
-        text: entry.name;
-        largest: 24px;
-        smallest: Tokens.place;
+    Art { x: 8px; width: 44px; height: 44px; source: entry.cover; fill: entry.fill; }
+    Line { x: 66px; y: 19px; width: parent.width - 200px; text: entry.name; size: 16px; weight: Tokens.strong; }
+    Line { x: parent.width - 126px; y: 20px; width: 112px; text: entry.note; size: Tokens.detail; ink: Tokens.room.muted; align: right; }
+}
+
+// One thing on a shelf.
+component ShelfCard inherits Press {
+    in property <int> shelf;
+    in property <int> number;
+    in property <Card> card;
+    in property <bool> wide;
+    corner: root.wide ? Tokens.round-row : root.width * 0.12;
+    ring-gap: root.wide ? -2px : 0px;
+    label: card.title + ", " + card.by;
+    clicked => { Ui.card-open(root.shelf, root.number); }
+    // As a song.
+    if root.wide: Rectangle {
+        border-radius: Tokens.round-row;
+        background: card.playing ? Tokens.room.fill : root.hover ? Tokens.room.hover : transparent;
+        Art { x: 9px; width: 44px; height: 44px; source: card.cover; fill: card.fill; }
+        Line { x: 68px; y: 10px; width: parent.width - 130px; text: card.title; weight: Tokens.strong; }
+        Line { x: 68px; y: 32px; width: parent.width - 130px; text: card.by; size: Tokens.detail; ink: Tokens.room.muted; }
+        if !card.playing: Line { x: parent.width - 60px; y: 22px; width: 48px; text: card.time; size: Tokens.detail; ink: Tokens.room.muted; align: right; }
+        if card.playing: PlayingSign { x: parent.width - 32px; }
     }
-    Text {
-        x: parent.width - self.width - 12px;
-        height: 100%;
-        vertical-alignment: center;
-        text: entry.note;
-        font-size: Tokens.detail;
-        color: Tokens.room.muted;
+    if !root.wide: Rectangle {
+        Picture {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.width;
+            title: card.title;
+            cover: card.cover;
+            fill: card.fill;
+            ink: card.ink;
+            live: root.hover;
+            play => { Ui.card-play(root.shelf, root.number); }
+        }
+        Line { x: 3px; y: root.width + 7px; width: parent.width - 6px; text: card.title; weight: Tokens.strong; }
+        Line { x: 3px; y: root.width + 27px; width: parent.width - 6px; text: card.by; size: Tokens.detail; ink: Tokens.room.muted; }
     }
 }
 
-export component BandRow inherits Row {
-    in property <BandSpine> entry;
-    height: 40px;
-    index: entry.index;
-    can-drag: false;
-    label: entry.title + ", " + entry.note;
-    ring: entry.ink;
-    played => { Ui.row-play(root.entry.index); }
-    picked(control, shift) => { Ui.row-click(root.entry.index, control, shift); }
-    menu(x, y) => { Ui.row-menu(root.entry.index, x, y); }
-    // The first colour carries the title; the others are bands at the end of the spine.
-    property <length> band: 28px;
-    background: entry.c1;
-    if entry.bands > 1: Rectangle { x: parent.width - root.band * (entry.bands - 1); width: root.band; background: entry.c2; }
-    if entry.bands > 2: Rectangle { x: parent.width - root.band * (entry.bands - 2); width: root.band; background: entry.c3; }
-    if entry.bands > 3: Rectangle { x: parent.width - root.band; width: root.band; background: entry.c4; }
-    Rectangle {
-        background: root.entry.ink.with-alpha(root.hover ? 10% : 0%);
-        animate background { duration: Tokens.tone; }
+// A shelf of the front page: its name, and as many of its things as fit beside each other.
+export component ShelfRow inherits Rectangle {
+    in property <Shelf> entry;
+    in property <bool> narrow;
+    height: Ui.shelf-height;
+    head := Row {
+        y: 0;
+        width: min(parent.width, name.wanted + 34px);
+        height: 34px;
+        index: entry.index;
+        can-drag: false;
+        corner: 10px;
+        label: entry.title;
+        played => { Ui.row-play(root.entry.index); }
+        picked(control, shift) => { Ui.row-click(root.entry.index, control, shift); }
+        name := Line { x: 3px; width: parent.width - 28px; height: 100%; text: entry.title; size: Tokens.heading; weight: Tokens.bold; }
+        Icon { x: parent.width - 25px; glyph: Glyphs.right; side: 18px; ink: parent.hover ? Tokens.room.ink : Tokens.room.soft; }
+        x: 0;
     }
-    note := Text {
-        x: parent.width - root.band * (entry.bands - 1) - self.width - 16px;
-        height: 100%;
-        vertical-alignment: center;
-        text: entry.note;
-        font-size: Tokens.label;
-        color: entry.ink;
-    }
-    FlexTitle { p: Tokens.room;
-        x: 18px;
-        width: note.x - 38px;
-        height: 100%;
-        text: entry.title;
-        ink: entry.ink;
-        largest: Tokens.spine;
-        smallest: 16px;
+    property <length> wide-w: (root.width - 14px * (Ui.shelf-song-columns - 1)) / Ui.shelf-song-columns;
+    property <length> tall: (root.height - 52px) / 3;
+    for card[i] in entry.cards: ShelfCard {
+        shelf: entry.index;
+        number: i;
+        card: card;
+        wide: entry.songs;
+        x: entry.songs ? mod(i, Ui.shelf-song-columns) * (root.wide-w + 14px) : i * (Ui.tile-side + 20px);
+        y: 44px + (entry.songs ? floor(i / Ui.shelf-song-columns) * root.tall : 0px);
+        width: entry.songs ? root.wide-w : Ui.tile-side;
+        height: entry.songs ? 62px : Ui.tile-side + 48px;
     }
 }
 
 component TrackRow inherits Row {
     in property <Track> entry;
     height: 32px;
+    corner: 10px;
     is-cursor: root.index == Ui.cursor && root.track == Ui.track-cursor;
     label: entry.title + ", " + entry.time + (entry.playing ? ", playing" : "");
     drag-title: entry.title;
-    background: root.hover ? Tokens.room.raised2 : transparent;
+    border-radius: 10px;
+    background: entry.playing ? Tokens.room.fill : root.hover ? Tokens.room.hover : transparent;
     picked => { Ui.track-click(root.track); }
     played => { Ui.track-play(root.track); }
     menu(x, y) => { Ui.track-menu(root.track, x, y); }
-    if entry.playing: Icon { x: 8px; glyph: Glyphs.play; side: 12px; ink: Tokens.room.now; solid: true; }
-    if !entry.playing: Text {
-        x: 8px;
-        height: 100%;
-        vertical-alignment: center;
-        text: entry.number;
-        font-size: Tokens.detail;
-        color: Tokens.room.muted;
-    }
-    Text {
-        x: 34px;
-        width: parent.width - 100px;
-        height: 100%;
-        vertical-alignment: center;
-        horizontal-alignment: left;
-        text: entry.title;
-        font-size: Tokens.body;
-        color: entry.playing ? Tokens.room.soft : Tokens.room.ink;
-        overflow: elide;
-    }
-    Text {
-        x: parent.width - self.width - 8px;
-        height: 100%;
-        vertical-alignment: center;
-        text: entry.time;
-        font-size: Tokens.detail;
-        color: Tokens.room.muted;
-    }
+    if entry.playing: PlayingSign { x: 9px; side: 14px; }
+    if !entry.playing: Line { x: 0; y: 7px; width: 26px; text: entry.number; size: Tokens.detail; ink: Tokens.room.muted; align: right; }
+    Line { x: 38px; y: 5px; width: parent.width - 104px; text: entry.title; weight: entry.playing ? Tokens.strong : 400; }
+    Line { x: parent.width - 62px; y: 7px; width: 52px; text: entry.time; size: Tokens.detail; ink: Tokens.room.muted; align: right; }
 }
 
-// One album opened between its neighbours. Its height follows the animated `extra`.
+// One album opened below its row. Its height follows the animated `extra`.
 export component AlbumPanel inherits Rectangle {
     in property <Panel> panel;
-    // As high as the panel of an album with five songs, less in a narrow Collection.
+    // With the space around it; as high as the panel of an album with five songs.
     in property <length> cover-side: 244px;
-    background: Tokens.room.raised;
     clip: true;
-    property <length> text-x: root.cover-side + 10px;
+    property <length> text-x: root.cover-side + 4px;
     accessible-role: groupbox;
     accessible-label: panel.title + ", open";
+    Rectangle { border-radius: 24px; background: Tokens.room.field; }
 
-    head := TouchArea {
-        x: root.cover-side;
-        width: parent.width - root.cover-side;
+    TouchArea {
+        width: 100%;
         height: 72px;
         clicked => { Ui.panel-close(); }
         double-clicked => { Ui.row-play(root.panel.index); }
     }
-    cover := Rectangle {
-        x: 0;
-        y: 0;
-        width: root.cover-side;
-        height: root.cover-side;
-        background: Tokens.room.raised2;
-        if panel.has-cover: Image {
-            width: 100%;
-            height: 100%;
-            source: panel.cover;
-            image-fit: ImageFit.cover;
-            accessible-role: none;
-        }
+    Art {
+        x: 16px;
+        y: 16px;
+        width: root.cover-side - 32px;
+        height: self.width;
+        rounding: 0.08;
+        source: panel.cover;
+        fill: panel.fill;
         TouchArea {
             clicked => { Ui.panel-close(); }
             double-clicked => { Ui.row-play(root.panel.index); }
@@ -504,38 +426,28 @@ export component AlbumPanel inherits Rectangle {
             }
         }
     }
-    FlexTitle { p: Tokens.room;
+    FlexTitle {
         x: root.text-x + 8px;
-        y: 11px;
-        width: parent.width - self.x - 118px;
-        height: 32px;
+        y: 13px;
+        width: parent.width - self.x - 124px;
+        height: 30px;
         text: panel.title;
-        largest: Tokens.heading;
-        smallest: 20px;
+        largest: 24px;
+        smallest: 17px;
     }
-    Text {
-        x: root.text-x + 8px;
-        height: self.preferred-height + 2 * 4.2px;
-        vertical-alignment: center;
-        y: 44px - 4.2px;
-        width: parent.width - self.x - 118px;
-        text: panel.by;
-        font-size: Tokens.label;
-        color: Tokens.room.soft;
-        horizontal-alignment: left;
-        overflow: elide;
-    }
-    Word { p: Tokens.room;
-        x: parent.width - self.width - 66px;
-        y: 18px;
-        label: "Queue";
+    Line { x: root.text-x + 8px; y: 43px; width: parent.width - self.x - 124px; text: panel.by; size: Tokens.label; ink: Tokens.room.muted; }
+    IconButton {
+        x: parent.width - 108px;
+        y: 17px;
+        glyph: Glyphs.queue;
+        label: "Add " + panel.title + " to the queue";
         clicked => { Ui.panel-queue(); }
     }
-    Disc { p: Tokens.room;
-        x: parent.width - 54px;
+    Disc {
+        x: parent.width - 60px;
         y: 14px;
-        width: 40px;
-        height: 40px;
+        width: 44px;
+        height: 44px;
         glyph: panel.playing && Ui.playing ? Glyphs.pause : Glyphs.play;
         label: "Play " + panel.title;
         clicked => {
@@ -545,7 +457,7 @@ export component AlbumPanel inherits Rectangle {
     for t[i] in panel.tracks: TrackRow {
         x: root.text-x;
         y: 74px + i * 32px;
-        width: root.width - root.text-x - 10px;
+        width: root.width - root.text-x - 14px;
         index: panel.index;
         track: i;
         count: panel.tracks.length;

@@ -1,128 +1,13 @@
 import { Tokens } from "tokens.slint";
 import { Icon, Glyphs } from "icons.slint";
-import { Ui, QueueLine } from "types.slint";
-import { Press, Word, FlexTitle } from "components.slint";
-
-export component QueueRow inherits Press {
-    p: Tokens.room;
-    in property <QueueLine> entry;
-    height: 44px;
-    ring-gap: -4px;
-    accessible-role: list-item;
-    label: entry.title + ", " + entry.note;
-    clicked => { Ui.queue-jump(root.entry.id); }
-    keyed(key) => { if (key == Key.Delete) { Ui.queue-remove(root.entry.id); return true; } return false; }
-    Rectangle { background: root.hover || drop.hover ? Tokens.room.raised2 : transparent; }
-    if entry.playing: Icon { x: 18px; glyph: Glyphs.play; side: 13px; ink: Tokens.room.now; solid: true; }
-    Text {
-        x: entry.playing ? 40px : 20px;
-        height: self.preferred-height + 2 * 4.5px;
-        vertical-alignment: center;
-        y: 4px - 4.5px;
-        width: parent.width - self.x - 84px;
-        text: entry.title;
-        font-size: Tokens.body;
-        horizontal-alignment: left;
-        color: entry.playing ? Tokens.room.soft : Tokens.room.ink;
-        overflow: elide;
-    }
-    Text {
-        x: entry.playing ? 40px : 20px;
-        height: self.preferred-height + 2 * 6px;
-        vertical-alignment: center;
-        y: 23px - 6px;
-        width: parent.width - self.x - 84px;
-        text: entry.note;
-        font-size: Tokens.detail;
-        horizontal-alignment: left;
-        color: Tokens.room.muted;
-        overflow: elide;
-    }
-    Text {
-        x: parent.width - self.width - 20px;
-        height: 100%;
-        visible: !drop.visible;
-        vertical-alignment: center;
-        text: entry.time;
-        font-size: Tokens.detail;
-        color: Tokens.room.muted;
-    }
-    drop := Word { p: Tokens.room;
-        x: parent.width - self.width - 20px;
-        y: 6px;
-        visible: (root.hover || self.hover || root.focused) && !root.entry.playing;
-        label: "Remove";
-        size: Tokens.detail;
-        clicked => { Ui.queue-remove(root.entry.id); }
-    }
-}
-
-// Lies above the Collection, so it is one of the two things with a shadow.
-export component QueuePanel inherits Rectangle {
-    background: Tokens.room.raised;
-    drop-shadow-blur: 32px;
-    drop-shadow-color: Tokens.shadow;
-    accessible-role: complementary;
-    accessible-label: "Queue";
-    TouchArea { scroll-event(event) => { return accept; } }
-    Text {
-        x: 20px;
-        y: 14px;
-        text: "Queue";
-        font-family: Tokens.title-face;
-        font-weight: Tokens.title-weight;
-        font-size: Tokens.heading;
-        color: Tokens.room.ink;
-    }
-    Word { p: Tokens.room; x: parent.width - self.width - 20px; y: 16px; label: "Close"; clicked => { Ui.toggle-queue(); } }
-    Word { p: Tokens.room; x: 20px; y: 52px; label: Ui.repeat-text; clicked => { Ui.cycle-repeat(); } }
-    if Ui.queue-note != "": Word { p: Tokens.room;
-        x: parent.width - self.width - 20px;
-        y: 52px;
-        label: "Clear what follows";
-        clicked => { Ui.queue-clear(); }
-    }
-    Flickable {
-        y: 92px;
-        height: parent.height - 92px;
-        content-width: self.width;
-        content-height: max(self.height, Ui.queue-height);
-        mouse-drag-pan-enabled: false;
-        for line in Ui.queue: Rectangle {
-            x: 0;
-            y: line.y;
-            width: root.width;
-            height: line.header ? 40px : 44px;
-            if line.header: Text {
-                x: 20px;
-                height: self.preferred-height + 2 * 3.9px;
-                vertical-alignment: center;
-                y: 14px - 3.9px;
-                width: parent.width - 40px;
-                text: line.title;
-                font-size: Tokens.detail;
-                horizontal-alignment: left;
-                color: Tokens.room.muted;
-                overflow: elide;
-            }
-            if !line.header: QueueRow { entry: line; }
-        }
-        if Ui.queue-note == "": Text {
-            x: 20px;
-            y: 12px;
-            width: root.width - 40px;
-            text: "Nothing waits after this. Right-click a song and choose Add to queue.";
-            wrap: word-wrap;
-            font-size: Tokens.body;
-            color: Tokens.room.muted;
-        }
-    }
-}
+import { Ui } from "types.slint";
+import { Popover } from "glass.slint";
+import { Word } from "components.slint";
 
 export component MenuLayer inherits Rectangle {
-    property <length> line-height: 34px;
-    property <length> menu-w: 248px;
-    property <length> menu-h: Ui.menu.length * root.line-height + 12px;
+    property <length> line-height: 36px;
+    property <length> menu-w: 264px;
+    property <length> menu-h: Ui.menu.length * root.line-height + 16px;
     init => { scope.focus(); }
     TouchArea {
         clicked => { Ui.menu-close(); }
@@ -149,37 +34,34 @@ export component MenuLayer inherits Rectangle {
             }
             return accept;
         }
-        Rectangle {
-            background: Tokens.room.raised;
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 6px;
-            drop-shadow-color: Tokens.shadow;
-        }
+        Popover { }
         for line[i] in Ui.menu: Rectangle {
-            x: 0;
-            y: 6px + i * root.line-height;
-            width: root.menu-w;
+            x: 8px;
+            y: 8px + i * root.line-height;
+            width: root.menu-w - 16px;
             height: root.line-height;
-            background: i == Ui.menu-cursor ? Tokens.room.select : transparent;
+            border-radius: 13px;
+            background: i == Ui.menu-cursor ? Tokens.room.primary : transparent;
             accessible-role: button;
             accessible-label: line.text;
             accessible-checked: line.checked;
             accessible-item-index: i;
             accessible-item-count: Ui.menu.length;
             accessible-action-default => { Ui.menu-pick(i); }
-            if line.gap: Rectangle { y: 0; height: 1px; x: 16px; width: parent.width - 32px; background: Tokens.room.raised2; }
-            Text { x: 16px; text: line.text; font-size: Tokens.label; color: i == Ui.menu-cursor ? Tokens.room.on-select : Tokens.room.ink; }
+            if line.gap && i != Ui.menu-cursor && i != Ui.menu-cursor + 1: Rectangle { y: 0; height: 1px; x: 12px; width: parent.width - 24px; background: Tokens.room.line; }
+            Text { x: 14px; text: line.text; font-size: Tokens.label; color: i == Ui.menu-cursor ? Tokens.room.on-primary : Tokens.room.ink; }
             if line.checked: Icon {
-                x: parent.width - 34px;
+                x: parent.width - 32px;
                 glyph: Glyphs.check;
-                side: 16px;
-                ink: i == Ui.menu-cursor ? Tokens.room.on-select : Tokens.room.ink;
+                side: 17px;
+                line: 2.2;
+                ink: i == Ui.menu-cursor ? Tokens.room.on-primary : Tokens.room.ink;
             }
             if !line.checked: Text {
-                x: parent.width - self.width - 16px;
+                x: parent.width - self.width - 14px;
                 text: line.keys;
                 font-size: Tokens.detail;
-                color: i == Ui.menu-cursor ? Tokens.room.on-select : Tokens.room.muted;
+                color: i == Ui.menu-cursor ? Tokens.room.on-primary : Tokens.room.muted;
             }
             TouchArea {
                 clicked => { Ui.menu-pick(i); }
@@ -189,37 +71,32 @@ export component MenuLayer inherits Rectangle {
     }
 }
 
-// Quiet, at the foot of the Collection, and gone after a few seconds. It may offer one way back.
-export component Notice inherits Rectangle {
+// Quiet, at the foot of the page, and gone after a few seconds. It may offer one way back.
+export component Notice inherits Popover {
     in property <length> parent-width;
-    in property <string> text: Ui.notice;
-    in property <string> action: Ui.notice-action;
-    callback act();
-    act => { Ui.notice-act(); }
-    property <length> act-w: root.action != "" ? 84px : 0px;
-    background: Tokens.room.raised2;
-    width: min(words.preferred-width + 40px + root.act-w, root.parent-width - 48px);
+    property <length> act-w: Ui.notice-action != "" ? 74px : 0px;
+    width: min(words.preferred-width + 44px + root.act-w, root.parent-width - 32px);
     height: words.preferred-height + 24px;
     accessible-role: AccessibleRole.text;
-    accessible-label: root.text;
+    accessible-label: Ui.notice;
     accessible-live-region: polite;
     words := Text {
-        x: 20px;
+        x: 22px;
         height: self.preferred-height + 2 * 4.5px;
         vertical-alignment: center;
         y: 12px - 4.5px;
-        width: root.width - 40px - root.act-w;
-        text: root.text;
+        width: root.width - 44px - root.act-w;
+        text: Ui.notice;
         wrap: word-wrap;
         font-size: Tokens.body;
         color: Tokens.room.ink;
     }
-    if root.action != "": Word {
-        p: Tokens.room;
-        x: parent.width - self.width - 20px;
-        label: root.action;
+    if Ui.notice-action != "": Word {
+        x: parent.width - self.width - 22px;
+        label: Ui.notice-action;
         size: Tokens.body;
-        ink: Tokens.room.soft;
-        clicked => { root.act(); }
+        ink: Tokens.room.ink;
+        bold: true;
+        clicked => { Ui.notice-act(); }
     }
 }

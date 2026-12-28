@@ -8,7 +8,7 @@ use melofy_api::{AlbumId, SongId};
 use slint::{Image, TimerMode, VecModel};
 
 use crate::app::App;
-use crate::collection::MAX_TRACKS;
+use crate::collection::{MAX_TRACKS, TILE_GAP};
 use crate::covers::cached_panel;
 use crate::{Panel, Track, text};
 
@@ -40,13 +40,13 @@ impl App {
             let in_b = closing.is_some_and(|(_, _, was_in_b)| !was_in_b);
             state.opened = Some(Opened { index, album, songs, tracks: Rc::default(), at: Instant::now(), in_b });
             state.layout();
-            // An album that closes above would pull the clicked spine away from the pointer.
+            // An album that closes above would pull the clicked cover away from the pointer.
             let row = |index| state.geometry.row_of(index);
             let pulled = closing.filter(|(old, _, _)| row(*old) < row(index)).map_or(0.0, |(_, extra, _)| extra);
             let g = state.geometry;
             g.reveal(state.scroll - pulled, state.view.1, g.y(index), g.height_of(index))
         };
-        let side = self.collection.borrow().cover_side();
+        let side = self.collection.borrow().cover_side() - 32.0;
         self.ask_panel_cover(album, side);
         self.refresh_panel();
         self.ui().set_list_height(self.collection.borrow().geometry.total());
@@ -122,14 +122,13 @@ impl App {
         });
         opened.tracks.set_vec(tracks.collect::<Vec<_>>());
         let g = state.geometry;
-        let tiled = g.columns > 1;
         let cover = cached_panel(&self.covers.borrow(), album.id);
         let panel = Panel {
             index: opened.index as i32,
             row: g.row_of(opened.index) as i32,
             y: g.base_y(opened.index) + state.panel_top(opened.index) - g.y(opened.index),
-            base: if tiled { 0.0 } else { g.row },
-            foot: if tiled { g.gap } else { 0.0 },
+            base: 0.0,
+            foot: TILE_GAP / 2.0,
             extra: state.panel_extra(opened.songs.len()),
             title: album.title.as_ref().into(),
             by: match album.year {
@@ -137,7 +136,7 @@ impl App {
                 year => slint::format!("{}, {}", album.artist, year),
             },
             tracks: opened.tracks.clone().into(),
-            has_cover: cover.is_some(),
+            fill: self.fill_of(album.id),
             cover: cover.unwrap_or_default(),
             playing: self.playing_album() == Some(album.id),
         };
@@ -150,7 +149,7 @@ impl App {
         };
         let ui = self.ui();
         let mut panel = if in_b { ui.get_panel_b() } else { ui.get_panel_a() };
-        (panel.cover, panel.has_cover) = (image, true);
+        panel.cover = image;
         if in_b { ui.set_panel_b(panel) } else { ui.set_panel_a(panel) }
     }
 }

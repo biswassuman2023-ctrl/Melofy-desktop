@@ -21,27 +21,29 @@ const [exe, out] = args;
 if (!exe || !out) { console.error('pictures.js <preview.exe> <out folder>'); process.exit(2); }
 const approved = path.join(__dirname, '..', 'tests', 'pictures');
 
-const both = ['albums', 'album-open', 'covers', 'covers-open', 'songs', 'chosen', 'artists', 'artist', 'playlists',
-    'playlist', 'queue', 'menu', 'sort', 'settings', 'about', 'search', 'filtered', 'undo', 'scanning', 'away', 'names',
-    'strip', 'empty'];
-// The full Stage and the compact window are dark in both appearances.
-const dark = ['lyrics', 'lyrics-line', 'lyrics-long', 'lyrics-scripts', 'lyrics-none', 'compact', 'large'];
-const small = ['albums', 'covers', 'chosen', 'settings', 'search', 'names', 'playlist'];
+const both = ['albums', 'album-open', 'home', 'drawer', 'songs', 'chosen', 'artists', 'artist', 'playlists', 'playlist',
+    'queue', 'menu', 'sort', 'settings', 'about', 'search', 'filtered', 'undo', 'scanning', 'away', 'names', 'strip',
+    'lyrics', 'lyrics-side', 'compact', 'empty'];
+const light = ['lyrics-line', 'lyrics-long', 'lyrics-scripts', 'lyrics-none', 'large'];
+// With the menu floating at the top.
+const floating = ['home', 'drawer', 'songs', 'strip', 'chosen'];
+const small = ['home', 'albums', 'chosen', 'settings', 'search', 'names', 'playlist', 'drawer', 'lyrics', 'queue'];
+const online = (scene) => ['home', 'drawer'].includes(scene) ? ['--online'] : [];
+const shot = (name, scene, look, ...more) => [name, '--scene', scene, '--appearance', look, ...online(scene), ...more];
 const shots = [
-    ...both.flatMap((s) => ['dark', 'light'].map((a) => [`${s}-${a}`, '--scene', s, '--appearance', a])),
-    ...dark.map((s) => [`${s}-dark`, '--scene', s, '--appearance', 'dark']),
-    ...small.map((s) => [`${s}-smallest`, '--scene', s, '--appearance', 'light', '--size', '480x560']),
-    ...['settings', 'names', 'album-open'].map((s) => [`${s}-200`, '--scene', s, '--appearance', 'dark', '--scale', '2', '--size', '640x560']),
-    // The component sheet and the designs of later versions.
-    ...['colours', 'controls', 'rows', 'playlist', 'add-to-playlist', 'sound', 'servers', 'offline'].flatMap((page) =>
-        ['dark', 'light'].map((a) => [`sheet-${page}-${a}`, '--sheet', page, '--appearance', a, '--size', page === 'rows' ? '1280x1150' : '1280x920'])),
+    ...both.flatMap((s) => ['dark', 'light'].map((a) => shot(`${s}-${a}`, s, a))),
+    ...light.map((s) => shot(`${s}-light`, s, 'light')),
+    ...floating.map((s) => shot(`${s}-floating`, s, 'light', '--menu', 'floating')),
+    ...small.map((s) => shot(`${s}-smallest`, s, 'light', '--size', '480x560')),
+    ...['drawer', 'songs'].map((s) => shot(`${s}-floating-smallest`, s, 'light', '--menu', 'floating', '--size', '480x560')),
+    ...['settings', 'names', 'album-open'].map((s) => shot(`${s}-200`, s, 'light', '--scale', '2', '--size', '640x560')),
 ].filter(([name]) => !only || only.some((o) => name === o || name.startsWith(`${o}-`)));
 
 function take([name, ...rest], settle = 2000) {
     return new Promise((done) => {
         const file = path.join(out, `${name}.png`);
         fs.rmSync(file, { force: true });
-        const child = spawn(exe, [...rest, '--paused', '--still', '--reduced-motion', 'on', '--snapshot', file, '--settle', String(settle)], { stdio: 'ignore' });
+        const child = spawn(exe, [...rest, '--paused', '--still', '--reduced-motion', 'on', '--renderer', 'software', '--snapshot', file, '--settle', String(settle)], { stdio: 'ignore' });
         const timer = setTimeout(() => child.kill(), 30000);
         child.on('exit', () => { clearTimeout(timer); done([name, fs.existsSync(file) ? check(name, file) : 'NO PICTURE']); });
         child.on('error', (e) => { clearTimeout(timer); done([name, e.message]); });

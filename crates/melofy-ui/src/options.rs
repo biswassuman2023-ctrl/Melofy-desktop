@@ -7,8 +7,10 @@ use std::time::Duration;
 pub enum Scene {
     Albums,
     AlbumOpen,
-    Covers,
-    CoversOpen,
+    /// The front page of the online service.
+    Home,
+    /// The menu with its names: the drawer, or the panel below "Library".
+    Drawer,
     Songs,
     /// Several songs chosen, all columns shown.
     Chosen,
@@ -31,8 +33,11 @@ pub enum Scene {
     Away,
     /// Names in several scripts, wherever names can stand.
     Names,
+    /// A narrow window.
     Strip,
     Lyrics,
+    /// Beside the list.
+    LyricsSide,
     LyricsLine,
     LyricsLong,
     LyricsScripts,
@@ -43,11 +48,11 @@ pub enum Scene {
 }
 
 impl Scene {
-    pub const ALL: [(&'static str, Scene); 30] = [
+    pub const ALL: [(&'static str, Scene); 31] = [
         ("albums", Scene::Albums),
         ("album-open", Scene::AlbumOpen),
-        ("covers", Scene::Covers),
-        ("covers-open", Scene::CoversOpen),
+        ("home", Scene::Home),
+        ("drawer", Scene::Drawer),
         ("songs", Scene::Songs),
         ("chosen", Scene::Chosen),
         ("artists", Scene::Artists),
@@ -67,6 +72,7 @@ impl Scene {
         ("names", Scene::Names),
         ("strip", Scene::Strip),
         ("lyrics", Scene::Lyrics),
+        ("lyrics-side", Scene::LyricsSide),
         ("lyrics-line", Scene::LyricsLine),
         ("lyrics-long", Scene::LyricsLong),
         ("lyrics-scripts", Scene::LyricsScripts),
@@ -77,10 +83,11 @@ impl Scene {
     ];
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Renderer {
-    #[default]
+    /// With the graphics card. Its driver takes about 80 MB inside the program.
     FemtoVg,
+    /// Without it: a quarter of the memory, and only what has changed is drawn again.
     Software,
 }
 
@@ -93,7 +100,10 @@ pub struct Options {
     pub reduced_motion: Option<bool>,
     /// `None` follows the settings.
     pub light: Option<bool>,
-    pub renderer: Renderer,
+    /// The menu floats. `None` follows the settings.
+    pub floating: Option<bool>,
+    /// `None` decides by the size of the screen.
+    pub renderer: Option<Renderer>,
     pub test: TestOptions,
 }
 
@@ -113,12 +123,11 @@ pub struct TestOptions {
     pub scroll: bool,
     /// Opens and closes each screen this many times and prints private memory.
     pub cycles: Option<u32>,
-    pub atmosphere_fps: u32,
     /// Goes through the program with the keyboard, says what worked, then quits.
     pub walk: bool,
     /// The same with the online service, which must be reachable. Pictures go into this folder.
     pub walk_online: Option<PathBuf>,
-    /// Fixed side of the Stage cover, for memory measurements with a known picture.
+    /// Fixed side of the large cover, for memory measurements with a known picture.
     pub cover_side: Option<u32>,
     /// Test windows do not take the focus.
     pub passive: bool,
@@ -134,7 +143,6 @@ impl Default for TestOptions {
             seconds: None,
             scroll: false,
             cycles: None,
-            atmosphere_fps: 15,
             walk: false,
             walk_online: None,
             cover_side: None,
@@ -146,10 +154,11 @@ impl Default for TestOptions {
 impl Options {
     pub const HELP: &'static str = "\
   --size 1280x800          size of the window in logical pixels
-  --scene NAME             albums album-open covers covers-open songs chosen artists artist
-                           playlists playlist queue menu sort settings about search filtered
-                           undo scanning away names strip lyrics lyrics-line lyrics-long
-                           lyrics-scripts lyrics-none compact large empty
+  --scene NAME             albums album-open home drawer songs chosen artists artist playlists
+                           playlist queue menu sort settings about search filtered undo
+                           scanning away names strip lyrics lyrics-side lyrics-line
+                           lyrics-long lyrics-scripts lyrics-none compact large empty
+  --menu left|floating     instead of the settings
   --appearance light|dark  instead of the settings
   --reduced-motion on|off  instead of the settings
   --renderer femtovg|software
@@ -160,7 +169,6 @@ impl Options {
   --seconds N              quit after N seconds
   --scroll                 scroll through all songs
   --cycles N               open and close each screen N times, print private memory
-  --atmosphere-fps N       15 by default
   --cover-side N           fixed cover size, for memory measurements
   --walk                   test the keyboard, then quit
   --walk-online FOLDER     play music from YouTube Music by keyboard, write pictures, then quit
@@ -186,13 +194,14 @@ impl Options {
                     options.scene = Some(found.ok_or(format!("unknown scene {name}"))?.1);
                 }
                 "--reduced-motion" => options.reduced_motion = Some(value()? == "on"),
+                "--menu" => options.floating = Some(value()? == "floating"),
                 "--appearance" => options.light = Some(value()? == "light"),
                 "--renderer" => {
-                    options.renderer = match value()?.as_str() {
+                    options.renderer = Some(match value()?.as_str() {
                         "femtovg" => Renderer::FemtoVg,
                         "software" => Renderer::Software,
                         other => return Err(format!("unknown renderer {other}")),
-                    }
+                    })
                 }
                 "--snapshot" => (test.snapshot, test.passive) = (Some(value()?.into()), true),
                 "--settle" => test.settle = Duration::from_millis(number(&value()?)?),
@@ -201,7 +210,6 @@ impl Options {
                 "--seconds" => test.seconds = Some(number::<f32>(&value()?)?.clamp(0.0, 86_400.0)),
                 "--scroll" => test.scroll = true,
                 "--cycles" => (test.cycles, test.passive) = (Some(number(&value()?)?), true),
-                "--atmosphere-fps" => test.atmosphere_fps = number::<u32>(&value()?)?.clamp(1, 60),
                 "--cover-side" => test.cover_side = Some(number::<u32>(&value()?)?.clamp(16, 2_000)),
                 "--walk" => (test.walk, test.passive) = (true, true),
                 "--walk-online" => (test.walk_online, test.passive) = (Some(value()?.into()), true),

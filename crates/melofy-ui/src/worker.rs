@@ -3,18 +3,31 @@
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use melofy_api::{AlbumId, ArtistId, Cover, Library, Lyrics, PlaylistId, Rgb, SongId, Sort};
+use melofy_api::{AlbumId, ArtistId, Library, Lyrics, PlaylistId, SongId, Sort};
 use slint::{Rgb8Pixel, SharedPixelBuffer};
+
+use crate::art::{self, Art, Picture};
+use crate::backdrop;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CoverUse {
-    Stage,
+    /// The full player and the mini player.
+    Large,
+    /// An album opened in place.
     Panel,
+    /// The head of a page.
+    Page,
 }
 
 pub enum Job {
-    Cover {
+    /// The small cover of the song that plays, and the background made from it.
+    Song {
         album: AlbumId,
+        side: u32,
+        light: bool,
+    },
+    Cover {
+        art: Art,
         side: u32,
         use_for: CoverUse,
     },
@@ -95,22 +108,11 @@ pub struct Found {
 }
 
 pub enum Done {
-    /// Three bytes per pixel: covers have no transparency, and a large one saves 1 MB.
-    Cover {
-        album: AlbumId,
-        use_for: CoverUse,
-        picture: Option<(SharedPixelBuffer<Rgb8Pixel>, [Rgb; 3])>,
-    },
+    Song { album: AlbumId, small: Option<Picture>, backdrop: SharedPixelBuffer<Rgb8Pixel> },
+    Cover { art: Art, use_for: CoverUse, picture: Option<Picture> },
     Lyrics(SongId, Option<Arc<Lyrics>>),
-    List {
-        serial: u64,
-        ids: Ids,
-    },
-    Found {
-        serial: u64,
-        query: String,
-        found: Found,
-    },
+    List { serial: u64, ids: Ids },
+    Found { serial: u64, query: String, found: Found },
 }
 
 pub fn list(library: &dyn Library, kind: ListKind, filter: &str, sort: Sort) -> Ids {
@@ -141,7 +143,7 @@ impl Workers {
     }
 
     pub fn send(&self, job: Job) {
-        let to = if matches!(job, Job::Cover { .. }) { &self.covers } else { &self.others };
+        let to = if matches!(job, Job::Song { .. } | Job::Cover { .. }) { &self.covers } else { &self.others };
         // Fails only if the thread is gone, and then nobody waits for the answer.
         let _ = to.send(job);
     }
@@ -163,24 +165,12 @@ fn work(library: &dyn Library, jobs: &Receiver<Job>, deliver: &dyn Fn(Done)) {
 fn replaces(later: &Job, earlier: &Job) -> bool {
     match (later, earlier) {
         (Job::Cover { use_for: a, .. }, Job::Cover { use_for: b, .. }) => a == b,
-        (Job::Lyrics(_), Job::Lyrics(_))
+        (Job::Song { .. }, Job::Song { .. })
+        | (Job::Lyrics(_), Job::Lyrics(_))
         | (Job::List { .. }, Job::List { .. })
         | (Job::Find { .. }, Job::Find { .. }) => true,
         _ => false,
     }
-}
-
-/// Three bytes per pixel, or nothing if the size is not what it says.
-pub fn picture(cover: &Cover) -> Option<SharedPixelBuffer<Rgb8Pixel>> {
-    let side = cover.side;
-    if side == 0 || cover.rgba.len() != side as usize * side as usize * 4 {
-        return None;
-    }
-    let mut buffer = SharedPixelBuffer::<Rgb8Pixel>::new(side, side);
-    for (to, from) in buffer.make_mut_slice().iter_mut().zip(cover.rgba.chunks_exact(4)) {
-        *to = Rgb8Pixel::new(from[0], from[1], from[2]);
-    }
-    Some(buffer)
 }
 
 fn find(library: &dyn Library, query: &str) -> Found {
@@ -211,9 +201,17 @@ fn ranked<T: Copy>(ids: &[T], query: &str, name: impl Fn(T) -> Option<Arc<str>>)
 
 fn run(library: &dyn Library, job: &Job) -> Done {
     match job {
-        Job::Cover { album, side, use_for } => {
-            let picture = library.cover(*album, *side).and_then(|cover| Some((picture(&cover)?, cover.fields)));
-            Done::Cover { album: *album, use_for: *use_for, picture }
+        Job::Song { album, side, light } => {
+            let mut small = library.cover(*album, *side).as_ref().and_then(art::square);
+            let backdrop = backdrop::draw(small.as_ref(), *light);
+            if let Some(small) = &mut small {
+                art::round(small, art::ROUND_THUMB);
+            }
+            Done::Song { album: *album, small, backdrop }
+        }
+        Job::Cover { art, side, use_for } => {
+            let rounding = if *use_for == CoverUse::Page { art::ROUND_TILE } else { art::ROUND_LARGE };
+            Done::Cover { art: *art, use_for: *use_for, picture: art::load(library, *art, *side, rounding) }
         }
         Job::Lyrics(song) => {
             let lyrics = library.lyrics(*song).filter(|lyrics| !lyrics.lines.is_empty());

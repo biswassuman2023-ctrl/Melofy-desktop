@@ -1,13 +1,13 @@
 import { Tokens } from "tokens.slint";
 import { Ui, LyricWord } from "types.slint";
-import { Word } from "components.slint";
+import { Pill } from "components.slint";
 
 // One word of the current line. The sung part is the same word again, cut at the progress.
 component SungWord inherits Rectangle {
     in property <LyricWord> word;
     in property <length> size;
-    width: under.preferred-width + (root.word.space ? root.size * 0.24 : 0px);
-    height: root.size * 1.06;
+    width: under.preferred-width + (root.word.space ? root.size * 0.27 : 0px);
+    height: root.size * 1.3;
     // Slint cuts a text at its own box, and vowel signs of Indic scripts rise above it.
     property <length> room: root.size * 0.3;
     under := Text {
@@ -19,10 +19,9 @@ component SungWord inherits Rectangle {
         // The line is read as a whole.
         accessible-role: none;
         text: root.word.text;
-        font-family: Tokens.title-face;
-        font-weight: Tokens.title-weight;
+        font-weight: Tokens.bold;
         font-size: root.size;
-        color: root.word.state == 2 ? Tokens.white : Tokens.unsung;
+        color: root.word.state == 2 ? Tokens.room.ink : Tokens.room.soft;
     }
     if root.word.state == 1: Rectangle {
         clip: true;
@@ -37,68 +36,15 @@ component SungWord inherits Rectangle {
             vertical-alignment: center;
             accessible-role: none;
             text: root.word.text;
-            font-family: Tokens.title-face;
-            font-weight: Tokens.title-weight;
+            font-weight: Tokens.bold;
             font-size: root.size;
-            color: Tokens.white;
-        }
-    }
-}
-
-component CurrentLine inherits Rectangle {
-    in property <length> size;
-    in property <string> whole;
-    out property <length> needed: Ui.lyric-timing == 3 ? flow.preferred-height : plain.preferred-height;
-    // Grows out of the size of its neighbours, from the edge where reading starts.
-    property <float> grown: 0;
-    init => { root.grown = 1; }
-    animate grown { duration: Tokens.grow; easing: cubic-bezier(0.16, 1, 0.3, 1); }
-    accessible-role: text;
-    accessible-label: root.whole;
-    inner := Rectangle {
-        width: 100%;
-        height: 100%;
-        transform-scale: 0.55 + 0.45 * root.grown;
-        transform-origin: { x: Ui.lyric-rtl ? self.width : 0px, y: root.size * 0.5 };
-        // The fade belongs inside the scaling: Slint then keeps the line as one ready picture while it
-        // grows. The other way round it draws every letter anew for each size, 7 to 20 ms per picture.
-        Rectangle {
-            width: 100%;
-            height: 100%;
-            opacity: 0.35 + 0.65 * root.grown;
-            flow := FlexboxLayout {
-                x: 0;
-                y: 0;
-                width: 100%;
-                height: self.preferred-height;
-                visible: Ui.lyric-timing == 3;
-                flex-direction: Ui.lyric-rtl ? FlexboxLayoutDirection.row-reverse : FlexboxLayoutDirection.row;
-                flex-wrap: wrap;
-                for w in Ui.lyric-words: SungWord { word: w; size: root.size; }
-            }
-            plain := Text {
-                accessible-role: none;
-                x: 0;
-                y: root.size * -0.3;
-                width: 100%;
-                height: self.preferred-height + root.size * 0.6;
-                vertical-alignment: center;
-                visible: Ui.lyric-timing != 3;
-                text: Ui.lyric-timing == 3 ? "" : root.whole;
-                wrap: word-wrap;
-                font-family: Tokens.title-face;
-                font-weight: Tokens.title-weight;
-                font-size: root.size;
-                color: Tokens.white;
-            }
+            color: Tokens.room.ink;
         }
     }
 }
 
 export component LyricsView inherits Rectangle {
-    // 27 and 58 at the size of the concept; both shrink in small windows.
-    in property <length> large: 58px;
-    in property <length> small: 27px;
+    in property <length> size: 24px;
     property <bool> timed: Ui.lyric-timing >= 2;
     clip: true;
     property <length> column: root.width;
@@ -120,28 +66,28 @@ export component LyricsView inherits Rectangle {
 
         for line[i] in Ui.lyric-lines: Rectangle {
             property <bool> current: root.timed && i == Ui.lyric-current;
-            property <bool> away: Ui.following && root.timed && line.far;
+            property <bool> sings: self.current && Ui.lyric-timing == 3 && Ui.lyric-words.length > 0;
+            property <length> small-height: quiet.preferred-height;
+            property <length> big-height: self.small-height;
             y: line.y;
             width: root.width;
-            height: self.current ? big-height : quiet.preferred-height;
-            property <length> big-height: 60px;
-            opacity: self.away ? 0 : 1;
-            animate y { duration: Tokens.grow; easing: cubic-bezier(0.16, 1, 0.3, 1); enabled: Ui.following; }
-            animate opacity { duration: Tokens.grow; }
-            property <length> small-height: quiet.preferred-height;
+            height: self.sings ? self.big-height : self.small-height;
             changed small-height => { Ui.lyric-measured(i, self.small-height, false); }
             init => { Ui.lyric-measured(i, self.small-height, false); }
+            // Every line has the same size and place, sung or not: only its colour changes.
             quiet := Text {
                 x: 0;
-                y: root.small * -0.3;
+                y: root.size * -0.3;
                 width: 100%;
-                height: self.preferred-height + root.small * 0.6;
+                height: self.preferred-height + root.size * 0.6;
                 vertical-alignment: center;
-                visible: !parent.current;
+                visible: !parent.sings;
                 text: line.text;
                 wrap: word-wrap;
-                font-size: root.small;
-                color: !root.timed ? Tokens.white : touch.has-hover ? Tokens.white : Tokens.muted;
+                font-size: root.size;
+                font-weight: Tokens.bold;
+                color: !root.timed || parent.current || touch.has-hover ? Tokens.room.ink : Tokens.room.soft;
+                animate color { duration: Tokens.part; }
                 accessible-role: none;
             }
             if root.timed: Rectangle {
@@ -153,32 +99,38 @@ export component LyricsView inherits Rectangle {
                 accessible-role: text;
                 accessible-label: line.text;
             }
-            if self.current: CurrentLine {
+            if self.sings: Rectangle {
                 x: 0;
                 y: 0;
                 width: parent.width;
-                height: self.needed;
-                size: root.large;
-                whole: line.text;
-                property <length> reported: self.needed;
+                height: flow.preferred-height;
+                flow := FlexboxLayout {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: self.preferred-height;
+                    flex-direction: Ui.lyric-rtl ? FlexboxLayoutDirection.row-reverse : FlexboxLayoutDirection.row;
+                    flex-wrap: wrap;
+                    for w in Ui.lyric-words: SungWord { word: w; size: root.size; }
+                }
+                property <length> reported: self.height;
                 changed reported => { parent.big-height = self.reported; Ui.lyric-measured(i, self.reported, true); }
                 init => { parent.big-height = self.reported; Ui.lyric-measured(i, self.reported, true); }
             }
             touch := TouchArea {
                 y: -4px;
                 height: max(32px, parent.height + 8px);
-                enabled: root.timed && !parent.away;
+                enabled: root.timed;
                 mouse-cursor: pointer;
                 clicked => { Ui.lyric-jump(i); }
             }
         }
     }
-    if root.timed && !Ui.following: Rectangle {
+    if root.timed && !Ui.following: Pill {
         x: 0;
-        y: root.height - 48px;
-        width: back.width + 32px;
-        height: 40px;
-        background: Tokens.raised;
-        back := Word { label: "Back to now"; ink: Tokens.white; size: Tokens.body; clicked => { Ui.lyric-follow(); } }
+        y: root.height - 52px;
+        label: "Back to now";
+        strong: true;
+        clicked => { Ui.lyric-follow(); }
     }
 }

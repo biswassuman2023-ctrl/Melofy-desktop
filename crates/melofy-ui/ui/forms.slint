@@ -1,32 +1,28 @@
-import { Tokens, Tones } from "tokens.slint";
+import { Tokens } from "tokens.slint";
 import { Icon, Glyphs } from "icons.slint";
 import { Ui } from "types.slint";
-import { Press, Ring, Word, IconButton } from "components.slint";
+import { Press, Pill, Line } from "components.slint";
 
 // On or off. The knob is a circle, and its place says the same as the colour.
 export component Switch inherits Press {
-    p: Tokens.room;
-    width: 44px;
+    width: 48px;
     height: 32px;
-    round: true;
-    ring-gap: -2px;
+    ring-gap: -1px;
     checkable: true;
     accessible-role: switch;
     Rectangle {
-        width: 40px;
-        height: 22px;
-        border-radius: 11px;
+        width: 46px;
+        height: 28px;
+        border-radius: 14px;
         opacity: root.enabled ? 1 : 0.4;
-        background: root.checked ? root.p.select : root.hover ? root.p.raised2.mix(root.p.ink, 85%) : root.p.raised2;
-        border-width: root.checked ? 0px : 1px;
-        border-color: root.p.muted;
+        background: root.checked ? Tokens.room.primary : root.hover ? Tokens.room.soft : Tokens.room.line;
         animate background { duration: Tokens.tone; }
         Rectangle {
             x: root.checked ? 21px : 3px;
-            width: 16px;
-            height: 16px;
-            border-radius: 8px;
-            background: root.checked ? root.p.on-select : root.p.muted;
+            width: 22px;
+            height: 22px;
+            border-radius: 11px;
+            background: root.checked ? Tokens.room.on-primary : white;
             animate x { duration: Tokens.reduced ? 0ms : Tokens.fade; easing: ease-out; }
         }
     }
@@ -36,288 +32,141 @@ component Option inherits Press {
     in property <bool> chosen;
     in property <int> index;
     in property <int> count;
-    width: words.preferred-width + 28px;
+    width: words.preferred-width + 30px;
     height: 32px;
     ring-gap: -4px;
-    ring-ink: root.chosen ? root.p.on-select : root.p.ink;
+    ring-ink: root.chosen ? Tokens.room.on-primary : Tokens.room.ink;
     accessible-role: radio-button;
     accessible-checkable: true;
     accessible-checked: root.chosen;
     accessible-item-index: root.index;
     accessible-item-count: root.count;
-    background: root.chosen ? root.p.select : root.hover ? root.p.raised2 : transparent;
+    border-radius: 16px;
+    background: root.chosen ? Tokens.room.primary : root.hover ? Tokens.room.hover : transparent;
     animate background { duration: Tokens.tone; }
     words := Text {
         text: root.label;
         font-size: Tokens.label;
-        color: root.chosen ? root.p.on-select : root.hover ? root.p.ink : root.p.muted;
+        font-weight: root.chosen ? Tokens.strong : 400;
+        color: root.chosen ? Tokens.room.on-primary : root.hover ? Tokens.room.ink : Tokens.room.muted;
         opacity: root.enabled ? 1 : 0.45;
+        accessible-role: none;
     }
 }
 
-// One of a few. Square like everything that holds something.
+// One of a few, on one pill.
 export component Choice inherits Rectangle {
-    in property <Tones> p: Tokens.room;
     in property <string> label;
     in property <[string]> options;
     in property <int> chosen;
     in property <bool> enabled: true;
-    in property <int> pose;
     callback picked(int);
     width: line.preferred-width;
-    height: 32px;
-    background: root.p.raised;
+    height: 38px;
+    border-radius: 19px;
+    background: Tokens.room.field;
     accessible-role: radio-group;
     accessible-label: root.label;
     line := HorizontalLayout {
         width: self.preferred-width;
         x: 0;
+        padding: 3px;
         for option[i] in root.options: Option {
-            p: root.p;
             label: option;
             chosen: i == root.chosen;
             index: i;
             count: root.options.length;
             enabled: root.enabled;
-            pose: i == root.chosen ? root.pose : 0;
             clicked => { root.picked(i); }
         }
     }
 }
 
-// One line of text to type in, with a name that stays when something is written.
+// One line of text to type in.
 export component Field inherits Rectangle {
-    in property <Tones> p: Tokens.room;
-    in property <string> label;
     in property <string> hint;
-    in property <string> problem;
-    in property <bool> enabled: true;
-    in property <bool> secret: false;
-    // Only for the component sheet: 1 as under the pointer, 3 as with the focus.
-    in property <int> pose;
+    in property <string> glyph: Glyphs.search;
     in-out property <string> text <=> input.text;
     out property <bool> focused: input.has-focus;
     callback edited(string);
-    callback done();
     public function focus-field() { input.focus(); }
-    height: (root.label != "" ? 20px : 0px) + 40px + (root.problem != "" ? 24px : 0px);
-    if root.label != "": Text {
-        x: 0;
-        y: 0;
-        text: root.label;
-        font-size: Tokens.detail;
-        color: root.p.muted;
+    height: 40px;
+    border-radius: 20px;
+    background: input.has-focus ? Tokens.room.fill : touch.has-hover ? Tokens.room.hover : Tokens.room.field;
+    border-width: input.has-focus ? 2px : 0px;
+    border-color: Tokens.room.ink;
+    touch := TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+    Icon { x: 15px; glyph: root.glyph; side: 18px; ink: Tokens.room.muted; }
+    input := TextInput {
+        x: 43px;
+        width: parent.width - 58px;
+        height: 100%;
+        vertical-alignment: center;
+        single-line: true;
+        font-size: Tokens.body;
+        color: Tokens.room.ink;
+        selection-background-color: Tokens.room.primary;
+        selection-foreground-color: Tokens.room.on-primary;
+        accessible-role: text-input;
+        accessible-label: root.hint;
+        edited => { root.edited(self.text); }
     }
-    box := Rectangle {
-        y: root.label != "" ? 20px : 0px;
-        height: 40px;
-        background: root.p.raised;
-        opacity: root.enabled ? 1 : 0.45;
-        Rectangle {
-            y: parent.height - self.height;
-            height: 2px;
-            background: root.problem != "" ? root.p.now : input.has-focus || root.pose == 3 ? root.p.ink : touch.has-hover || root.pose == 1 ? root.p.muted : root.p.raised2;
-        }
-        touch := TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
-        input := TextInput {
-            x: 12px;
-            width: parent.width - 24px;
-            height: 100%;
-            enabled: root.enabled;
-            vertical-alignment: center;
-            single-line: true;
-            input-type: root.secret ? InputType.password : InputType.text;
-            font-size: Tokens.body;
-            color: root.p.ink;
-            selection-background-color: root.p.select;
-            selection-foreground-color: root.p.on-select;
-            accessible-role: text-input;
-            accessible-label: root.label != "" ? root.label : root.hint;
-            accessible-description: root.problem;
-            edited => { root.edited(self.text); }
-            accepted => { root.done(); }
-        }
-        if input.text == "": Text {
-            x: 12px;
-            height: 100%;
-            vertical-alignment: center;
-            text: root.hint;
-            font-size: Tokens.body;
-            color: root.p.muted;
-            accessible-role: none;
-        }
-    }
-    if root.problem != "": Text {
-        x: 0;
-        y: box.y + 45px;
-        text: root.problem;
-        font-size: Tokens.detail;
-        color: root.p.soft;
+    if input.text == "": Text {
+        x: 43px;
+        height: 100%;
+        vertical-alignment: center;
+        text: root.hint;
+        font-size: Tokens.body;
+        color: Tokens.room.muted;
+        accessible-role: none;
     }
 }
 
 // How far something is. Without a known end it says so with a still, broken line: nothing moves
 // for the sake of moving.
 export component Progress inherits Rectangle {
-    in property <Tones> p: Tokens.room;
     in property <float> value;
     in property <bool> known: true;
     in property <string> label;
     height: 3px;
-    background: root.p.raised2;
+    border-radius: 1.5px;
+    background: Tokens.room.line;
     accessible-role: progress-indicator;
     accessible-label: root.label;
     accessible-value: round(root.value * 100);
     accessible-value-maximum: 100;
-    if root.known: Rectangle { x: 0; width: parent.width * clamp(root.value, 0, 1); background: root.p.now; }
+    if root.known: Rectangle { x: 0; width: parent.width * clamp(root.value, 0, 1); border-radius: 1.5px; background: Tokens.room.ink; }
     if !root.known: Rectangle {
         clip: true;
-        for i in 12: Rectangle { x: parent.width * i / 12; width: parent.width / 24; background: root.p.now; }
+        for i in 12: Rectangle { x: parent.width * i / 12; width: parent.width / 24; background: Tokens.room.ink; }
     }
-}
-
-// A band of the equaliser: upright, with the middle as "no change".
-export component Band inherits Rectangle {
-    in property <Tones> p: Tokens.room;
-    in property <string> label;
-    in-out property <float> value;
-    in property <float> most: 12;
-    in property <int> pose;
-    in property <bool> enabled: true;
-    callback changed-to(float);
-    property <length> run: root.height - 60px;
-    function put(to: float) { root.value = clamp(round(to * 2) / 2, -root.most, root.most); root.changed-to(root.value); }
-    width: 44px;
-    accessible-role: slider;
-    accessible-label: root.label;
-    accessible-value: root.value;
-    accessible-value-minimum: -root.most;
-    accessible-value-maximum: root.most;
-    accessible-value-step: 0.5;
-    accessible-enabled: root.enabled;
-    accessible-action-increment => { root.put(root.value + 0.5); }
-    accessible-action-decrement => { root.put(root.value - 0.5); }
-    scope := FocusScope {
-        enabled: root.enabled;
-        focus-on-click: false;
-        focus-gained(reason) => { if (reason == FocusReason.tab-navigation) { Ui.keyboard = true; } }
-        key-pressed(event) => {
-            if (event.text == Key.UpArrow) { root.put(root.value + 0.5); return accept; }
-            if (event.text == Key.DownArrow) { root.put(root.value - 0.5); return accept; }
-            return reject;
-        }
-    }
-    Text {
-        y: 0;
-        text: (root.value > 0 ? "+" : root.value < 0 ? "−" : "") + abs(root.value);
-        font-size: Tokens.detail;
-        color: root.enabled && root.value != 0 ? root.p.ink : root.p.muted;
-        accessible-role: none;
-    }
-    line := Rectangle {
-        y: 28px;
-        width: 100%;
-        height: root.run;
-        opacity: root.enabled ? 1 : 0.4;
-        property <length> middle: self.height / 2;
-        property <length> at: self.middle * (1 - root.value / root.most);
-        Rectangle { width: 3px; height: 100%; background: root.p.raised2; }
-        Rectangle { y: parent.middle; width: 11px; height: 1px; background: root.p.muted; }
-        Rectangle { y: min(parent.at, parent.middle); width: 3px; height: abs(parent.at / 1px - parent.middle / 1px) * 1px; background: root.p.ink; }
-        Rectangle {
-            y: parent.at - self.height / 2;
-            width: touch.has-hover || touch.pressed ? 15px : 13px;
-            height: self.width;
-            border-radius: self.width / 2;
-            background: root.p.ink;
-        }
-        touch := TouchArea {
-            enabled: root.enabled;
-            mouse-cursor: pointer;
-            moved => { root.put((1 - self.mouse-y / parent.middle) * root.most); }
-            double-clicked => { root.put(0); }
-            pointer-event(event) => {
-                if (event.kind == PointerEventKind.down) { Ui.keyboard = false; root.put((1 - self.mouse-y / parent.middle) * root.most); }
-            }
-        }
-    }
-    Text {
-        y: root.height - 20px;
-        text: root.label;
-        font-size: Tokens.detail;
-        color: root.p.muted;
-        accessible-role: none;
-    }
-    Ring { width: 100%; height: 100%; shown: scope.has-focus || root.pose == 3; gap: -2px; ink: root.p.ink; }
 }
 
 // A music folder: what it is called, where it is, and whether its disk is there.
 export component FolderRow inherits Rectangle {
-    in property <Tones> p: Tokens.room;
     in property <string> name;
     in property <string> path;
     in property <bool> away;
     in property <string> action: "Forget";
     callback act();
-    height: 56px;
+    height: 60px;
     accessible-role: list-item;
     accessible-label: root.name + ", " + root.path + (root.away ? ", not connected" : "");
-    Rectangle { y: parent.height - 1px; height: 1px; background: root.p.raised2; }
-    Icon { x: 0; glyph: root.away ? Glyphs.away : Glyphs.folder; side: 22px; ink: root.away ? root.p.soft : root.p.muted; }
-    Text {
-        x: 36px;
-        y: 4px;
-        width: button.x - 52px;
-        height: 28px;
-        vertical-alignment: center;
-        text: root.name;
-        font-size: Tokens.body;
-        color: root.p.ink;
-        overflow: elide;
-        horizontal-alignment: left;
-    }
-    Text {
-        x: 36px;
-        y: 26px;
-        width: button.x - 52px;
-        height: 26px;
-        vertical-alignment: center;
+    Icon { x: 18px; glyph: root.away ? Glyphs.away : Glyphs.folder; side: 22px; ink: root.away ? Tokens.room.hot : Tokens.room.ink; }
+    Line { x: 56px; y: 9px; width: button.x - 72px; text: root.name; weight: Tokens.strong; }
+    Line {
+        x: 56px;
+        y: 31px;
+        width: button.x - 72px;
         text: root.away ? "Not connected. Its songs stay in the library." : root.path;
-        font-size: Tokens.detail;
-        color: root.away ? root.p.soft : root.p.muted;
-        overflow: elide;
-        horizontal-alignment: left;
+        size: Tokens.detail;
+        ink: Tokens.room.muted;
     }
-    button := Word {
-        p: root.p;
-        x: parent.width - self.width;
+    button := Pill {
+        x: parent.width - self.width - 12px;
         label: root.action;
         accessible-label: root.action + " " + root.name;
         clicked => { root.act(); }
-    }
-}
-
-// Where a song comes from. 0 this computer, 1 server, 2 server with a copy here, 3 server that cannot be reached.
-export component SourceLabel inherits Rectangle {
-    in property <Tones> p: Tokens.room;
-    in property <int> kind;
-    in property <string> name;
-    width: words.x + words.preferred-width;
-    height: 20px;
-    accessible-role: AccessibleRole.text;
-    accessible-label: words.text;
-    Icon {
-        x: 0;
-        side: 14px;
-        glyph: root.kind == 0 ? Glyphs.folder : root.kind == 2 ? Glyphs.kept : root.kind == 3 ? Glyphs.alert : Glyphs.server;
-        ink: root.kind == 3 ? root.p.soft : root.p.muted;
-    }
-    words := Text {
-        x: 20px;
-        text: root.kind == 0 ? "This computer" : root.kind == 2 ? root.name + ", kept here" : root.kind == 3 ? root.name + ", offline" : root.name;
-        font-size: Tokens.detail;
-        color: root.kind == 3 ? root.p.soft : root.p.muted;
-        accessible-role: none;
     }
 }
 
@@ -326,7 +175,7 @@ export component Logo inherits Rectangle {
     in property <length> side: 72px;
     width: root.side;
     height: root.side;
-    border-radius: root.side * 0.2;
+    border-radius: root.side * 0.24;
     background: Tokens.brand;
     accessible-role: image;
     accessible-label: "Melofy";

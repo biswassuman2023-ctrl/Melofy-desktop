@@ -221,23 +221,146 @@ impl Player for ClockPlayer {
     }
 }
 
-fn main() -> melofy_ui::Result<()> {
-    // The component sheet instead of the window: --sheet PAGE [--appearance light] [--size WxH] [--snapshot FILE]
-    if std::env::args().any(|arg| arg == "--sheet") {
-        return melofy_ui::run_sheet(
-            Arc::new(melofy_demo::DemoLibrary::new(None)),
-            melofy_ui::SheetOptions::from_args(std::env::args().skip(1))?,
-        );
+/// The generated library with a front page: shelves of its own songs and playlists.
+struct Shop {
+    demo: melofy_demo::DemoLibrary,
+    lists: Arc<[PlaylistId]>,
+}
+
+const HOME: u32 = 1 << 31;
+const SHELVES: [&str; 5] = ["Quick picks", "Listen again", "Mixed for you", "New releases for you", "Quiet evenings"];
+
+impl Shop {
+    fn new(demo: melofy_demo::DemoLibrary) -> Self {
+        let lists: Arc<[PlaylistId]> = demo.playlists("").iter().map(|id| PlaylistId(HOME + 100 + id.0)).collect();
+        Self { demo, lists }
     }
+
+    /// A shelf by its number, or a list of the generated library.
+    fn inside(id: PlaylistId) -> Result<usize, PlaylistId> {
+        match id.0.checked_sub(HOME) {
+            Some(number @ 1..100) => Ok(number as usize - 1),
+            Some(number @ 100..) => Err(PlaylistId(number - 100)),
+            _ => Err(id),
+        }
+    }
+}
+
+impl Library for Shop {
+    fn albums(&self, filter: &str, sort: Sort) -> Arc<[AlbumId]> {
+        self.demo.albums(filter, sort)
+    }
+    fn songs(&self, filter: &str, sort: Sort) -> Arc<[SongId]> {
+        self.demo.songs(filter, sort)
+    }
+    fn artists(&self, filter: &str) -> Arc<[ArtistId]> {
+        self.demo.artists(filter)
+    }
+    fn playlists(&self, filter: &str) -> Arc<[PlaylistId]> {
+        self.demo.playlists(filter)
+    }
+    fn album(&self, id: AlbumId) -> Option<Album> {
+        self.demo.album(id)
+    }
+    fn song(&self, id: SongId) -> Option<Song> {
+        self.demo.song(id)
+    }
+    fn artist(&self, id: ArtistId) -> Option<Artist> {
+        self.demo.artist(id)
+    }
+    fn playlist(&self, id: PlaylistId) -> Option<Playlist> {
+        match Self::inside(id) {
+            Ok(shelf) => Some(Playlist {
+                id,
+                title: (*SHELVES.get(shelf)?).into(),
+                songs: 0,
+                bands: Vec::new(),
+                covers: Vec::new(),
+                note: "".into(),
+            }),
+            Err(list) => Some(Playlist { id, ..self.demo.playlist(list)? }),
+        }
+    }
+    fn album_songs(&self, id: AlbumId) -> Arc<[SongId]> {
+        self.demo.album_songs(id)
+    }
+    fn playlist_songs(&self, id: PlaylistId) -> Arc<[SongId]> {
+        match Self::inside(id) {
+            Ok(0) => (0..12).filter_map(|at| self.demo.album_songs(AlbumId(at * 3 + 1)).get(1).copied()).collect(),
+            Ok(_) => Arc::default(),
+            Err(list) => self.demo.playlist_songs(list),
+        }
+    }
+    fn artist_albums(&self, id: ArtistId) -> Arc<[AlbumId]> {
+        self.demo.artist_albums(id)
+    }
+    fn cover(&self, id: AlbumId, side: u32) -> Option<Cover> {
+        self.demo.cover(id, side)
+    }
+    fn lyrics(&self, id: SongId) -> Option<Arc<Lyrics>> {
+        self.demo.lyrics(id)
+    }
+    fn file(&self, id: SongId) -> Option<std::path::PathBuf> {
+        self.demo.file(id)
+    }
+    fn online(&self) -> Option<&dyn Online> {
+        Some(self)
+    }
+}
+
+impl Online for Shop {
+    fn name(&self) -> &str {
+        "YouTube Music"
+    }
+    fn home(&self) -> PlaylistId {
+        PlaylistId(HOME)
+    }
+    fn find(&self, _: &str) -> PlaylistId {
+        PlaylistId(HOME + 1)
+    }
+    fn find_songs(&self, _: &str) -> PlaylistId {
+        PlaylistId(HOME + 1)
+    }
+    fn radio(&self, _: SongId) -> Option<PlaylistId> {
+        None
+    }
+    fn lists(&self, id: PlaylistId) -> Arc<[PlaylistId]> {
+        match id.0.wrapping_sub(HOME) {
+            0 => (1..=SHELVES.len() as u32).map(|shelf| PlaylistId(HOME + shelf)).collect(),
+            shelf @ 2..100 => {
+                let mut lists = self.lists.to_vec();
+                let from = (shelf as usize * 3) % lists.len();
+                lists.rotate_left(from);
+                lists.truncate(8);
+                lists.into()
+            }
+            _ => Arc::default(),
+        }
+    }
+    fn state(&self, _: PlaylistId) -> ListState {
+        ListState::Ready
+    }
+    fn is_search(&self, _: PlaylistId) -> bool {
+        false
+    }
+    fn reload(&self, _: PlaylistId) {}
+    fn problem(&self, _: SongId) -> Option<Problem> {
+        None
+    }
+}
+
+fn main() -> melofy_ui::Result<()> {
     let (options, rest) = melofy_ui::Options::from_args(std::env::args().skip(1))?;
     if rest.iter().any(|arg| arg == "--help") {
         println!(
-            "{}\n  --paused | --stopped     state of the player at the start\n  --still                  time does not pass",
+            "{}\n  --paused | --stopped     state of the player at the start\n  --still                  time does not pass\n  --online                 with a front page, as from an online service",
             melofy_ui::Options::HELP
         );
         return Ok(());
     }
-    let library: Arc<dyn Library> = Arc::new(melofy_demo::DemoLibrary::new(None));
+    let demo = melofy_demo::DemoLibrary::new(None);
+    let library: Arc<dyn Library> =
+        if rest.iter().any(|arg| arg == "--online") { Arc::new(Shop::new(demo)) } else { Arc::new(demo) };
     let player = ClockPlayer::new(library.clone());
     player.inner.lock().unwrap().still = rest.iter().any(|arg| arg == "--still");
     if !rest.iter().any(|arg| arg == "--stopped") {

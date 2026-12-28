@@ -5,11 +5,12 @@ use std::rc::Rc;
 
 use std::time::Duration;
 
-use melofy_api::{AlbumId, AlbumView, Appearance, ArtistId, Command, ListState, PlaylistId, SongId, Sort};
-use slint::{Color, SharedString, TimerMode, VecModel};
+use melofy_api::{AlbumId, Appearance, ArtistId, Command, ListState, MenuPlace, PlaylistId, Side, SongId, Sort};
+use slint::{Model, SharedString, TimerMode, VecModel};
 
 use crate::app::App;
-use crate::collection::{Page, colour, list_note};
+use crate::art::{Art, Asker, Size};
+use crate::collection::{Page, list_note, plate};
 use crate::menus::Action;
 use crate::worker::{Found, Ids, Job};
 use crate::{FindLine, Ui, text};
@@ -18,8 +19,8 @@ use crate::{FindLine, Ui, text};
 const EACH: usize = 5;
 /// Typing rests when no letter comes for this long.
 const TYPING: Duration = Duration::from_millis(350);
-const HEADING: f32 = 36.0;
-const LINE: f32 = 40.0;
+const HEADING: f32 = 44.0;
+const LINE: f32 = 52.0;
 
 /// What a line does.
 #[derive(Clone, Debug)]
@@ -39,6 +40,9 @@ pub enum Pick {
 pub struct SearchState {
     serial: u64,
     picks: Vec<Pick>,
+    lines: Rc<VecModel<FindLine>>,
+    /// The picture of each line.
+    arts: Vec<Option<Art>>,
     cursor: usize,
     query: String,
     local: Found,
@@ -67,6 +71,7 @@ impl App {
     pub fn wire_search(self: &Rc<Self>, ui: &Ui) {
         let open = self.on(|app, ()| app.open_search(None));
         ui.on_open_search(move || open(()));
+        ui.set_found(slint::ModelRc::from(self.search.borrow().lines.clone()));
         let close = self.on(|app, ()| app.close_search());
         ui.on_close_search(move || close(()));
         ui.on_query_edited(self.on(|app, query: SharedString| app.look_up(&query)));
@@ -78,28 +83,28 @@ impl App {
 
     fn commands(&self) -> Vec<Known> {
         let known = |name, keys, also, action| Known { name, keys, also, action };
-        let covers = self.settings.borrow().album_view == AlbumView::Covers;
         let online = self.library.online().is_some();
         let mut all = vec![
             known("Albums", "Ctrl+1", "go place", Action::Go(Page::Albums)),
             known("Songs", "Ctrl+2", "go place tracks", Action::Go(Page::Songs)),
             known("Artists", "Ctrl+3", "go place", Action::Go(Page::Artists)),
             known("Playlists", "Ctrl+4", "go place", Action::Go(Page::Playlists)),
-            known("YouTube Music", "Ctrl+5", "go place online streaming home", Action::Go(Page::Online)),
+            known("Home", "Ctrl+5", "go place online streaming youtube music", Action::Go(Page::Online)),
             known("Settings", "Ctrl+,", "go place options preferences", Action::Go(Page::Settings)),
             known("Play or pause", "Space", "stop start", Action::Send(Command::TogglePlay)),
             known("Next song", "Ctrl+→", "skip", Action::Send(Command::Next)),
             known("Previous song", "Ctrl+←", "back", Action::Send(Command::Previous)),
             known("Shuffle", "", "random order", Action::Shuffle),
-            known("Queue", "Ctrl+J", "next upcoming", Action::Queue),
-            known("Full Stage", "F11", "lyrics cover screen", Action::Full),
-            known("Compact window", "Ctrl+Shift+M", "mini small", Action::Compact),
+            known("Up next", "Ctrl+J", "queue upcoming", Action::Side(Side::Queue)),
+            known("Lyrics", "Ctrl+L", "words text sing", Action::Side(Side::Lyrics)),
+            known("Full player", "F11", "lyrics cover screen", Action::Full),
+            known("Mini player", "Ctrl+Shift+M", "compact small window", Action::Compact),
         ];
         all.retain(|command| online || !matches!(command.action, Action::Go(Page::Online)));
-        all.push(if covers {
-            known("Show albums as spines", "", "view list", Action::View)
+        all.push(if self.settings.borrow().menu == MenuPlace::Left {
+            known("Let the menu float", "", "main top place floating", Action::Menu(MenuPlace::Floating))
         } else {
-            known("Show albums as covers", "", "view grid pictures", Action::View)
+            known("Menu at the left", "", "main side rail place", Action::Menu(MenuPlace::Left))
         });
         all.push(known("Dark colours", "", "appearance theme mode night", Action::Look(Appearance::Dark)));
         all.push(known("Light colours", "", "appearance theme mode day", Action::Look(Appearance::Light)));
@@ -115,10 +120,14 @@ impl App {
         all
     }
 
-    /// Opens the search. A first letter comes from typing in the Collection.
+    /// Opens the search. A first letter comes from typing in the list.
     pub fn open_search(self: &Rc<Self>, first: Option<&str>) {
         let ui = self.ui();
+        self.close_drawer();
         ui.set_list_focused(false);
+        if ui.get_searching() && first.is_none() {
+            return self.window.invoke_focus_search(-1);
+        }
         if let Some(first) = first {
             ui.set_query(first.into());
         }
@@ -137,7 +146,11 @@ impl App {
     }
 
     pub fn leave_search(&self) {
-        self.search.borrow_mut().serial += 1;
+        let mut search = self.search.borrow_mut();
+        search.serial += 1;
+        search.arts.clear();
+        search.lines.set_vec(Vec::new());
+        drop(search);
         self.ui().set_searching(false);
         self.ui().set_query(SharedString::new());
     }
@@ -196,9 +209,10 @@ impl App {
             (search.query.clone(), search.local.clone(), search.online, (search.cursor, search.online_end))
         };
         let query = query.as_str();
-        let (mut lines, mut picks, mut y) = (Vec::new(), Vec::new(), 0.0);
+        let (mut lines, mut picks, mut arts, mut y) = (Vec::new(), Vec::new(), Vec::new(), 0.0);
         let number = Cell::new(0);
         let mut push = |line: FindLine, pick: Pick| {
+            arts.push(self.art_of(&pick));
             let height = if line.kind == 0 { HEADING } else { LINE };
             lines.push(FindLine { y, ..line });
             picks.push(pick);
@@ -221,7 +235,7 @@ impl App {
                     title: album.title.as_ref().into(),
                     note: album.artist.as_ref().into(),
                     more: text::number(album.year),
-                    fill: colour(album.spine),
+                    fill: self.fill_of(album.id),
                     playable: true,
                     ..FindLine::default()
                 };
@@ -238,6 +252,7 @@ impl App {
                 let line = FindLine {
                     kind: 4,
                     title: song.title.as_ref().into(),
+                    fill: self.fill_of(song.album),
                     note: slint::format!("{}, {}", song.artist, song.album_title),
                     more: text::clock(song.length).into(),
                     ..FindLine::default()
@@ -273,7 +288,7 @@ impl App {
                     kind: 5,
                     title: list.title.as_ref().into(),
                     more: text::count(list.songs as usize, "song", "songs").into(),
-                    fill: list.bands.first().map_or(Color::default(), |band| colour(*band)),
+                    fill: plate(list.bands.first()).0,
                     playable: true,
                     ..FindLine::default()
                 };
@@ -296,6 +311,7 @@ impl App {
                 let line = FindLine {
                     kind: 4,
                     title: song.title.as_ref().into(),
+                    fill: self.fill_of(song.album),
                     note: song.artist.as_ref().into(),
                     more: if song.length.is_zero() { "".into() } else { text::clock(song.length).into() },
                     ..FindLine::default()
@@ -310,7 +326,7 @@ impl App {
                     kind: 5,
                     title: list.title.as_ref().into(),
                     more: list_note(&list).into(),
-                    fill: list.bands.first().map_or(Color::default(), |band| colour(*band)),
+                    fill: plate(list.bands.first()).0,
                     playable: true,
                     ..FindLine::default()
                 };
@@ -342,12 +358,39 @@ impl App {
             SharedString::new()
         });
         ui.set_found_height(y + 24.0);
-        ui.set_found(slint::ModelRc::new(VecModel::from(lines)));
         let mut search = self.search.borrow_mut();
-        search.picks = picks;
+        search.lines.set_vec(lines);
+        (search.picks, search.arts) = (picks, arts);
         search.online_end = online_end;
         search.cursor = cursor.unwrap_or(0);
         ui.set_found_cursor(cursor.map_or(-1, |at| at as i32));
+        drop(search);
+        self.fill_found();
+    }
+
+    fn art_of(&self, pick: &Pick) -> Option<Art> {
+        match pick {
+            Pick::Album(album) => Some(Art::One(*album)),
+            Pick::Song(song) => self.library.song(*song).map(|song| Art::One(song.album)),
+            Pick::Artist(artist) => self.artist_art(*artist),
+            Pick::Playlist(list) => self.library.playlist(*list).as_ref().and_then(Art::of_list),
+            _ => None,
+        }
+    }
+
+    /// Puts the covers that are there into the results, and asks for the others.
+    pub fn fill_found(&self) {
+        let search = self.search.borrow();
+        let mut pictures = self.art.borrow_mut();
+        let mut missing = Vec::new();
+        for (at, art) in search.arts.iter().enumerate().filter(|(_, art)| art.is_some()) {
+            let cover = pictures.find(Size::Thumb, *art, &mut missing);
+            if let Some(mut line) = search.lines.row_data(at).filter(|line| line.cover != cover) {
+                line.cover = cover;
+                search.lines.set_row_data(at, line);
+            }
+        }
+        pictures.ask(Asker::Search, Size::Thumb, missing);
     }
 
     pub fn found_move(&self, step: i32) {
@@ -431,8 +474,8 @@ mod tests {
 
     #[test]
     fn beginnings_of_words_are_enough() {
-        assert!(fits("al cov", "Show albums as covers"));
+        assert!(fits("me fl", "Let the menu float"));
         assert!(fits("", "anything"));
-        assert!(!fits("bums", "Show albums as covers"));
+        assert!(!fits("loat", "Let the menu float"));
     }
 }

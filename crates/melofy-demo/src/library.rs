@@ -297,17 +297,20 @@ impl Library for DemoLibrary {
 
     fn playlist(&self, id: PlaylistId) -> Option<Playlist> {
         let list = self.playlists.get(id.0 as usize)?;
-        let mut bands: Vec<Rgb> = Vec::with_capacity(4);
+        let (mut bands, mut covers) = (Vec::<Rgb>::with_capacity(4), Vec::with_capacity(4));
         for song in list.songs.iter() {
-            let spine = self.albums[self.album_of(song.0)].spine;
+            let album = self.album_of(song.0);
+            let spine = self.albums[album].spine;
             if !bands.contains(&spine) {
                 bands.push(spine);
+                covers.push(AlbumId(album as u32));
             }
             if bands.len() == 4 {
                 break;
             }
         }
-        Some(Playlist { id, title: Arc::from(list.title), songs: list.songs.len() as u32, bands, note: Arc::default() })
+        let (title, songs) = (Arc::from(list.title), list.songs.len() as u32);
+        Some(Playlist { id, title, songs, bands, covers, note: Arc::default() })
     }
 
     fn album_songs(&self, id: AlbumId) -> Arc<[SongId]> {

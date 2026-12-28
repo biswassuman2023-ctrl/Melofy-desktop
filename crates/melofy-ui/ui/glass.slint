@@ -1,0 +1,52 @@
+import { Tokens } from "tokens.slint";
+import { Ui } from "types.slint";
+
+// What lies behind all glass: the playing cover, enlarged and blurred once for each song
+// (src/backdrop.rs). The window only stretches that small picture; nothing is blurred while it runs.
+export component Backdrop inherits Rectangle {
+    property <float> shown: 1;
+    property <int> serial: Ui.backdrop-serial;
+    property <bool> fading: false;
+    changed serial => {
+        root.fading = false;
+        root.shown = 0;
+        root.fading = true;
+        root.shown = 1;
+    }
+    animate shown { duration: Tokens.slide; easing: ease-in-out; enabled: root.fading; }
+    if root.shown < 1: Image {
+        width: 100%;
+        height: 100%;
+        source: Ui.old-backdrop;
+        image-fit: cover;
+        accessible-role: none;
+    }
+    Image {
+        width: 100%;
+        height: 100%;
+        source: Ui.backdrop;
+        image-fit: cover;
+        opacity: root.shown;
+        accessible-role: none;
+    }
+}
+
+// A panel of frosted glass.
+export component Glass inherits Rectangle {
+    in property <length> corner: Tokens.round;
+    border-radius: root.corner;
+    background: @linear-gradient(160deg, Tokens.room.glass-top 0%, Tokens.room.glass-bottom 100%);
+    border-width: 1px;
+    border-color: Tokens.room.edge;
+}
+
+// Over other text: solid, with a shadow.
+export component Popover inherits Rectangle {
+    border-radius: Tokens.round-pop;
+    background: Tokens.room.pop;
+    border-width: 1px;
+    border-color: Tokens.room.edge;
+    drop-shadow-blur: 40px;
+    drop-shadow-offset-y: 12px;
+    drop-shadow-color: Tokens.room.shadow;
+}

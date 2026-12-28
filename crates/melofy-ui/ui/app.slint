@@ -1,25 +1,26 @@
 import { Tokens } from "tokens.slint";
 import { Icon, Glyphs } from "icons.slint";
-import { Press } from "components.slint";
-import { Ui } from "types.slint";
-import { Stage } from "stage.slint";
+import { Press, Line } from "components.slint";
+import { Ui, Area } from "types.slint";
+import { Backdrop, Glass, Popover } from "glass.slint";
+import { MenuRail, MenuPill, MenuDrawer, MenuPanel } from "nav.slint";
 import { Collection } from "collection.slint";
-import { QueuePanel, MenuLayer, Notice } from "overlay.slint";
+import { SidePanel } from "side.slint";
+import { PlayerBar, FullPlayer, PlayerCover, VolumePanel } from "player.slint";
+import { MenuLayer, Notice } from "overlay.slint";
 import { CompactWindow } from "compact.slint";
-import { SheetWindow } from "sheet.slint";
 
-export { Tokens, Ui, CompactWindow, SheetWindow }
+export { Tokens, Ui, CompactWindow }
 
 component FrameButton inherits Press {
     in property <string> glyph;
     in property <int> number;
-    p: Ui.full ? Tokens.night : Tokens.room;
     property <bool> under: Ui.frame-hover == root.number;
     width: 44px;
-    height: 36px;
+    height: 34px;
     clicked => { Ui.frame-press(root.number); }
-    Rectangle { background: root.under ? (root.number == 3 ? root.p.select : root.p.raised2) : transparent; }
-    Icon { glyph: root.glyph; side: 18px; line: 1.4; ink: !root.under ? root.p.muted : root.number == 3 ? root.p.on-select : root.p.ink; }
+    Rectangle { border-radius: 12px; background: !root.under ? transparent : root.number == 3 ? Tokens.room.hot : Tokens.room.fill; }
+    Icon { glyph: root.glyph; side: 17px; line: 1.4; ink: root.under && root.number == 3 ? Tokens.room.pop : Tokens.room.ink; }
 }
 
 export component AppWindow inherits Window {
@@ -28,31 +29,54 @@ export component AppWindow inherits Window {
     preferred-height: 800px;
     min-width: 480px;
     min-height: 560px;
-    background: Tokens.room.ground;
-    default-font-family: Tokens.text-face;
+    background: Tokens.room.pop;
+    default-font-family: Tokens.face;
     default-font-size: Tokens.body;
     forward-focus: scope;
 
-    // Strip below 900 wide, otherwise a column of 36 % that the user can drag.
-    property <bool> strip: root.width < 900px;
-    out property <length> column: clamp(Ui.column-width > 0px ? Ui.column-width : root.width * 0.36, 340px, 560px);
-    // The place of the cover of album panels, for the slide into the Stage.
-    out property <length> list-x: collection.x + (collection.width < 640px ? 24px : 32px);
-    out property <length> progress-width: stage.bar-w;
-    out property <length> list-y: collection.y + (Ui.place == 1 ? 136px : 104px);
+    // Places of the panels. The window buttons stand on the background, above the panel at the right.
+    out property <length> bar-side: bar.cover-side;
+    property <length> gap: root.width < 900px ? 10px : 16px;
+    property <bool> left: !Ui.menu-floating;
+    property <length> rail-w: root.width < 900px ? 58px : 78px;
+    property <bool> beside: Ui.lyrics-open || Ui.queue-open;
+    property <bool> docked: root.width >= 1080px;
+    property <length> side-w: root.docked ? clamp(root.width * 0.25, 316px, 380px) : min(360px, root.width - 2 * root.gap);
+    property <bool> open-side: root.docked && root.beside;
+    property <length> below: root.height - 88px - 2 * root.gap;
+    property <length> page-x: root.left ? root.gap * 2 + root.rail-w : root.gap;
+    property <length> page-y: !root.left ? root.gap + 54px + 12px : root.open-side ? root.gap : 44px;
+    property <length> page-w: root.width - root.page-x - root.gap - (root.open-side ? root.side-w + root.gap : 0px);
+    property <length> side-y: root.left ? 44px : root.page-y;
 
-    // For the frame: left edge of the buttons, and the free part of the header.
-    out property <length> frame-x: root.width - 132px - (collection.width < 640px ? 24px : 32px) + 13px;
-    out property <length> drag-x: Ui.full ? 0px : collection.x + (collection.width < 640px ? 330px : 360px);
-    out property <length> cover-right: min(stage.cover-w, root.frame-x);
-    changed cover-right => { Ui.frame-layout(); }
-    changed frame-x => { Ui.frame-layout(); }
-    changed drag-x => { Ui.frame-layout(); }
+    out property <length> list-x: page.x + page.margin;
+    out property <length> list-y: page.y + page.top;
+    out property <length> progress-width: Ui.full ? full.line-w : bar.line-w;
+    out property <length> bar-y: bar.y;
+    // Left edge of the docked panel, or beyond the window.
+    out property <length> side-x: root.open-side ? root.width - root.gap - root.side-w : root.width + 1px;
 
-    public function focus-search(bytes: int) { collection.focus-search(bytes); }
-    public function focus-setting() { collection.focus-setting(); }
-    public function focus-list() { collection.focus-list(); }
+    // For the frame: left edge of the buttons, and the free parts of the header.
+    out property <length> frame-x: root.width - 132px - 8px;
+    out property <Area> drag-a: Ui.full ? { x: 64px, y: 0px, width: root.frame-x - 64px, height: 44px }
+        : { x: 0px, y: 0px, width: root.frame-x, height: root.left ? (root.open-side ? root.gap : 0px) : root.gap };
+    out property <Area> drag-b: Ui.full ? { x: 0px, y: 0px, width: 0px, height: 0px }
+        : !root.left ? { x: 0px, y: 0px, width: pill.x, height: root.page-y - 4px }
+        : root.open-side ? { x: root.side-x, y: 0px, width: max(0px, root.frame-x - root.side-x), height: 44px }
+        : { x: root.page-x, y: 0px, width: max(0px, root.frame-x - root.page-x), height: 44px };
+    out property <Area> drag-c: Ui.full || root.left ? { x: 0px, y: 0px, width: 0px, height: 0px }
+        : { x: pill.x + pill.width, y: 0px, width: max(0px, root.frame-x - pill.x - pill.width), height: 44px };
+    changed drag-a => { Ui.frame-layout(); }
+    changed drag-b => { Ui.frame-layout(); }
+    changed drag-c => { Ui.frame-layout(); }
+
+    public function focus-search(bytes: int) { page.focus-search(bytes); }
+    public function focus-setting() { page.focus-setting(); }
+    public function focus-list() { page.focus-list(); }
     public function focus-window() { scope.focus(); }
+
+    property <float> open: Ui.full ? 1 : 0;
+    animate open { duration: Tokens.morph; easing: cubic-bezier(0.16, 1, 0.3, 1); }
 
     scope := FocusScope {
         focus-on-tab-navigation: false;
@@ -61,40 +85,90 @@ export component AppWindow inherits Window {
             return Ui.key(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt) ? accept : reject;
         }
 
-        collection := Collection {
-            x: root.strip ? 0px : root.column;
-            y: 0;
-            width: root.width - self.x;
-            height: root.height - (root.strip ? 88px : 0px);
-            visible: !Ui.full || Ui.morphing;
+        Backdrop { }
+        // ---- The page and what stands around it --------------------------------------------------
+        rail := MenuRail {
+            visible: !Ui.full && root.left;
+            x: root.gap;
+            y: root.gap;
+            width: root.rail-w;
+            height: root.below - root.gap;
         }
-        stage := Stage {
+        page := Collection {
+            visible: !Ui.full;
+            x: root.page-x;
+            y: root.page-y;
+            width: root.page-w;
+            height: root.below - root.page-y;
+        }
+        if root.open-side && !Ui.full: Glass {
+            x: root.side-x;
+            y: root.side-y;
+            width: root.side-w;
+            height: root.below - root.side-y;
+            SidePanel { }
+        }
+        pill := MenuPill {
+            visible: !Ui.full && !root.left;
+            slim: root.width < 900px;
+            x: max(root.gap, min((root.width - self.width) / 2, root.frame-x - self.width - 8px));
+            y: root.gap;
+        }
+        bar := PlayerBar {
+            visible: !Ui.full;
+            x: root.gap;
+            y: root.height - 88px - root.gap;
+            width: root.width - 2 * root.gap;
+        }
+        full := FullPlayer {
+            visible: Ui.full;
+            open: root.open;
             width: root.width;
             height: root.height;
-            strip: root.strip;
-            column: root.column;
         }
-        // The edge between Stage and Collection.
-        if !root.strip && !Ui.full: TouchArea {
-            x: root.column - 4px;
-            width: 8px;
-            mouse-cursor: ew-resize;
-            moved => { Ui.resize-column(clamp(self.x + self.mouse-x + 0px, 340px, 560px)); }
-            double-clicked => { Ui.resize-column(0px); Ui.column-done(); }
-            pointer-event(event) => { if (event.kind == PointerEventKind.up) { Ui.column-done(); } }
-            Rectangle {
-                x: 3px;
-                width: 2px;
-                background: parent.has-hover || parent.pressed ? Tokens.room.ink : transparent;
-            }
+        PlayerCover {
+            visible: Ui.has-song;
+            open: root.open;
+            bar-x: bar.x + bar.cover-x;
+            bar-y: bar.y + bar.cover-y;
+            bar-side: bar.cover-side;
+            full-x: full.cover-x;
+            full-y: full.cover-y;
+            full-side: full.cover-side;
         }
-        // Seen above every size of the Stage.
+
+        // ---- Over the page -----------------------------------------------------------------------
+        if !root.docked && root.beside && !Ui.full: Popover {
+            x: root.width - self.width - root.gap;
+            y: 44px;
+            width: root.side-w;
+            height: root.below - 44px;
+            border-radius: Tokens.round;
+            SidePanel { over: true; }
+        }
+        if Ui.drawer && !Ui.full: TouchArea { clicked => { Ui.toggle-drawer(); } scroll-event(event) => { return accept; } }
+        if Ui.drawer && root.left && !Ui.full: MenuDrawer {
+            x: rail.x;
+            y: rail.y;
+            width: min(292px, root.width - 2 * root.gap);
+            height: rail.height;
+        }
+        if Ui.drawer && !root.left && !Ui.full: MenuPanel {
+            narrow: root.width < 780px;
+            x: clamp(pill.x + pill.width / 2 - self.width / 2, root.gap, max(root.gap, root.width - self.width - root.gap));
+            y: pill.y + pill.height + 8px;
+        }
+        if bar.volume-open || full.volume-open: TouchArea { clicked => { bar.volume-open = false; full.volume-open = false; } }
+        if bar.volume-open && !Ui.full: VolumePanel { x: bar.x + bar.volume-x - 7px; y: bar.y - self.height - 6px; }
+        if full.volume-open && Ui.full: VolumePanel { x: full.volume-x; y: full.volume-y - self.height; }
+
         if Ui.own-frame: Rectangle {
             x: root.frame-x;
-            y: 13px;
+            y: 5px;
             width: 132px;
-            height: 36px;
-            background: Ui.full && root.strip ? Tokens.stage.with-alpha(80%) : transparent;
+            height: 34px;
+            // Without the glass the signs would be lost on a dark cover.
+            if !Ui.full: Glass { corner: 17px; }
             FrameButton { x: 0; number: 1; glyph: Glyphs.minimise; label: "Minimise"; }
             FrameButton {
                 x: 44px;
@@ -104,37 +178,28 @@ export component AppWindow inherits Window {
             }
             FrameButton { x: 88px; number: 3; glyph: Glyphs.close; label: "Close"; }
         }
-        if Ui.queue-open: QueuePanel {
-            x: root.width - self.width;
-            y: 60px;
-            width: min(380px, root.width);
-            height: root.height - 60px - (root.strip && !Ui.full ? 88px : 0px);
-        }
         if Ui.notice != "": Notice {
-            // Beside the queue where there is room, over everything where there is none.
-            property <length> left: Ui.full ? 0px : collection.x;
-            property <length> free: root.width - self.left - (Ui.queue-open && !root.strip ? 380px : 0px);
-            x: self.left + (self.free - self.width) / 2;
-            y: Ui.full ? 20px : collection.height - self.height - 20px;
+            property <length> from: Ui.full ? 0px : root.page-x;
+            property <length> free: Ui.full ? root.width : root.page-w;
+            x: self.from + (self.free - self.width) / 2;
+            y: Ui.full ? 48px : root.below - self.height - 16px;
             parent-width: self.free;
         }
-        // What is being dragged to the Stage.
-        if Ui.drag-title != "": Rectangle {
-            property <bool> over: root.strip ? Ui.drag-y > root.height - 88px : Ui.drag-x < root.column;
+        // What is being dragged to the player.
+        if Ui.drag-title != "": Popover {
+            property <bool> over: Ui.drag-y > bar.y || Ui.drag-x > root.side-x;
             x: Ui.drag-x + 12px;
             y: Ui.drag-y + 8px;
-            width: min(320px, tag.preferred-width + 32px);
-            height: 36px;
-            background: self.over ? Tokens.room.ink : Tokens.room.raised2;
-            tag := Text {
+            width: min(320px, tag.wanted + 34px);
+            height: 38px;
+            border-radius: 19px;
+            background: self.over ? Tokens.room.primary : Tokens.room.pop;
+            tag := Line {
                 x: 16px;
                 width: parent.width - 32px;
-                height: 100%;
-                vertical-alignment: center;
                 text: parent.over ? "Play next: " + Ui.drag-title : Ui.drag-title;
-                font-size: Tokens.label;
-                color: parent.over ? Tokens.room.ground : Tokens.room.ink;
-                overflow: elide;
+                size: Tokens.label;
+                ink: parent.over ? Tokens.room.on-primary : Tokens.room.ink;
             }
         }
         if Ui.menu-open: MenuLayer { width: root.width; height: root.height; }

@@ -1,4 +1,4 @@
-import { Tokens, Tones } from "tokens.slint";
+import { Tokens } from "tokens.slint";
 import { Icon } from "icons.slint";
 import { Ui } from "types.slint";
 
@@ -6,8 +6,8 @@ import { Ui } from "types.slint";
 export component Ring inherits Rectangle {
     in property <bool> shown;
     in property <length> gap: 2px;
-    in property <bool> round: false;
-    in property <color> ink: Tokens.white;
+    in property <length> corner: Tokens.round-row;
+    in property <color> ink: Tokens.room.ink;
     if root.shown && Ui.keyboard: Rectangle {
         x: -root.gap - 2px;
         y: -root.gap - 2px;
@@ -15,28 +15,26 @@ export component Ring inherits Rectangle {
         height: root.height + 2 * root.gap + 4px;
         border-width: 2px;
         border-color: root.ink;
-        border-radius: root.round ? self.height / 2 : 0px;
+        border-radius: min(self.height / 2, root.corner + root.gap + 2px);
     }
 }
 
 // Focus, pointer, keys and accessibility of everything that can be pressed.
 export component Press inherits Rectangle {
-    in property <Tones> p: Tokens.night;
     in property <string> label;
     in property <bool> enabled: true;
-    in property <bool> round: false;
-    // Only for the component sheet: 1 as under the pointer, 2 as pressed, 3 as with the focus.
-    in property <int> pose;
-    in property <color> ring-ink: root.p.ink;
+    in property <length> corner: root.height / 2;
+    in property <color> ring-ink: Tokens.room.ink;
     in property <length> ring-gap: 0px;
     in property <bool> checkable: false;
     in property <bool> checked: false;
-    out property <bool> hover: touch.has-hover || root.pose == 1;
-    out property <bool> down: touch.pressed || root.pose == 2;
-    out property <bool> focused: scope.has-focus || root.pose == 3;
+    out property <bool> hover: touch.has-hover;
+    out property <bool> down: touch.pressed;
+    out property <bool> focused: scope.has-focus;
     callback clicked();
     callback wheel(length);
     callback keyed(string) -> bool;
+    public function take-focus() { scope.focus(); }
     accessible-role: button;
     accessible-label: root.label;
     accessible-enabled: root.enabled;
@@ -60,65 +58,96 @@ export component Press inherits Rectangle {
         }
     }
     @children
-    Ring { width: 100%; height: 100%; shown: root.focused; gap: root.ring-gap; round: root.round; ink: root.ring-ink; }
+    Ring { width: 100%; height: 100%; shown: root.focused; gap: root.ring-gap; corner: root.corner; ink: root.ring-ink; }
 }
 
 export component IconButton inherits Press {
     in property <string> glyph;
-    in property <length> side: 24px;
-    in property <color> ink: root.p.ink;
+    in property <length> side: 22px;
+    in property <color> ink: Tokens.room.ink;
     in property <bool> solid: false;
     // A small dot under the symbol: colour is never the only sign of "on".
     in property <bool> dot: false;
-    width: 36px;
-    height: 36px;
-    round: true;
+    width: 38px;
+    height: 38px;
     Rectangle {
         border-radius: self.height / 2;
-        background: root.down ? root.p.select : root.hover ? root.p.raised2 : transparent;
+        background: root.down ? Tokens.room.fill : root.hover ? Tokens.room.hover : transparent;
         animate background { duration: Tokens.tone; }
     }
-    Icon {
-        glyph: root.glyph;
-        side: root.side;
-        ink: root.down ? root.p.on-select : root.ink;
-        solid: root.solid;
-        opacity: root.enabled ? 1 : 0.4;
-    }
+    Icon { glyph: root.glyph; side: root.side; ink: root.ink; solid: root.solid; opacity: root.enabled ? 1 : 0.4; }
     if root.dot: Rectangle {
         y: parent.height - 5px;
         width: 4px;
         height: 4px;
         border-radius: 2px;
-        background: root.p.ink;
+        background: Tokens.room.ink;
     }
 }
 
-// The one rose button.
+// The strongest button of a place: a circle with one symbol.
 export component Disc inherits Press {
     in property <string> glyph;
-    round: true;
     ring-gap: 2px;
     Rectangle {
         width: 100%;
         height: 100%;
         border-radius: self.height / 2;
-        opacity: root.enabled ? 1 : 0.4;
-        background: root.down ? Tokens.rose.darker(12%) : root.hover ? Tokens.rose.brighter(8%) : Tokens.rose;
-        animate background { duration: Tokens.tone; }
+        opacity: !root.enabled ? 0.4 : root.down ? 0.75 : root.hover ? 0.88 : 1;
+        background: Tokens.room.primary;
+        animate opacity { duration: Tokens.tone; }
     }
-    Icon { glyph: root.glyph; side: root.height * 0.4; ink: Tokens.deep; solid: true; }
+    Icon { glyph: root.glyph; side: root.height * 0.4; ink: Tokens.room.on-primary; solid: true; }
 }
 
-// A word that does something. Used wherever a symbol would have to be explained.
+// A word on a pill of glass, with a symbol if there is one. `strong` is the main thing to do here,
+// `lit` the one of several that is chosen.
+export component Pill inherits Press {
+    in property <string> glyph;
+    in property <bool> strong: false;
+    in property <bool> lit: false;
+    in property <bool> solid: false;
+    property <bool> dark: root.strong || root.lit;
+    property <length> sign: root.glyph != "" ? 26px : 0px;
+    width: words.preferred-width + root.sign + 34px;
+    height: 36px;
+    ring-gap: 2px;
+    Rectangle {
+        border-radius: self.height / 2;
+        opacity: !root.enabled ? 0.4 : root.dark && root.down ? 0.75 : root.dark && root.hover ? 0.88 : 1;
+        background: root.dark ? Tokens.room.primary : root.down || root.hover ? Tokens.room.fill : Tokens.room.field;
+        animate background, opacity { duration: Tokens.tone; }
+    }
+    if root.glyph != "": Icon {
+        x: 16px;
+        glyph: root.glyph;
+        side: 18px;
+        solid: root.solid;
+        ink: root.dark ? Tokens.room.on-primary : Tokens.room.ink;
+    }
+    words := Text {
+        x: 17px + root.sign;
+        width: self.preferred-width;
+        height: 100%;
+        vertical-alignment: center;
+        text: root.label;
+        font-size: Tokens.label;
+        font-weight: Tokens.strong;
+        color: root.dark ? Tokens.room.on-primary : Tokens.room.ink;
+        accessible-role: none;
+    }
+}
+
+// A quiet word that does something, without a ground of its own.
 export component Word inherits Press {
     in property <length> size: Tokens.label;
-    in property <color> ink: root.p.muted;
-    in property <bool> lit: false;
-    width: words.preferred-width;
+    in property <color> ink: Tokens.room.muted;
+    in property <string> glyph;
+    in property <bool> bold: false;
+    width: words.preferred-width + (root.glyph != "" ? 20px : 0px);
     height: 32px;
     ring-gap: 4px;
-    accessible-role: button;
+    corner: 8px;
     words := Text {
         x: 0;
         width: self.preferred-width;
@@ -126,66 +155,108 @@ export component Word inherits Press {
         text: root.label;
         vertical-alignment: center;
         font-size: root.size;
-        color: root.lit || root.hover || root.down ? root.p.ink : root.ink;
+        font-weight: root.bold ? Tokens.strong : 400;
+        color: root.hover || root.down ? Tokens.room.ink : root.ink;
         opacity: root.enabled ? 1 : 0.45;
+        accessible-role: none;
         animate color { duration: Tokens.tone; }
+    }
+    if root.glyph != "": Icon { x: parent.width - 15px; glyph: root.glyph; side: 15px; ink: words.color; }
+}
+
+// One line of text in a box that is higher than the line: Slint cuts a text at its own box, and
+// some scripts need more room above and below. `y` and `height` are those of the line.
+export component Line inherits Rectangle {
+    in property <string> text;
+    in property <length> size: Tokens.body;
+    in property <int> weight: 400;
+    in property <color> ink: Tokens.room.ink;
+    in property <TextHorizontalAlignment> align: left;
+    out property <length> wanted: words.preferred-width;
+    height: root.size * 1.4;
+    words := Text {
+        x: 0;
+        y: root.size * -0.35;
+        width: 100%;
+        height: parent.height + root.size * 0.7;
+        vertical-alignment: center;
+        horizontal-alignment: root.align;
+        text: root.text;
+        font-size: root.size;
+        font-weight: root.weight;
+        color: root.ink;
+        overflow: elide;
+        accessible-role: none;
     }
 }
 
-// A title that gives way step by step before it is cut: the printed-spine idea.
+// A title that gives way step by step before it is cut.
 export component FlexTitle inherits Rectangle {
-    in property <Tones> p: Tokens.night;
     in property <string> text;
-    in property <color> ink: root.p.ink;
+    in property <color> ink: Tokens.room.ink;
     in property <length> largest: Tokens.title;
     in property <length> smallest: Tokens.heading;
-    in property <TextVerticalAlignment> align: center;
+    in property <TextHorizontalAlignment> align: left;
     // Fraction of the largest size that would fill the width.
     property <float> fit: root.width / max(1px, probe.preferred-width);
     out property <length> size: fit >= 1 ? root.largest
-        : fit >= 0.9 && root.largest * 0.9 >= root.smallest ? root.largest * 0.9
-        : fit >= 0.8 && root.largest * 0.8 >= root.smallest ? root.largest * 0.8
-        : fit >= 0.72 && root.largest * 0.72 >= root.smallest ? root.largest * 0.72
+        : fit >= 0.88 && root.largest * 0.88 >= root.smallest ? root.largest * 0.88
+        : fit >= 0.76 && root.largest * 0.76 >= root.smallest ? root.largest * 0.76
+        : fit >= 0.64 && root.largest * 0.64 >= root.smallest ? root.largest * 0.64
         : root.smallest;
     probe := Text {
         visible: false;
         accessible-role: none;
         text: root.text;
-        font-family: Tokens.title-face;
-        font-weight: Tokens.title-weight;
+        font-weight: Tokens.bold;
         font-size: root.largest;
     }
-    shown := Text {
+    Text {
         x: 0;
-        // Slint cuts a text at its own box; tall scripts need more room than the title has.
-        y: root.align == TextVerticalAlignment.center ? -10px : 0px;
+        y: -10px;
         width: 100%;
-        height: parent.height - 2 * self.y;
+        height: parent.height + 20px;
         text: root.text;
         color: root.ink;
-        horizontal-alignment: left;
-        vertical-alignment: root.align;
-        font-family: Tokens.title-face;
-        font-weight: Tokens.title-weight;
+        horizontal-alignment: root.align;
+        vertical-alignment: center;
+        font-weight: Tokens.bold;
         font-size: root.size;
         overflow: elide;
+        accessible-role: none;
     }
 }
 
-// Progress line with a round handle. The visible line is 3 px, the target 32 px high.
+// A picture with round corners. They are part of the picture (src/art.rs), so the renderer draws
+// one plain image. Until it is there, a plate in the colour of the cover stands in.
+export component Art inherits Rectangle {
+    in property <image> source;
+    in property <color> fill: Tokens.room.field;
+    in property <float> rounding: 0.22;
+    if root.source.width <= 0: Rectangle { border-radius: root.width * root.rounding; background: root.fill; }
+    if root.source.width > 0: Image {
+        width: 100%;
+        height: 100%;
+        source: root.source;
+        image-fit: ImageFit.fill;
+        accessible-role: none;
+    }
+}
+
+// Progress line with a round handle that shows itself under the pointer. The target is 32 px high.
 export component Scrubber inherits Rectangle {
-    in property <Tones> p: Tokens.night;
     in property <float> value;
     in property <string> label;
     in property <string> value-text;
     in property <float> step: 0.02;
     in property <bool> handle: true;
-    in property <int> pose;
+    in property <bool> always: false;
     in property <bool> enabled: true;
+    in property <length> thick: 5px;
     property <float> held;
     property <float> shown: touch.pressed ? root.held : root.value;
+    property <bool> live: touch.has-hover || touch.pressed || root.always;
     callback moved-to(float);
-    callback preview(float);
     height: 32px;
     accessible-role: slider;
     accessible-label: root.label;
@@ -211,32 +282,35 @@ export component Scrubber inherits Rectangle {
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
-        moved => { root.held = clamp(self.mouse-x / self.width, 0, 1); root.preview(root.held); }
+        moved => { root.held = clamp(self.mouse-x / self.width, 0, 1); }
         pointer-event(event) => {
             if (event.button == PointerEventButton.left) {
                 if (event.kind == PointerEventKind.down) {
                     Ui.keyboard = false;
                     root.held = clamp(self.mouse-x / self.width, 0, 1);
-                    root.preview(root.held);
                 } else if (event.kind == PointerEventKind.up) {
                     root.moved-to(root.held);
                 }
             }
         }
     }
-    track := Rectangle {
-        y: (parent.height - self.height) / 2;
-        height: 3px;
-        background: root.p.raised2;
-        Rectangle { x: 0; width: parent.width * root.shown; background: root.enabled ? root.p.now : transparent; }
+    Rectangle {
+        height: root.thick;
+        border-radius: root.thick / 2;
+        background: Tokens.room.line;
+        Rectangle {
+            x: 0;
+            width: max(root.enabled ? root.thick : 0px, parent.width * root.shown);
+            border-radius: root.thick / 2;
+            background: root.enabled ? Tokens.room.ink : transparent;
+        }
     }
-    if root.handle && root.enabled: Rectangle {
+    if root.handle && root.enabled && root.live: Rectangle {
         x: root.width * root.shown - self.width / 2;
-        y: (root.height - self.height) / 2;
-        width: touch.has-hover || touch.pressed || root.pose == 1 ? 15px : 13px;
-        height: self.width;
-        border-radius: self.width / 2;
-        background: root.p.ink;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: Tokens.room.ink;
     }
-    Ring { width: 100%; height: 15px; y: 8px; shown: scope.has-focus || root.pose == 3; gap: 1px; ink: root.p.ink; }
+    Ring { width: 100%; height: 15px; y: 8px; shown: scope.has-focus; gap: 1px; corner: 7px; }
 }

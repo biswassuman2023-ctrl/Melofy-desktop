@@ -39,7 +39,7 @@ pub struct Album {
     /// Zero if unknown.
     pub year: u16,
     pub songs: u32,
-    /// Colour of the spine, already adjusted so that `on_spine` has a contrast of 4.5 or more.
+    /// Stands in for the cover, already adjusted so that `on_spine` has a contrast of 4.5 or more.
     pub spine: Rgb,
     pub on_spine: Rgb,
 }
@@ -71,6 +71,8 @@ pub struct Playlist {
     pub songs: u32,
     /// Up to four colours of the albums inside.
     pub bands: Vec<Rgb>,
+    /// Up to four albums whose covers stand for the list.
+    pub covers: Vec<AlbumId>,
     /// Shown instead of the number of songs, for lists whose songs are not known yet.
     pub note: Arc<str>,
 }
@@ -89,7 +91,7 @@ pub enum Sort {
 pub struct Cover {
     pub side: u32,
     pub rgba: Arc<[u8]>,
-    /// Two or three strong colours for the atmosphere behind the lyrics.
+    /// Strong colours of the picture. The first stands in for a cover that is not loaded yet.
     pub fields: [Rgb; 3],
 }
 

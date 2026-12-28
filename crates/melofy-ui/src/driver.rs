@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use melofy_api::{AlbumId, AlbumView, Command, LibraryStatus, MusicFolder, ScanProgress, SongId, Timing};
+use melofy_api::{AlbumId, Command, LibraryStatus, MusicFolder, ScanProgress, Side, SongId, Timing};
 use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::app::App;
@@ -152,17 +152,14 @@ fn show(app: &Rc<App>, scene: Scene) {
             for album in [2, 3, 4] {
                 app.send(first_song(app, AlbumId(album)).map_or(Command::Play, Command::AddToQueue));
             }
-            app.toggle_queue();
+            app.show_side(Side::Queue);
         }
         Scene::Menu => {
             app.set_cursor(Some(3), None, true);
             app.row_menu(3, app.window.get_list_x() + 160.0, app.window.get_list_y() + 150.0);
         }
-        Scene::Covers => show_covers(app),
-        Scene::CoversOpen => {
-            show_covers(app);
-            app.open_album(1);
-        }
+        Scene::Home => app.go(Page::Online),
+        Scene::Drawer => ui.invoke_toggle_drawer(),
         Scene::Chosen => {
             app.change(|s| s.song_columns.year = true);
             app.go(Page::Songs);
@@ -172,7 +169,7 @@ fn show(app: &Rc<App>, scene: Scene) {
         }
         Scene::Sort => {
             app.go(Page::Songs);
-            ui.invoke_sort_menu(app.window.get_list_x() + 100.0, 98.0);
+            ui.invoke_sort_menu(app.window.get_list_x() + 300.0, 98.0);
         }
         Scene::Settings => {
             pretend(app, None, true);
@@ -203,10 +200,15 @@ fn show(app: &Rc<App>, scene: Scene) {
             app.go_filtered(Page::Albums, "बारिश");
             later(app, 500, |app| {
                 app.open_album(0);
-                app.toggle_queue();
+                app.show_side(Side::Queue);
             });
         }
         Scene::Lyrics => lyrics(app, |timing, text| timing == Timing::Word && scripts(text) == 0 && longest(text) < 60),
+        Scene::LyricsSide => {
+            lyrics(app, |timing, text| timing == Timing::Word && scripts(text) == 0 && longest(text) < 60);
+            app.set_full(false);
+            app.show_side(Side::Lyrics);
+        }
         Scene::LyricsLine => lyrics(app, |timing, _| timing == Timing::Line),
         Scene::LyricsLong => lyrics(app, |timing, text| timing != Timing::None && longest(text) > 90),
         Scene::LyricsScripts => lyrics(app, |timing, text| timing != Timing::None && scripts(text) >= 2),
@@ -220,10 +222,6 @@ fn show(app: &Rc<App>, scene: Scene) {
         Scene::Compact => app.set_compact(true),
         Scene::Empty => app.show_empty(),
     }
-}
-
-fn show_covers(app: &Rc<App>) {
-    app.change(|s| s.album_view = AlbumView::Covers);
 }
 
 /// Shows music folders although the generated library has none.
@@ -425,8 +423,8 @@ fn cycle(app: &Rc<App>, times: u32) {
         |app| app.go(Page::Artists),
         |app| app.row_click(0, false, false),
         |app| app.go(Page::Playlists),
-        |app| app.toggle_queue(),
-        |app| app.toggle_queue(),
+        |app| app.toggle_side(Side::Lyrics),
+        |app| app.toggle_side(Side::Queue),
         |app| app.set_full(true),
         |app| app.set_full(false),
         |app| app.set_compact(true),

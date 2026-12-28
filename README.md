@@ -2,9 +2,9 @@
 
 A light, polished Windows player for online music and for the music on this computer. Written in Rust with [Slint](https://slint.dev), with an audio engine of its own.
 
-![Main window: the playing album on the left, album spines on the right](docs/concept/stage.png)
+![Main window: menu, album covers, the next songs and the player as panels of frosted glass above a blurred cover](tests/pictures/album-open-light.png)
 
-*Concept picture with invented albums. Pictures of the running program: [reports/pictures](reports/pictures).*
+*The running program with invented albums. More pictures: [tests/pictures](tests/pictures).*
 
 **State:** in development, not released. Melofy searches and plays YouTube Music without an account, within [clear limits](docs/STREAMING.md). It also reads music folders and plays MP3, AAC and ALAC (M4A), FLAC, WAV, Ogg Vorbis and Opus. What comes next is in the [roadmap](docs/ROADMAP.md); what is missing is in [known issues](docs/KNOWN_ISSUES.md).
 
@@ -17,7 +17,7 @@ Needs Windows 10 or 11 (64-bit) and a Rust GNU tool chain with gcc and cmake: [s
 .\target\release\melofy.exe
 ```
 
-Press Ctrl+K to search, or open "YouTube Music". For your own files, choose the folder with your music. Melofy only reads there. Its own data is in `%LOCALAPPDATA%\Melofy`.
+Press Ctrl+K to search, or open Home. For your own files, choose the folder with your music. Melofy only reads there. Its own data is in `%LOCALAPPDATA%\Melofy`.
 
 Run the tests, after [making the test files](docs/DEVELOPMENT.md#tests) once:
 
@@ -50,8 +50,8 @@ Run the tests, after [making the test files](docs/DEVELOPMENT.md#tests) once:
 | [DECISIONS](docs/DECISIONS.md) | What was decided, and why |
 | [KNOWN_ISSUES](docs/KNOWN_ISSUES.md) | Faults, limits and postponed tests |
 | [LICENSING](LICENSING.md) | Independence rules and allowed licences |
-| [Creative direction](docs/creative-direction.md) | The approved look |
+| [Creative direction](docs/creative-direction.md) | The look before Phase 3, for its history |
 
 ## Licence
 
-**Not decided yet.** Until then, no licence to use, change or distribute this code is granted. Parts by others keep their own licences: [dependencies](reports/dependencies.md), [Archivo font](crates/melofy-ui/fonts/OFL.txt).
+**Not decided yet.** Until then, no licence to use, change or distribute this code is granted. Parts by others keep their own licences: [dependencies](reports/dependencies.md).

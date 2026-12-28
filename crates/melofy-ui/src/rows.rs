@@ -30,15 +30,6 @@ impl<T: RowData> Rows<T> {
         }
     }
 
-    /// Changes one row, if it is shown.
-    pub fn change(&self, index: usize, change: impl FnOnce(&mut T)) {
-        let slot = index % self.model.row_count().max(1);
-        if let Some(mut row) = self.model.row_data(slot).filter(|row| row.index() == index as i32) {
-            change(&mut row);
-            self.model.set_row_data(slot, row);
-        }
-    }
-
     /// Shows `range`. Index i always lives in slot i modulo the number of slots, so scrolling by
     /// one row changes one slot. With `fresh`, rows that stay visible are built again too.
     pub fn show(&self, range: Range<usize>, fresh: bool, mut build: impl FnMut(usize) -> Option<T>) {

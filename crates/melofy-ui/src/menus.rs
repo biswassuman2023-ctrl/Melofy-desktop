@@ -1,21 +1,16 @@
-//! What lies over the window: queue, menus and the compact window.
+//! Menus, and the mini player.
 
 use std::rc::Rc;
 use std::sync::Arc;
 
-use melofy_api::{AlbumId, Appearance, Command, EntryId, LibraryCommand, Motion, Origin, SongId, Sort};
-use slint::{ComponentHandle, SharedString, VecModel};
+use melofy_api::{AlbumId, Appearance, Command, LibraryCommand, MenuPlace, Motion, Side, SongId, Sort};
+use slint::{ComponentHandle, VecModel};
 
-use crate::app::{App, Undo};
+use crate::app::App;
 use crate::collection::Page;
 use crate::search::SORTS;
 use crate::worker::Ids;
-use crate::{CompactWindow, MenuLine, QueueLine, Tokens, Ui, text};
-
-/// Prototype: the panel shows the next entries only and says how many follow.
-const QUEUE_LINES: usize = 200;
-const QUEUE_HEADER: f32 = 40.0;
-const QUEUE_ROW: f32 = 44.0;
+use crate::{CompactWindow, MenuLine, Tokens, Ui, text};
 
 /// What a menu or the search can do.
 #[derive(Clone, Debug)]
@@ -37,9 +32,8 @@ pub enum Action {
     Go(Page),
     Send(Command),
     Shuffle,
-    Queue,
-    /// Spines or covers.
-    View,
+    Side(Side),
+    Menu(MenuPlace),
     Look(Appearance),
     /// The settings, at this group.
     Setting(&'static str),
@@ -58,30 +52,8 @@ pub struct MenuState {
 
 impl App {
     pub fn wire_menus(self: &Rc<Self>, ui: &Ui) {
-        let toggle = self.on(|app, ()| app.toggle_queue());
-        ui.on_toggle_queue(move || toggle(()));
-        ui.on_queue_jump(self.on(|app, id: SharedString| app.entry(&id, Command::JumpTo)));
-        ui.on_queue_remove(self.on(|app, id: SharedString| app.remove_entry(&id)));
-        let clear = self.on(|app, ()| app.clear_queue());
-        ui.on_queue_clear(move || clear(()));
-
         let undo = self.on(|app, ()| app.take_back());
         ui.on_notice_act(move || undo(()));
-        let main = self.on(|app, (x, y): (f32, f32)| {
-            let mut entries = vec![
-                (line("Full Stage", "F11"), Action::Full),
-                (line("Compact window", "Ctrl+Shift+M"), Action::Compact),
-            ];
-            // A generated library has no folders.
-            if let Some(status) = app.status() {
-                entries.push((after_gap("Add a music folder", ""), Action::ChooseFolder));
-                if !status.folders.is_empty() {
-                    entries.push((line("Look for new songs", ""), Action::Rescan));
-                }
-            }
-            entries.push((after_gap("Settings", "Ctrl+,"), Action::Go(Page::Settings)));
-            app.open_menu(x, y, entries);
-        });
         let sort = self.on(|app, (x, y): (f32, f32)| {
             let now = app.collection.borrow().sort();
             let entries =
@@ -91,17 +63,34 @@ impl App {
         ui.on_sort_menu(move |x, y| sort((x, y)));
         let columns = self.on(|app, (x, y): (f32, f32)| {
             let c = app.settings.borrow().song_columns;
-            let all =
-                [("Number", c.number), ("Artist", c.artist), ("Album", c.album), ("Year", c.year), ("Time", c.time)];
+            let all = [("Number", c.number), ("Album", c.album), ("Year", c.year), ("Time", c.time)];
             let entry = |(at, (name, on)): (usize, (&str, bool))| {
                 (MenuLine { checked: on, ..line(name, "") }, Action::Column(at))
             };
             app.open_menu(x, y, all.into_iter().enumerate().map(entry).collect());
         });
         ui.on_columns_menu(move |x, y| columns((x, y)));
-        ui.on_main_menu(move |x, y| main((x, y)));
         let row = self.on(|app, (index, x, y): (i32, f32, f32)| app.row_menu(index as usize, x, y));
         ui.on_row_menu(move |index, x, y| row((index, x, y)));
+        let card = self.on(|app, (shelf, card, x, y): (i32, i32, f32, f32)| {
+            match app.card_at(shelf as usize, card as usize) {
+                (Some(song), _) => {
+                    if let Some(details) = app.library.song(song) {
+                        app.song_menu(Action::Radio(song), song, details.album, x, y);
+                    }
+                }
+                (_, Some(playlist)) => {
+                    let play = Action::Send(Command::PlayPlaylist { playlist, from: None });
+                    app.open_menu(
+                        x,
+                        y,
+                        vec![(line("Play", ""), play), (line("Open", "Enter"), Action::Go(Page::Playlist(playlist)))],
+                    );
+                }
+                _ => {}
+            }
+        });
+        ui.on_card_menu(move |shelf, number, x, y| card((shelf, number, x, y)));
         let track = self.on(|app, (track, x, y): (i32, f32, f32)| {
             let found = app.collection.borrow().track_at(track as usize);
             if let Some((album, song)) = found {
@@ -233,11 +222,8 @@ impl App {
                 self.send(Command::SetShuffle(on));
                 self.say(if on { "Shuffle is on." } else { "Shuffle is off." });
             }
-            Action::Queue => self.toggle_queue(),
-            Action::View => {
-                self.go(Page::Albums);
-                self.switch_view();
-            }
+            Action::Side(side) => self.toggle_side(side),
+            Action::Menu(place) => self.change(|s| s.menu = place),
             Action::Look(appearance) => self.change(|s| s.appearance = appearance),
             Action::Setting(group) => self.open_setting(group),
             Action::Sort(sort) => self.sort_by(sort),
@@ -245,9 +231,8 @@ impl App {
                 let c = &mut s.song_columns;
                 let column = match number {
                     0 => &mut c.number,
-                    1 => &mut c.artist,
-                    2 => &mut c.album,
-                    3 => &mut c.year,
+                    1 => &mut c.album,
+                    2 => &mut c.year,
                     _ => &mut c.time,
                 };
                 *column = !*column;
@@ -256,16 +241,10 @@ impl App {
         }
     }
 
-    /// Something was dragged and let go. Only the Stage takes it.
+    /// Something was dragged and let go. The player and the panel beside the list take it.
     fn dropped(self: &Rc<Self>, index: usize, track: i32) {
         let ui = self.ui();
-        let size = self.window.window().size().to_logical(self.window.window().scale_factor());
-        let over_stage = if size.width < 900.0 {
-            ui.get_drag_y() > size.height - 88.0
-        } else {
-            ui.get_drag_x() < self.window.get_column()
-        };
-        if !over_stage {
+        if ui.get_drag_y() <= self.window.get_bar_y() && ui.get_drag_x() <= self.window.get_side_x() {
             return;
         }
         let state = self.collection.borrow();
@@ -284,93 +263,14 @@ impl App {
         self.play_next(songs);
     }
 
-    // ---- Queue ---------------------------------------------------------------------------------
-
-    pub fn toggle_queue(self: &Rc<Self>) {
-        let open = !self.ui().get_queue_open();
-        self.ui().set_queue_open(open);
-        self.show_queue(true);
-    }
-
-    fn entry(&self, id: &str, command: fn(EntryId) -> Command) {
-        // A 64-bit number does not fit into a number of the window, so it travels as text.
-        if let Ok(id) = id.parse() {
-            self.send(command(EntryId(id)));
-        }
-    }
-
-    fn remove_entry(self: &Rc<Self>, id: &str) {
-        let queue = self.queue.borrow().clone();
-        let Some(entry) = queue.upcoming.iter().find(|entry| entry.id.0.to_string() == id) else { return };
-        self.send(Command::RemoveFromQueue(entry.id));
-        let title = self.library.song(entry.song).map_or("The song".into(), |song| song.title);
-        self.say_undo(format!("{} left the queue.", text::shortened(&title, 40)), Undo::Queue);
-    }
-
-    pub fn show_queue(&self, first: bool) {
-        let new = self.player.queue();
-        let old = self.queue.replace(new.clone());
-        let ui = self.ui();
-        if !ui.get_queue_open() || (!first && old.version == new.version) {
-            return;
-        }
-        let mut lines = Vec::new();
-        let mut y = 0.0;
-        let mut push = |line: QueueLine| {
-            let height = if line.header { QUEUE_HEADER } else { QUEUE_ROW };
-            lines.push(QueueLine { y, ..line });
-            y += height;
-        };
-        let header = |title: String| QueueLine { header: true, title: title.into(), ..QueueLine::default() };
-        let row = |id: EntryId, song: SongId, playing: bool| {
-            let song = self.library.song(song)?;
-            Some(QueueLine {
-                id: slint::format!("{}", id.0),
-                title: song.title.as_ref().into(),
-                note: song.artist.as_ref().into(),
-                time: text::clock(song.length).into(),
-                playing,
-                ..QueueLine::default()
-            })
-        };
-        if let Some(current) = new.current {
-            push(header("Now".into()));
-            row(current.id, current.song, true).map(&mut push);
-        }
-        let mut group = None;
-        for entry in new.upcoming.iter().take(QUEUE_LINES) {
-            if group.replace(entry.origin) != Some(entry.origin) {
-                push(header(match entry.origin {
-                    Origin::User => "You added".into(),
-                    Origin::Album(id) => {
-                        format!("From {}", self.library.album(id).map_or("an album".into(), |a| a.title))
-                    }
-                    Origin::Playlist(id) => {
-                        format!("From {}", self.library.playlist(id).map_or("a playlist".into(), |p| p.title))
-                    }
-                }));
-            }
-            row(entry.id, entry.song, false).map(&mut push);
-        }
-        let more = new.upcoming.len().saturating_sub(QUEUE_LINES);
-        if more > 0 {
-            push(header(format!("and {}", text::count(more, "more song", "more songs"))));
-        }
-        let count = text::count(new.upcoming.len(), "song", "songs");
-        ui.set_queue_note(if new.upcoming.is_empty() { "".into() } else { count.into() });
-        ui.set_queue(slint::ModelRc::new(VecModel::from(lines)));
-        ui.set_queue_height(y + 16.0);
-    }
-
     // ---- Modes ---------------------------------------------------------------------------------
 
     pub fn set_reduced(self: &Rc<Self>, reduced: bool) {
         self.reduced.set(reduced);
         self.window.global::<Tokens>().set_reduced(reduced);
-        self.atmosphere_tick();
     }
 
-    /// Exchanges the main window for the sleeve on its own, or back.
+    /// Exchanges the main window for the mini player, or back.
     pub fn set_compact(self: &Rc<Self>, on: bool) {
         if on == self.compact.borrow().is_some() {
             return;
@@ -381,17 +281,19 @@ impl App {
             // Dropped after this event: the callback that led here belongs to it.
             let _ = (place, compact.hide());
             slint::Timer::single_shot(std::time::Duration::ZERO, move || drop(compact));
+            self.drop_large();
             self.show_progress();
             return;
         }
         let Ok(compact) = CompactWindow::new() else {
-            return self.say("The compact window could not be opened.");
+            return self.say("The mini player could not be opened.");
         };
         self.fill_compact(&compact);
         if compact.show().is_err() {
-            return self.say("The compact window could not be opened.");
+            return self.say("The mini player could not be opened.");
         }
         self.compact.replace(Some(compact));
+        self.ask_large();
         let _ = self.window.hide();
     }
 
@@ -408,7 +310,8 @@ impl App {
         to.set_time(from.get_time());
         to.set_length_text(from.get_length_text());
         to.set_cover(from.get_cover());
-        to.set_has_cover(from.get_has_cover());
+        to.set_small_cover(from.get_small_cover());
+        to.set_backdrop(from.get_backdrop());
         self.wire_player(&to);
         self.wire_keys(&to);
         to.on_compact(self.on(|app, on: bool| app.set_compact(on)));

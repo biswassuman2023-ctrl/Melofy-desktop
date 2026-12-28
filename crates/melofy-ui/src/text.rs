@@ -13,6 +13,25 @@ pub fn clock(time: Duration) -> String {
     }
 }
 
+/// The same for a list, where zero means "unknown".
+pub fn length(time: Duration) -> slint::SharedString {
+    if time.is_zero() { "".into() } else { clock(time).into() }
+}
+
+/// "1 h 31 min"
+pub fn duration(time: Duration) -> String {
+    let minutes = (time.as_secs() + 30) / 60;
+    if minutes >= 60 { format!("{} h {} min", minutes / 60, minutes % 60) } else { format!("{} min", minutes.max(1)) }
+}
+
+pub fn greeting(hour: u16) -> &'static str {
+    match hour {
+        5..12 => "Good morning",
+        12..18 => "Good afternoon",
+        _ => "Good evening",
+    }
+}
+
 /// "50,000 songs", "1 album"
 pub fn count(number: usize, one: &str, many: &str) -> String {
     let digits = number.to_string();
@@ -100,6 +119,9 @@ mod tests {
     fn times() {
         assert_eq!(clock(Duration::from_millis(80_900)), "1:20");
         assert_eq!(clock(Duration::from_secs(3_661)), "1:01:01");
+        assert_eq!(length(Duration::ZERO), "");
+        assert_eq!(duration(Duration::from_secs(5_460)), "1 h 31 min");
+        assert_eq!(duration(Duration::from_secs(20)), "1 min");
     }
 
     #[test]

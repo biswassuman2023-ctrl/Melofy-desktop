@@ -37,6 +37,8 @@ struct KnownCover {
 
 struct KnownList {
     content: Content,
+    /// The picture the service shows for it.
+    cover: Option<AlbumId>,
     title: Arc<str>,
     note: Arc<str>,
     rows: Rows,
@@ -92,6 +94,7 @@ impl Known {
     pub fn list(&mut self, content: Content, title: &str, note: &str) -> PlaylistId {
         let new = || KnownList {
             content: content.clone(),
+            cover: None,
             title: title.into(),
             note: note.into(),
             rows: Rows::default(),
@@ -104,14 +107,9 @@ impl Known {
     pub fn song_number(&mut self, item: Item) -> SongId {
         let title = item.album.clone().unwrap_or_else(|| item.title.clone());
         let artist = item.artist.clone().unwrap_or_default();
-        let cover = self.covers.number((item.artwork.clone(), title.clone()), || KnownCover {
-            artwork: item.artwork.clone(),
-            colour: color::from_name(&title),
-            title: title.into(),
-            artist: artist.into(),
-        });
+        let cover = self.cover_number(item.artwork.clone(), &title, &artist);
         let id = item.id.clone();
-        let number = self.songs.number(id, || KnownSong { item: item.clone(), cover: AlbumId(cover), problem: None });
+        let number = self.songs.number(id, || KnownSong { item: item.clone(), cover, problem: None });
         // Some lists say less about a song than others. What was known once is kept.
         if let Some(song) = self.songs.get_mut(number) {
             let old = &mut song.item;
@@ -120,13 +118,23 @@ impl Known {
             if old.artwork.is_none() || (old.album.is_none() && item.album.is_some()) {
                 old.artwork = item.artwork.or(old.artwork.take());
                 old.album = item.album.or(old.album.take());
-                song.cover = AlbumId(cover);
+                song.cover = cover;
             }
         }
         SongId(number)
     }
 
+    fn cover_number(&mut self, artwork: Option<ItemId>, title: &str, artist: &str) -> AlbumId {
+        AlbumId(self.covers.number((artwork.clone(), title.into()), || KnownCover {
+            artwork,
+            colour: color::from_name(title),
+            title: title.into(),
+            artist: artist.into(),
+        }))
+    }
+
     fn list_number(&mut self, item: Item) -> PlaylistId {
+        let cover = item.artwork.clone().map(|artwork| self.cover_number(Some(artwork), &item.title, ""));
         let by = item.artist.unwrap_or_default();
         let kind = match item.kind {
             ItemKind::Album => "Album",
@@ -135,7 +143,11 @@ impl Known {
             ItemKind::Folder | ItemKind::Track => "",
         };
         let note = if by.is_empty() || kind.is_empty() { kind.into() } else { format!("{kind}, {by}") };
-        self.list(Content::Item(item.id), &item.title, &note)
+        let id = self.list(Content::Item(item.id), &item.title, &note);
+        if let Some(list) = self.lists.get_mut(id.0) {
+            list.cover = list.cover.or(cover);
+        }
+        id
     }
 
     /// Adds a page to a list. The first page replaces what was there.
@@ -192,8 +204,13 @@ impl Known {
             title: list.title.clone(),
             songs,
             bands: vec![color::from_name(&list.title)],
+            covers: list.cover.into_iter().chain(self.first_covers(&list.rows.songs)).take(1).collect(),
             note: if list.note.is_empty() && songs == 0 { " ".into() } else { list.note.clone() },
         })
+    }
+
+    fn first_covers(&self, songs: &[SongId]) -> Option<AlbumId> {
+        songs.first().and_then(|id| self.songs.get(id.0)).map(|song| song.cover)
     }
 
     pub fn song(&self, id: SongId) -> Option<Song> {

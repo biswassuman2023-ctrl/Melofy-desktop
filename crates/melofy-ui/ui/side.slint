@@ -1,0 +1,114 @@
+import { Tokens } from "tokens.slint";
+import { Icon, Glyphs } from "icons.slint";
+import { Ui, QueueLine } from "types.slint";
+import { Press, Word, Pill, IconButton, Line, Art } from "components.slint";
+import { LyricsView } from "lyrics.slint";
+
+component QueueRow inherits Press {
+    in property <QueueLine> entry;
+    height: 56px;
+    corner: Tokens.round-row;
+    ring-gap: -2px;
+    accessible-role: list-item;
+    label: entry.title + ", " + entry.note;
+    clicked => { Ui.queue-jump(root.entry.id); }
+    keyed(key) => { if (key == Key.Delete) { Ui.queue-remove(root.entry.id); return true; } return false; }
+    Rectangle {
+        border-radius: Tokens.round-row;
+        background: entry.playing ? Tokens.room.fill : root.hover || drop.hover ? Tokens.room.hover : transparent;
+    }
+    Art { x: 6px; width: 44px; height: 44px; source: entry.cover; fill: entry.fill; }
+    Line { x: 62px; y: 8px; width: parent.width - 124px; text: entry.title; weight: Tokens.strong; }
+    Line { x: 62px; y: 29px; width: parent.width - 124px; text: entry.note; size: Tokens.detail; ink: Tokens.room.muted; }
+    if entry.playing: Icon { x: parent.width - 32px; glyph: Ui.playing ? Glyphs.volume : Glyphs.pause; side: 17px; solid: !Ui.playing; }
+    if !entry.playing && !drop.visible: Line { x: parent.width - 60px; y: 19px; width: 48px; text: entry.time; size: Tokens.detail; ink: Tokens.room.muted; align: right; }
+    drop := IconButton {
+        x: parent.width - 44px;
+        visible: (root.hover || self.hover || root.focused) && !root.entry.playing;
+        glyph: Glyphs.close;
+        side: 16px;
+        label: "Remove " + entry.title;
+        clicked => { Ui.queue-remove(root.entry.id); }
+    }
+}
+
+component QueueList inherits Rectangle {
+    list := Flickable {
+        width: 100%;
+        height: 100%;
+        content-width: self.width;
+        content-height: max(self.height, Ui.queue-height);
+        mouse-drag-pan-enabled: false;
+        changed content-y => { Ui.queue-scrolled(-self.content-y, self.height); }
+        changed height => { Ui.queue-scrolled(-self.content-y, self.height); }
+        init => { Ui.queue-scrolled(0px, self.height); }
+        for line in Ui.queue: Rectangle {
+            x: 0;
+            y: line.y;
+            width: list.width;
+            height: line.header ? 40px : 56px;
+            if line.header: Line { x: 8px; y: 14px; width: parent.width - 16px; text: line.title; size: Tokens.detail; ink: Tokens.room.muted; }
+            if !line.header: QueueRow { entry: line; }
+        }
+        if Ui.queue-note == "": Text {
+            x: 8px;
+            y: (Ui.has-song ? 112px : 12px);
+            width: list.width - 16px;
+            text: Ui.has-song ? "Nothing waits after this. Right-click a song and choose Add to queue." : "What you play next appears here.";
+            wrap: word-wrap;
+            font-size: Tokens.body;
+            color: Tokens.room.muted;
+        }
+    }
+}
+
+// Beside the page: the words of the song, or what plays next.
+export component SidePanel inherits Rectangle {
+    // It lies over the page and can be closed.
+    in property <bool> over;
+    accessible-role: complementary;
+    accessible-label: Ui.lyrics-open ? "Lyrics" : "Up next";
+    TouchArea { scroll-event(event) => { return accept; } }
+    HorizontalLayout {
+        x: 20px;
+        y: 18px;
+        width: self.preferred-width;
+        height: 36px;
+        spacing: 6px;
+        Pill { label: "Lyrics"; lit: Ui.lyrics-open; clicked => { if (!Ui.lyrics-open) { Ui.toggle-lyrics(); } } }
+        Pill { label: "Up next"; lit: Ui.queue-open; clicked => { if (!Ui.queue-open) { Ui.toggle-queue(); } } }
+    }
+    IconButton {
+        x: root.width - 54px;
+        y: 17px;
+        glyph: Glyphs.close;
+        side: 18px;
+        label: "Close this panel";
+        clicked => { if (Ui.lyrics-open) { Ui.toggle-lyrics(); } else { Ui.toggle-queue(); } }
+    }
+    if Ui.lyrics-open && Ui.lyric-timing > 0: LyricsView {
+        x: 24px;
+        y: 68px;
+        width: root.width - 48px;
+        height: root.height - 69px;
+        size: 23px;
+    }
+    if Ui.lyrics-open && Ui.lyric-timing == 0: Text {
+        x: 26px;
+        y: 84px;
+        width: root.width - 52px;
+        text: Ui.has-song ? "There are no lyrics for this song." : "The words appear here while a song plays.";
+        wrap: word-wrap;
+        font-size: Tokens.body;
+        color: Tokens.room.muted;
+    }
+    if Ui.queue-open: QueueList { x: 14px; y: 66px; width: root.width - 28px; height: root.height - 67px; }
+    if Ui.queue-open && Ui.queue-note != "": Word {
+        x: root.width - self.width - 24px;
+        y: 73px;
+        label: "Clear";
+        size: Tokens.detail;
+        accessible-label: "Clear what follows";
+        clicked => { Ui.queue-clear(); }
+    }
+}

@@ -53,7 +53,9 @@ Then:
 | `tools/measure.ps1`, `gate.ps1`, `compare.ps1` | Measurements; only for Phase 9 or a concrete suspicion |
 | `node tools/licences.js` | Rewrites `reports/dependencies.md`. Run after every change of dependencies |
 
-Pictures, about a minute and a half. They are compared on the development computer only, because each graphics card draws letters a little differently:
+Drawing: Melofy draws without the graphics card on ordinary screens. `--frames` works only with `--renderer femtovg`; otherwise set `SLINT_DEBUG_PERFORMANCE=refresh_lazy,console`.
+
+Pictures, about a minute and a half. They are compared on the development computer only, because they need the fonts of its Windows:
 
 ```powershell
 .\dev.cmd build --release --workspace --example preview

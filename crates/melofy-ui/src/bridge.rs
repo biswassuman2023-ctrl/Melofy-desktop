@@ -73,6 +73,11 @@ impl App {
             ui.set_buffering(new.state == PlayState::Buffering);
             ui.set_volume(new.volume);
             ui.set_shuffle(new.shuffle);
+            ui.set_repeat(match new.repeat {
+                Repeat::Off => 0,
+                Repeat::All => 1,
+                Repeat::One => 2,
+            });
             ui.set_repeat_text(text::repeat(new.repeat).into());
             if !song_changed {
                 return;
@@ -91,7 +96,7 @@ impl App {
             ui.set_song_key(slint::format!("{}", song.id.0));
         });
         if song_changed {
-            self.stage_cover_for_song();
+            self.cover_for_song();
             self.lyrics_for_song();
             self.mark_playing();
         }
@@ -102,7 +107,7 @@ impl App {
         }
         self.show_progress();
         self.lyrics_tick();
-        self.atmosphere_tick();
+        self.keep_time();
     }
 
     /// A quiet message, gone after five seconds.
@@ -144,11 +149,14 @@ impl App {
     /// Sets the progress line and the clock, only if a pixel or a second changed, and wakes up
     /// again only while the song runs and the window can be seen.
     pub fn show_progress(self: &Rc<Self>) {
-        if !self.set_progress() {
+        let runs = if self.clock.borrow().as_ref().is_some_and(|clock| !clock.resting()) {
+            self.progress_due.set(true);
+            true
+        } else {
+            self.set_progress()
+        };
+        if !runs {
             return self.timers.progress.stop();
-        }
-        if self.clock.borrow().is_some() {
-            return; // Then it moves with the lyrics, in the same pictures.
         }
         let wait = if self.hidden() { Duration::from_secs(1) } else { PROGRESS_STEP };
         let again = self.on(|app, ()| app.show_progress());
@@ -170,7 +178,6 @@ impl App {
             ui.set_progress(part);
             ui.set_time(clock.clone());
         });
-        self.hum(now);
         snapshot.position.running && !length.is_zero()
     }
 }

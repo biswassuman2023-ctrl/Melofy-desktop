@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use melofy_api::{AlbumView, Appearance, Motion, Settings};
+use melofy_api::{Appearance, MenuPlace, Motion, Settings};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::app::App;
@@ -12,6 +12,7 @@ use crate::search::fits;
 use crate::{SettingLine, Tokens, Ui, music};
 
 const NARROW: f32 = 592.0;
+const HEADING: f32 = 64.0;
 
 impl App {
     pub fn wire_settings(self: &Rc<Self>, ui: &Ui) {
@@ -20,9 +21,9 @@ impl App {
         let choose = self.on(|app, (id, at): (SharedString, i32)| {
             app.change(|s| match (&*id, at) {
                 ("colours", at) => {
-                    s.appearance = [Appearance::System, Appearance::Dark, Appearance::Light][at as usize % 3]
+                    s.appearance = [Appearance::Light, Appearance::Dark, Appearance::System][at as usize % 3]
                 }
-                ("albums", at) => s.album_view = [AlbumView::Spines, AlbumView::Covers][at as usize % 2],
+                ("menu", at) => s.menu = [MenuPlace::Left, MenuPlace::Floating][at as usize % 2],
                 ("movement", at) => s.motion = [Motion::System, Motion::Full, Motion::Less][at as usize % 3],
                 ("volume", at) => s.keep_volume = at == 0,
                 _ => {}
@@ -45,11 +46,6 @@ impl App {
                 }
             }
         }));
-        let done = self.on(|app, ()| {
-            let width = app.ui().get_column_width();
-            app.change(|s| s.stage_width = width);
-        });
-        ui.on_column_done(move || done(()));
     }
 
     /// Changes a setting, stores it and shows its effect.
@@ -60,9 +56,7 @@ impl App {
         let new = self.preferences.get();
         let old = self.settings.replace(new.clone());
         self.settings_changed();
-        if old.album_view != new.album_view {
-            self.view_changed();
-        } else if old.album_sort != new.album_sort || old.song_sort != new.song_sort {
+        if old.album_sort != new.album_sort || old.song_sort != new.song_sort {
             self.load_list(false);
         } else if old.song_columns != new.song_columns {
             self.show_columns();
@@ -76,7 +70,7 @@ impl App {
         self.apply_look();
     }
 
-    /// Colours, movement and the width of the Stage. Asks Windows where the user leaves it to Windows.
+    /// Colours, movement and the place of the menu. Asks Windows where the user leaves it to Windows.
     pub fn apply_look(self: &Rc<Self>) {
         let settings = self.settings.borrow().clone();
         let light = match self
@@ -88,7 +82,10 @@ impl App {
             Appearance::Dark => false,
             Appearance::Light => true,
         };
-        self.window.global::<Tokens>().set_light(light);
+        if self.light() != light {
+            self.window.global::<Tokens>().set_light(light);
+            self.ask_small();
+        }
         let reduced = self.options.reduced_motion.unwrap_or(match settings.motion {
             Motion::System => crate::system_reduced_motion(),
             Motion::Full => false,
@@ -97,7 +94,7 @@ impl App {
         if self.reduced.get() != reduced {
             self.set_reduced(reduced);
         }
-        self.ui().set_column_width(settings.stage_width);
+        self.ui().set_menu_floating(self.options.floating.unwrap_or(settings.menu == MenuPlace::Floating));
     }
 
     /// Opens the settings at one of their groups.
@@ -135,8 +132,8 @@ impl App {
                 continue;
             }
             if let Some(heading) = heading.take() {
-                lines.push(SettingLine { y, height: 76.0, ..heading });
-                y += 76.0;
+                lines.push(SettingLine { y, height: HEADING, ..heading });
+                y += HEADING;
             }
             let height = height(&line, width);
             lines.push(SettingLine { y, height, ..line });
@@ -174,27 +171,31 @@ impl App {
                 choice(
                     "colours",
                     "Colours",
-                    "The Stage with the cover stays dark in both.",
-                    &["As Windows", "Dark", "Light"],
-                    s.appearance as usize,
+                    "The glass takes its colours from the cover that plays.",
+                    &["Light", "Dark", "As Windows"],
+                    match s.appearance {
+                        Appearance::Light => 0,
+                        Appearance::Dark => 1,
+                        Appearance::System => 2,
+                    },
                 ),
                 "theme mode day night",
             ),
             (
                 choice(
-                    "albums",
-                    "Albums",
-                    "Spines show more at once. Covers are easier to recognise.",
-                    &["Spines", "Covers"],
-                    s.album_view as usize,
+                    "menu",
+                    "Main menu",
+                    "Signs at the left edge, or names floating at the top.",
+                    &["Left", "Floating"],
+                    s.menu as usize,
                 ),
-                "view grid list pictures",
+                "rail navigation place position",
             ),
             (
                 choice(
                     "movement",
                     "Movement",
-                    "Less turns slides into fades and stops the moving background.",
+                    "Less turns slides and growing covers into short fades.",
                     &["As Windows", "Full", "Less"],
                     s.motion as usize,
                 ),
@@ -288,14 +289,17 @@ fn renew(model: &VecModel<SettingLine>, lines: Vec<SettingLine>) {
 fn height(line: &SettingLine, width: f32) -> f32 {
     let narrow = width < NARROW;
     match line.kind {
-        4 => 56.0,
-        6 => 300.0,
+        4 => 68.0,
+        6 => 316.0,
         kind => {
-            // The text face needs about 6 px per letter at 13 px.
-            let room = if narrow && kind != 2 { width } else { width * 0.5 - 16.0 };
+            // The text face needs about 6 px per letter at 13 px. The numbers are those of
+            // `SettingRow`: its space at the sides, and where the name and the note begin.
+            let width = width - if narrow { 28.0 } else { 40.0 };
+            let below = narrow && kind != 2;
+            let room = if below { width } else { width * 0.5 - 16.0 };
             let rows = (line.note.chars().count() as f32 * 6.0 / room.max(100.0)).ceil();
-            let text = 48.0_f32.max(if line.note.is_empty() { 48.0 } else { 44.0 + rows * 17.0 });
-            if narrow && kind != 2 { text + 44.0 } else { text }
+            let text = if rows == 0.0 { 40.0 } else { 33.0 + rows * 18.0 };
+            if below { text + 64.0 } else { (text + 20.0).max(66.0) }
         }
     }
 }

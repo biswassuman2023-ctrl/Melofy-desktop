@@ -1,29 +1,91 @@
 import { Tokens } from "tokens.slint";
 import { Icon, Glyphs } from "icons.slint";
 import { Ui, FindLine } from "types.slint";
-import { Word, IconButton } from "components.slint";
+import { IconButton, Line, Art } from "components.slint";
+
+// The one field for everything. It stands above every page; the results replace the page below it.
+export component FindField inherits Rectangle {
+    // A negative number of bytes selects what is there; otherwise the caret goes behind it.
+    public function focus-field(bytes: int) {
+        find.focus();
+        if (bytes < 0) { find.select-all(); } else { find.set-selection-offsets(bytes, bytes); }
+    }
+    height: 44px;
+    border-radius: 22px;
+    background: find.has-focus ? Tokens.room.fill : touch.has-hover ? Tokens.room.hover : Tokens.room.field;
+    border-width: find.has-focus ? 2px : 0px;
+    border-color: Tokens.room.ink;
+    accessible-role: search;
+    animate background { duration: Tokens.tone; }
+    touch := TouchArea { mouse-cursor: MouseCursor.text; clicked => { Ui.keyboard = false; Ui.open-search(); } }
+    Icon { x: 16px; glyph: Glyphs.search; side: 19px; ink: Tokens.room.ink; }
+    find := TextInput {
+        x: 46px;
+        width: parent.width - 46px - (clear.visible ? 44px : 18px);
+        height: 100%;
+        vertical-alignment: center;
+        single-line: true;
+        text <=> Ui.query;
+        font-size: Tokens.body;
+        color: Tokens.room.ink;
+        selection-background-color: Tokens.room.primary;
+        selection-foreground-color: Tokens.room.on-primary;
+        accessible-role: text-input;
+        accessible-label: "Search music and commands";
+        edited => { Ui.query-edited(self.text); }
+        key-pressed(event) => {
+            if (event.text == Key.Escape) { Ui.close-search(); return accept; }
+            if (event.text == Key.DownArrow) { Ui.found-move(1); return accept; }
+            if (event.text == Key.UpArrow) { Ui.found-move(-1); return accept; }
+            if (event.text == Key.Return) { Ui.found-pick(Ui.found-cursor, event.modifiers.control); return accept; }
+            return reject;
+        }
+    }
+    if find.text == "": Line {
+        x: 46px;
+        width: parent.width - 100px;
+        text: "Songs, albums, artists";
+        ink: Tokens.room.muted;
+    }
+    if !Ui.searching && root.width > 300px: Line {
+        x: parent.width - 66px;
+        width: 50px;
+        align: right;
+        text: "Ctrl K";
+        size: Tokens.detail;
+        ink: Tokens.room.muted;
+    }
+    clear := IconButton {
+        x: parent.width - 41px;
+        visible: Ui.searching;
+        glyph: Glyphs.close;
+        side: 16px;
+        label: "Close the search";
+        clicked => { Ui.close-search(); }
+    }
+}
 
 component FindRow inherits Rectangle {
     in property <FindLine> line;
     in property <int> index;
     in property <bool> here: root.index == Ui.found-cursor;
-    property <color> ink: root.here ? Tokens.room.on-select : Tokens.room.ink;
-    property <color> quiet: root.here ? Tokens.room.on-select : Tokens.room.muted;
-    height: line.kind == 0 ? 36px : 40px;
-    background: root.here ? Tokens.room.select : transparent;
+    property <bool> pictured: line.kind >= 2 && line.kind <= 5;
+    height: line.kind == 0 ? 44px : 52px;
+    border-radius: Tokens.round-row;
+    background: root.here ? Tokens.room.fill : transparent;
     accessible-role: AccessibleRole.list-item;
     accessible-label: line.title + (line.note != "" ? ", " + line.note : "");
     accessible-item-selectable: line.kind != 0;
     accessible-item-selected: root.here;
     accessible-action-default => { Ui.found-pick(root.index, false); }
 
-    if line.kind == 0: Text {
-        x: 0;
-        y: 12px;
+    if line.kind == 0: Line {
+        x: 6px;
+        y: 15px;
+        width: parent.width - 12px;
         text: line.title;
-        font-size: Tokens.detail;
-        color: Tokens.room.muted;
-        accessible-role: none;
+        size: Tokens.lead;
+        weight: Tokens.bold;
     }
     if line.kind != 0: Rectangle {
         touch := TouchArea {
@@ -31,120 +93,49 @@ component FindRow inherits Rectangle {
             clicked => { Ui.found-pick(root.index, false); }
             changed has-hover => { if (self.has-hover) { Ui.found-hover(root.index); } }
         }
-        // An album is a piece of its spine.
-        if line.kind == 2 || line.kind == 5: Rectangle { x: 0; width: 12px; background: line.fill; }
-        title := Text {
-            x: line.kind == 2 || line.kind == 5 ? 26px : 14px;
-            width: min(self.preferred-width, parent.width * (line.note != "" ? 0.55 : 0.8));
-            height: 100%;
-            vertical-alignment: center;
+        property <length> text-x: root.pictured ? 62px : 48px;
+        property <length> text-w: parent.width - self.text-x - more.width - (line.playable ? 66px : 28px);
+        if root.pictured: Art { x: 4px; width: 44px; height: 44px; source: line.cover; fill: line.fill; }
+        if !root.pictured: Icon {
+            x: 15px;
+            glyph: line.kind == 6 ? Glyphs.right : Glyphs.star;
+            side: 18px;
+            solid: line.kind != 6;
+            ink: Tokens.room.muted;
+        }
+        Line {
+            x: parent.text-x;
+            y: line.note != "" ? 6px : 15.5px;
+            width: parent.text-w;
             text: line.title;
-            font-family: line.kind == 2 || line.kind == 3 || line.kind == 5 ? Tokens.title-face : Tokens.text-face;
-            font-weight: line.kind == 2 || line.kind == 3 || line.kind == 5 ? Tokens.title-weight : 400;
-            font-size: line.kind == 2 || line.kind == 3 || line.kind == 5 ? Tokens.spine : Tokens.body;
-            color: line.kind == 6 ? root.quiet : root.ink;
-            overflow: elide;
-            accessible-role: none;
+            weight: root.pictured ? Tokens.strong : 400;
         }
-        Text {
-            x: title.x + title.width + 14px;
-            width: parent.width - self.x - more.width - 64px;
-            height: 100%;
-            vertical-alignment: center;
-            horizontal-alignment: left;
-            text: line.note;
-            font-size: Tokens.label;
-            color: root.quiet;
-            overflow: elide;
-            accessible-role: none;
-        }
+        if line.note != "": Line { x: parent.text-x; y: 27px; width: parent.text-w; text: line.note; size: Tokens.detail; ink: Tokens.room.muted; }
         more := Text {
-            x: parent.width - self.width - (line.playable ? 52px : 14px);
+            x: parent.width - self.width - (line.playable ? 54px : 16px);
             height: 100%;
             vertical-alignment: center;
             text: line.more;
             font-size: Tokens.detail;
-            color: root.quiet;
+            color: Tokens.room.muted;
             accessible-role: none;
         }
         if line.playable && root.here: IconButton {
-            p: Tokens.room;
-            x: parent.width - 42px;
+            x: parent.width - 46px;
             glyph: Glyphs.play;
-            side: 16px;
+            side: 18px;
             solid: true;
-            ink: self.hover ? Tokens.room.ink : Tokens.room.on-select;
             label: "Play " + line.title;
             clicked => { Ui.found-pick(root.index, true); }
         }
     }
 }
 
-// One field for everything: music, places, settings and commands.
-export component SearchLayer inherits Rectangle {
-    in property <length> margin: 32px;
-    background: Tokens.room.ground;
-    // A negative number of bytes selects what is there; otherwise the caret goes behind it.
-    public function focus-field(bytes: int) {
-        find.focus();
-        if (bytes < 0) { find.select-all(); } else { find.set-selection-offsets(bytes, bytes); }
-    }
-    TouchArea { scroll-event(event) => { return accept; } }
-    // What is typed appears in the title face, like a spine being written.
-    Rectangle {
-        x: root.margin;
-        y: 0;
-        width: root.width - 2 * root.margin;
-        height: 48px;
-        accessible-role: search;
-        find := TextInput {
-            x: 0;
-            y: 0;
-            width: parent.width - 72px;
-            height: 44px;
-            vertical-alignment: center;
-            single-line: true;
-            text <=> Ui.query;
-            font-family: Tokens.title-face;
-            font-weight: Tokens.title-weight;
-            font-size: Tokens.heading;
-            color: Tokens.room.ink;
-            selection-background-color: Tokens.room.select;
-            selection-foreground-color: Tokens.room.on-select;
-            accessible-role: text-input;
-            accessible-label: "Search music and commands";
-            edited => { Ui.query-edited(self.text); }
-            key-pressed(event) => {
-                if (event.text == Key.Escape) { Ui.close-search(); return accept; }
-                if (event.text == Key.DownArrow) { Ui.found-move(1); return accept; }
-                if (event.text == Key.UpArrow) { Ui.found-move(-1); return accept; }
-                if (event.text == Key.Return) { Ui.found-pick(Ui.found-cursor, event.modifiers.control); return accept; }
-                return reject;
-            }
-        }
-        if find.text == "": Text {
-            x: 0;
-            y: 0;
-            width: parent.width - 72px;
-            height: 44px;
-            vertical-alignment: center;
-            horizontal-alignment: left;
-            text: "Music, places and commands";
-            font-family: Tokens.title-face;
-            font-weight: Tokens.title-weight;
-            font-size: Tokens.heading;
-            color: Tokens.room.muted;
-            overflow: elide;
-            accessible-role: none;
-        }
-        Word { p: Tokens.room; x: parent.width - self.width; y: 4px; label: "Close"; clicked => { Ui.close-search(); } }
-        Rectangle { y: 42px; height: 2px; background: Tokens.room.ink; }
-    }
+// Music, places, settings and commands with the name that was typed.
+export component FoundList inherits Rectangle {
     list := Flickable {
-        x: root.margin;
-        y: 48px;
-        width: root.width - 2 * root.margin;
-        height: root.height - 48px;
+        width: 100%;
+        height: 100%;
         content-width: self.width;
         content-height: max(self.height, Ui.found-height);
         mouse-drag-pan-enabled: false;
@@ -152,14 +143,14 @@ export component SearchLayer inherits Rectangle {
         accessible-label: "Results";
         property <length> to: Ui.found.length > 0 && Ui.found-cursor >= 0 ? Ui.found[Ui.found-cursor].y : 0px;
         changed to => {
-            if (self.to + 48px > -self.content-y + self.height) { self.content-y = self.height - self.to - 48px; }
-            if (self.to - 40px < -self.content-y) { self.content-y = min(0px, 40px - self.to); }
+            if (self.to + 64px > -self.content-y + self.height) { self.content-y = self.height - self.to - 64px; }
+            if (self.to - 48px < -self.content-y) { self.content-y = min(0px, 48px - self.to); }
         }
         for line[i] in Ui.found: FindRow { x: 0; y: line.y; width: list.width; line: line; index: i; }
         if Ui.found-nothing != "": Text {
-            x: 0;
+            x: 6px;
             y: 28px;
-            width: list.width;
+            width: list.width - 12px;
             text: Ui.found-nothing;
             wrap: word-wrap;
             font-size: Tokens.body;

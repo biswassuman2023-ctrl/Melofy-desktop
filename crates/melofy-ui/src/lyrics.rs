@@ -1,14 +1,13 @@
-//! Lyrics in the full Stage: where lines lie, what is sung now, and when to look again.
+//! Lyrics beside the list or in the full player: where lines lie, what is sung now, and when to look again.
 
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use melofy_api::{Command, Lyrics, PositionRef, Rgb, SongId, Timing};
-use slint::{ComponentHandle, Model, SharedString, TimerMode, VecModel};
+use melofy_api::{Command, Lyrics, PositionRef, SongId, Timing};
+use slint::{ComponentHandle, Model, TimerMode, VecModel};
 
 use crate::app::App;
-use crate::atmosphere::Atmosphere;
 use crate::clock::{Clock, Seldom};
 use crate::timeline::{Due, due};
 use crate::worker::Job;
@@ -18,8 +17,6 @@ use crate::{LyricLine, LyricWord, Ui, text};
 const GAP: f32 = 22.0;
 /// The current line stands a little above the middle, because more follows than came before.
 const ANCHOR: f32 = 0.34;
-/// Lines shown after the current one.
-const COMING: usize = 3;
 
 #[derive(Default)]
 pub struct LyricState {
@@ -34,9 +31,6 @@ pub struct LyricState {
     view: (f32, f32),
     due: Due,
     free: bool,
-    atmosphere: Option<Atmosphere>,
-    /// Seconds the fields have drifted; stands still while they do.
-    drift: f32,
     look: Seldom,
     /// When the current line last changed.
     changed: Option<Instant>,
@@ -47,7 +41,7 @@ impl LyricState {
         self.lyrics.as_ref().is_some_and(|lyrics| lyrics.timing != Timing::None)
     }
 
-    /// What the full Stage is doing, for the frame log.
+    /// What the lyrics are doing, for the frame log.
     pub fn doing(&self) -> &'static str {
         // The change of lines takes `Tokens.grow`, 300 ms; a little more for its last pictures.
         if self.changed.is_some_and(|at| at.elapsed() < Duration::from_millis(350)) {
@@ -69,12 +63,8 @@ impl LyricState {
         let mut anchor = y;
         for index in 0..self.lines.row_count() {
             let Some(mut line) = self.lines.row_data(index) else { continue };
-            let far = match self.due.line {
-                Some(current) => index + 1 < current || index > current + COMING,
-                None => index > COMING,
-            };
-            if line.y != y || line.far != far {
-                (line.y, line.far) = (y, far);
+            if line.y != y {
+                line.y = y;
                 self.lines.set_row_data(index, line);
             }
             let current = self.due.line == Some(index) && self.timed();
@@ -193,7 +183,7 @@ impl App {
         let lines: Vec<LyricLine> = lyrics
             .iter()
             .flat_map(|l| &l.lines)
-            .map(|line| LyricLine { text: line.text.as_str().into(), y: 0.0, far: true })
+            .map(|line| LyricLine { text: line.text.as_str().into(), y: 0.0 })
             .collect();
         state.heights = vec![0.0; lines.len()];
         (state.lyrics, state.due, state.free) = (lyrics, Due::default(), false);
@@ -206,20 +196,21 @@ impl App {
         ui.set_following(true);
         model.set_vec(lines);
         self.arrange_lyrics();
-        self.hum(self.now());
         self.lyrics_tick();
-        self.atmosphere_tick();
+        self.keep_time();
     }
 
-    fn now(&self) -> Duration {
-        self.snapshot.borrow().position.now()
+    /// Somebody can see them.
+    fn lyrics_shown(&self) -> bool {
+        let ui = self.ui();
+        ui.get_full() || ui.get_lyrics_open()
     }
 
-    /// Brings the full Stage to the audible position and sets the time for the next look.
+    /// Brings the lyrics to the audible position and sets the time for the next look.
     pub fn lyrics_tick(self: &Rc<Self>) {
         self.timers.lyrics.stop();
         let ui = self.ui();
-        if !ui.get_full() {
+        if !self.lyrics_shown() {
             return;
         }
         let position: PositionRef = self.snapshot.borrow().position;
@@ -288,13 +279,11 @@ impl App {
     }
 
     /// Starts or ends the clock, whichever fits what is on the screen now.
-    fn keep_time(self: &Rc<Self>) {
-        self.timers.atmosphere.stop();
-        let ui = self.ui();
-        let timing = ui.get_lyric_timing();
-        let moving = ui.get_full()
-            && self.snapshot.borrow().position.running
-            && (timing == 3 || timing != 0 && !self.reduced.get());
+    pub fn keep_time(self: &Rc<Self>) {
+        self.timers.clock.stop();
+        // Whole lines change with a timer; only words need every picture.
+        let moving =
+            self.lyrics_shown() && self.snapshot.borrow().position.running && self.ui().get_lyric_timing() == 3;
         self.was_hidden.set(moving && self.hidden());
         if !moving || self.was_hidden.get() {
             if self.clock.take().is_some() {
@@ -305,7 +294,7 @@ impl App {
                     app.keep_time();
                     app.lyrics_tick();
                 });
-                self.timers.atmosphere.start(TimerMode::SingleShot, Duration::from_secs(1), move || again(()));
+                self.timers.clock.start(TimerMode::SingleShot, Duration::from_secs(1), move || again(()));
             }
             return;
         }
@@ -317,14 +306,13 @@ impl App {
                 return;
             }
             let rate = crate::window::refresh_rate(self.window.window()).unwrap_or(60.0);
-            let background = self.options.test.atmosphere_fps;
-            let picture = |background| crate::app::post(move |app| app.picture(background));
-            *self.clock.borrow_mut() = Clock::start(window, rate, background, picture);
+            *self.clock.borrow_mut() = Clock::start(window, rate, || crate::app::post(|app| app.picture()));
         }
+        self.lyrics_tick();
     }
 
-    /// One beat of the clock. Background and words move together, so they share one drawing.
-    fn picture(self: &Rc<Self>, background: bool) {
+    /// One beat of the clock. Words and progress move together, so they share one drawing.
+    fn picture(self: &Rc<Self>) {
         let look = self.lyrics.borrow_mut().look.now();
         if look {
             self.keep_time();
@@ -333,68 +321,11 @@ impl App {
             Some(clock) => clock.begun(),
             None => return,
         }
-        if background {
+        if self.progress_due.take() {
             self.set_progress();
-            if !self.reduced.get() {
-                self.move_atmosphere(1.0 / self.options.test.atmosphere_fps as f32);
-            }
         }
         if self.lyrics.borrow().due.part.is_some() {
             self.lyrics_tick();
-        }
-    }
-
-    /// The current line at the foot of the column. Follows the four steps of the progress line.
-    pub fn hum(&self, now: Duration) {
-        let ui = self.ui();
-        let state = self.lyrics.borrow();
-        let timed = state.lyrics.as_ref().filter(|lyrics| lyrics.timing != Timing::None);
-        let mut sung = String::new();
-        let mut rest = String::new();
-        let mut next = "";
-        if let Some(lyrics) = timed {
-            let due = due(lyrics, now);
-            if let Some(line) = due.line.map(|index| &lyrics.lines[index]) {
-                if line.words.is_empty() {
-                    sung.push_str(&line.text);
-                }
-                let done = due.word + usize::from(due.part.is_some());
-                for (index, word) in line.words.iter().enumerate() {
-                    if index < done { sung.push_str(&word.text) } else { rest.push_str(&word.text) }
-                }
-            }
-            let following = due.line.map_or(0, |index| index + 1);
-            next = lyrics.lines.get(following).map_or("", |line| line.text.as_str());
-        }
-        ui.set_hum_sung(sung.into());
-        ui.set_hum_rest(rest.into());
-        ui.set_hum_next(SharedString::from(next));
-    }
-
-    pub fn new_atmosphere(self: &Rc<Self>, fields: [Rgb; 3]) {
-        self.lyrics.borrow_mut().atmosphere = Some(Atmosphere::new(fields));
-        self.ui().set_has_atmosphere(false);
-        self.atmosphere_tick();
-    }
-
-    /// Draws the colour fields once and lets the clock move them, if they may move.
-    pub fn atmosphere_tick(self: &Rc<Self>) {
-        self.move_atmosphere(0.0);
-        self.keep_time();
-    }
-
-    fn move_atmosphere(&self, seconds: f32) {
-        let ui = self.ui();
-        if !ui.get_full() || ui.get_lyric_timing() == 0 {
-            return;
-        }
-        let mut state = self.lyrics.borrow_mut();
-        state.drift += seconds;
-        let drift = state.drift;
-        let Some(atmosphere) = &mut state.atmosphere else { return };
-        if let Some(image) = atmosphere.draw(drift) {
-            ui.set_atmosphere(image);
-            ui.set_has_atmosphere(true);
         }
     }
 }

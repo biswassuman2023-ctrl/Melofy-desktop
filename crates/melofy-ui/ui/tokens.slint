@@ -1,81 +1,78 @@
-import "../fonts/Archivo-Regular.ttf";
-import "../fonts/ArchivoCondensed-SemiBold.ttf";
-
-// The colours of one appearance. A component gets them as `p`, because the Stage stays dark while
-// the Collection beside it may be light.
+// The colours of one appearance. Everything that lies on glass uses these names.
 export struct Tones {
-    ground: color,
-    raised: color,
-    raised2: color,
-    select: color,
-    on-select: color,
+    // Text and signs.
     ink: color,
     muted: color,
     soft: color,
-    now: color,
+    hot: color,
+    // Areas on glass: chosen, under the pointer, at rest.
+    fill: color,
+    hover: color,
+    field: color,
+    line: color,
+    // The one strong button and the player's disc.
+    primary: color,
+    on-primary: color,
+    // Menus and everything that lies over other text: solid, or that text would shine through.
+    pop: color,
+    // The glass itself, from its upper left to its lower right corner, and its bright edge.
+    glass-top: color,
+    glass-bottom: color,
+    edge: color,
+    shadow: color,
 }
 
-// Colours, type sizes and durations of the design system. Nothing here depends on a cover:
-// cover colours never recolour controls. The rules are in docs/DESIGN.md.
+// Colours, type sizes and durations of the design system. The rules are in docs/DESIGN.md, and
+// src/design.rs checks them. Behind the glass lies the blurred cover; src/backdrop.rs keeps it
+// light or dark enough for every colour of text here.
 export global Tokens {
-    in property <bool> light: false;
+    in property <bool> light: true;
 
-    // The dark constants. The Stage, the lyrics and the compact window use them directly.
-    out property <color> stage: #160711;
-    out property <color> deep: #270D20;
-    out property <color> raised: #34152B;
-    out property <color> raised2: #421C37;
-    out property <color> plum: #7B2857;
-    out property <color> rose: #D95B96;
-    out property <color> soft: #F3ADC9;
-    out property <color> white: #FFF0F6;
-    out property <color> muted: #C9A3B6;
-    // Words that are not sung yet. Between muted and stage, so that the sung part stands out;
-    // atmosphere.rs keeps the fields dark enough for a contrast of 4.5 with this value.
-    out property <color> unsung: #BA90A6;
-    out property <color> shade: #0B0308A0;
-    out property <color> shadow: root.light ? #270D2040 : #00000090;
-
-    out property <Tones> night: {
-        ground: #270D20, raised: #34152B, raised2: #421C37, select: #7B2857, on-select: #FFF0F6,
-        ink: #FFF0F6, muted: #C9A3B6, soft: #F3ADC9, now: #D95B96,
-    };
     out property <Tones> day: {
-        ground: #FFF0F6, raised: #FBE0EB, raised2: #F5CDDD, select: #7B2857, on-select: #FFF0F6,
-        ink: #270D20, muted: #5C1D41, soft: #8F2459, now: #C23C7A,
+        ink: #1b1a24, muted: #45434f, soft: #5f5d6c, hot: #b5174f,
+        fill: #ffffffc8, hover: #ffffff78, field: #ffffff80, line: #1b1a2424,
+        primary: #1b1a24, on-primary: #ffffff,
+        pop: #fbfafd,
+        glass-top: #ffffffb8, glass-bottom: #ffffff85, edge: #ffffffb0, shadow: #1b1a2430,
     };
-    // What lies around the Stage: Collection, menus, queue, messages.
+    out property <Tones> night: {
+        ink: #ffffff, muted: #dcdae4, soft: #b3b1bf, hot: #ff9dbd,
+        fill: #ffffff24, hover: #ffffff18, field: #ffffff18, line: #ffffff26,
+        primary: #ffffff, on-primary: #17161f,
+        pop: #24222e,
+        glass-top: #1a18247a, glass-bottom: #14121c99, edge: #ffffff38, shadow: #00000060,
+    };
     out property <Tones> room: root.light ? root.day : root.night;
 
-    // The star of the logo lies on this ground.
+    // The logo on its own ground.
     out property <brush> brand: @linear-gradient(135deg, #FE9BBE 0%, #E4487F 52%, #8E1450 100%);
 
-    // Both faces are part of the program (../fonts). Other scripts come from Windows' own fonts.
-    out property <string> text-face: "Archivo";
-    out property <string> title-face: "Archivo Condensed";
-    out property <int> title-weight: 600;
+    // Part of Windows, so nothing has to be shipped. Windows brings the other scripts as well.
+    out property <string> face: "Segoe UI Variable";
+    out property <int> bold: 700;
+    out property <int> strong: 600;
 
-    // Title face
-    out property <length> page: 72px;
-    out property <length> title: 44px;
-    out property <length> heading: 28px;
-    out property <length> spine: 21px;
-    // Text face
-    out property <length> lead: 19px;
-    out property <length> place: 17px;
+    out property <length> page: 46px;
+    out property <length> title: 34px;
+    out property <length> heading: 21px;
+    out property <length> lead: 18px;
     out property <length> body: 15px;
     out property <length> label: 14px;
     out property <length> detail: 13px;
     out property <length> mark: 11px;
 
+    // Corners: panels, menus, rows.
+    out property <length> round: 28px;
+    out property <length> round-pop: 22px;
+    out property <length> round-row: 15px;
+
     in property <bool> reduced: false;
     out property <duration> slide: root.reduced ? 160ms : 420ms;
-    out property <duration> slide-short: root.reduced ? 160ms : 280ms;
     out property <duration> part: root.reduced ? 0ms : 220ms;
     out property <duration> grow: root.reduced ? 0ms : 300ms;
-    out property <duration> morph: root.reduced ? 0ms : 280ms;
+    out property <duration> morph: root.reduced ? 0ms : 340ms;
     out property <duration> fade: 160ms;
-    out property <duration> tone: 80ms;
-    // The curve is cubic-bezier(0.16, 1, 0.3, 1) everywhere: it leaves quickly and settles slowly,
-    // like a sleeve pushed into place. Slint has no property for a curve, so it is repeated.
+    out property <duration> tone: 90ms;
+    // The curve is cubic-bezier(0.16, 1, 0.3, 1) everywhere: it leaves quickly and settles slowly.
+    // Slint has no property for a curve, so it is repeated.
 }

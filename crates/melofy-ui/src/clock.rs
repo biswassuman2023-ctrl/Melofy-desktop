@@ -1,4 +1,4 @@
-//! The rhythm of everything that moves without a click: words, and the fields behind them.
+//! The rhythm of the words while they are sung.
 //!
 //! A timer knows nothing of the display. Its pictures end at any point of a refresh and are then
 //! shown 2, 3 or 4 refreshes apart. This clock waits for the display itself and counts.
@@ -17,7 +17,7 @@ pub fn divisor(rate: f32) -> u32 {
 #[derive(Default)]
 struct Shared {
     stop: AtomicBool,
-    /// Only the background moves, so most pictures are left out.
+    /// No word is being sung, so nothing needs a picture.
     resting: AtomicBool,
     /// The last picture was not begun yet; another one would only queue up.
     waiting: AtomicBool,
@@ -30,20 +30,22 @@ pub struct Clock {
 }
 
 impl Clock {
-    /// Calls `picture` on the thread of the clock, every time with true if the background may
-    /// move, which happens about `background` times per second.
+    /// Calls `picture` on the thread of the clock for each one that is due.
     #[cfg(windows)]
-    pub fn start(window: isize, rate: f32, background: u32, picture: impl Fn(bool) + Send + 'static) -> Option<Self> {
+    pub fn start(window: isize, rate: f32, picture: impl Fn() + Send + 'static) -> Option<Self> {
         let display = melofy_platform::display::Display::of_window(window)?;
         let shared = Arc::new(Shared::default());
         let clock = Self { shared: shared.clone(), monitor: display.monitor() };
         let divisor = divisor(rate);
-        let slow = (rate / divisor as f32 / background.max(1) as f32).round().max(1.0) as u32;
         let refresh = Duration::from_secs_f32(1.0 / rate);
         let run = move || {
             melofy_platform::display::be_punctual();
-            let mut count = 0_u32;
             while !shared.stop.load(Relaxed) {
+                // Between two words there is nothing to be exact about.
+                if shared.resting.load(Relaxed) {
+                    std::thread::sleep(Duration::from_millis(12));
+                    continue;
+                }
                 // Sleeping into the middle of the last refresh saves waking up for the others.
                 if divisor > 1 {
                     std::thread::sleep(refresh.mul_f32(divisor as f32 - 1.0 + 0.4));
@@ -52,12 +54,9 @@ impl Clock {
                     // The display is off. Nobody sees anything, but the words must go on.
                     std::thread::sleep(Duration::from_millis(100));
                 }
-                count = count.wrapping_add(1);
-                let background = count.is_multiple_of(slow);
-                if !background && shared.resting.load(Relaxed) || shared.waiting.swap(true, AcqRel) {
-                    continue;
+                if !shared.waiting.swap(true, AcqRel) {
+                    picture();
                 }
-                picture(background);
             }
         };
         std::thread::Builder::new().name("melofy-clock".into()).spawn(run).ok()?;
@@ -65,7 +64,7 @@ impl Clock {
     }
 
     #[cfg(not(windows))]
-    pub fn start(_: isize, _: f32, _: u32, _: impl Fn(bool) + Send + 'static) -> Option<Self> {
+    pub fn start(_: isize, _: f32, _: impl Fn() + Send + 'static) -> Option<Self> {
         None
     }
 
@@ -76,6 +75,10 @@ impl Clock {
 
     pub fn rest(&self, resting: bool) {
         self.shared.resting.store(resting, Relaxed);
+    }
+
+    pub fn resting(&self) -> bool {
+        self.shared.resting.load(Relaxed)
     }
 }
 

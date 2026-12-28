@@ -1,44 +1,46 @@
 // The language between the window and its Rust side. The window holds no truth of its own.
 
-// 0 album list, 1 songs, 2 artists, 3 playlists, 4 one artist, 5 one playlist, 6 settings
-export struct Spine {
-    index: int, y: length, title: string, by: string, year: string,
-    fill: color, ink: color, playing: bool, selected: bool,
-}
-// An album as a picture. `row` is its row in the grid; without a cover the colour of its spine stands in.
+// Pictures come with their round corners and in the size that is shown. One without a width is not
+// there (yet); then the colour `fill` stands in.
+//
+// An album or a playlist as a picture. `row` is its row in the grid.
 export struct Tile {
     index: int, row: int, x: length, y: length, title: string, by: string,
-    fill: color, ink: color, cover: image, has-cover: bool, playing: bool, selected: bool,
+    fill: color, ink: color, cover: image, playing: bool, selected: bool,
 }
+// One thing on a shelf of the front page, and the shelf with all of its songs or lists.
+export struct Card {
+    title: string, by: string, time: string, fill: color, ink: color, cover: image, playing: bool,
+}
+export struct Shelf { index: int, y: length, title: string, songs: bool, cards: [Card] }
 export struct SongLine {
     index: int, y: length, number: string, title: string, artist: string, album: string,
-    year: string, time: string, playing: bool, silent: bool, selected: bool,
+    year: string, time: string, fill: color, cover: image, playing: bool, silent: bool, selected: bool,
 }
 // Places of the columns of the song table. A width of zero hides one.
 export struct Columns {
-    number: bool, title-x: length, title-w: length, artist-x: length, artist-w: length,
+    number: bool, title-x: length, title-w: length,
     album-x: length, album-w: length, year-x: length, year-w: length, time-x: length, time-w: length,
 }
-export struct ArtistLine { index: int, y: length, name: string, note: string }
-export struct BandSpine {
-    index: int, y: length, title: string, note: string, bands: int,
-    c1: color, c2: color, c3: color, c4: color, ink: color,
-}
+export struct ArtistLine { index: int, y: length, name: string, note: string, fill: color, cover: image }
 export struct Track { number: string, title: string, time: string, playing: bool, silent: bool }
 // One album opened in place. `row` is the row it belongs to, `base` the height it has when closed,
 // `extra` what it needs beyond that, and `foot` the free space below it in the grid.
 export struct Panel {
     index: int, row: int, y: length, base: length, foot: length, extra: length, title: string, by: string, tracks: [Track],
-    cover: image, has-cover: bool, playing: bool,
+    cover: image, fill: color, playing: bool,
 }
 export struct QueueLine {
-    header: bool, y: length, id: string, title: string, note: string, time: string, playing: bool,
+    index: int, header: bool, y: length, id: string, title: string, note: string, time: string, playing: bool,
+    fill: color, cover: image,
 }
+// An album in the open menu.
+export struct Fresh { title: string, by: string, fill: color, cover: image }
 export struct RailMark { text: string, at: float }
 export struct MenuLine { text: string, keys: string, checked: bool, gap: bool }
 // 0 heading, 1 command, 2 album, 3 artist, 4 song, 5 playlist, 6 "show all"
 export struct FindLine {
-    kind: int, y: length, title: string, note: string, more: string, fill: color, playable: bool,
+    kind: int, y: length, title: string, note: string, more: string, fill: color, cover: image, playable: bool,
 }
 // 0 heading, 1 one of a few, 2 switch, 3 slider, 4 music folder, 5 action, 6 about Melofy, 7 text
 export struct SettingLine {
@@ -51,7 +53,10 @@ export struct LyricWord {
     // 0 to come, 1 being sung, 2 sung
     state: int,
 }
-export struct LyricLine { text: string, y: length, far: bool }
+export struct LyricLine { text: string, y: length }
+
+// A free place in the header, by which the window can be moved.
+export struct Area { x: length, y: length, width: length, height: length }
 
 export global Ui {
     // ---- Player -----------------------------------------------------------------------------
@@ -62,6 +67,8 @@ export global Ui {
     in property <bool> playing;
     in property <bool> buffering;
     in property <bool> shuffle;
+    // 0 off, 1 all, 2 one
+    in property <int> repeat;
     in property <string> repeat-text: "Repeat off";
     in property <float> progress;
     in property <string> time: "0:00";
@@ -79,27 +86,28 @@ export global Ui {
     callback clock(float) -> string;
 
     // ---- Covers -----------------------------------------------------------------------------
+    // The playing cover in the size of the player bar, and larger for the full player.
+    in property <image> small-cover;
+    // The playing cover on its way from a list into the player.
+    in property <image> fly-cover;
+    in property <image> old-small-cover;
     in property <image> cover;
-    in property <image> old-cover;
-    in property <bool> has-cover;
-    in property <bool> has-old-cover;
-    // Counts up when the cover changes; `slide-kind` 0 none, 1 fly in from the Collection,
-    // 2 from the right inside the Stage.
+    // The blurred cover behind everything. Its serial counts up with each new one.
+    in property <image> backdrop;
+    in property <image> old-backdrop;
+    in property <int> backdrop-serial;
+    // Counts up when the cover changes; `slide-kind` 0 none, 1 flies in from the list, 2 fades.
     in property <int> slide-serial;
     in property <int> slide-kind;
     in property <length> fly-x;
     in property <length> fly-y;
     in property <length> fly-side;
 
-    // ---- Stage ------------------------------------------------------------------------------
+    // ---- Full player ------------------------------------------------------------------------
     in property <bool> full;
-    in property <bool> morphing;
-    in property <length> column-width;
     callback toggle-full();
-    callback resize-column(length);
-    callback stage-size(length);
-    // The edge was let go.
-    callback column-done();
+    // The size of its cover.
+    callback full-size(length);
 
     // ---- Lyrics -----------------------------------------------------------------------------
     // 0 no lyrics, 1 text without times, 2 lines, 3 words
@@ -113,19 +121,15 @@ export global Ui {
     in property <int> lyric-serial;
     in property <length> lyric-offset;
     in property <length> lyric-height;
-    in property <string> hum-sung;
-    in property <string> hum-rest;
-    in property <string> hum-next;
     callback lyric-measured(int, length, bool);
     callback lyric-viewport(length, length);
     callback lyric-jump(int);
     callback lyric-scrolled(length);
     callback lyric-follow();
-    in property <image> atmosphere;
-    in property <bool> has-atmosphere;
-    in property <image> grain;
 
     // ---- Collection -------------------------------------------------------------------------
+    // 0 albums, 1 songs, 2 artists, 3 playlists, 4 one artist, 5 one playlist, 6 settings,
+    // 7 the front page of the online service, 9 one of its lists
     in property <int> place;
     // The online service, or nothing if there is none.
     in property <string> online-name;
@@ -143,20 +147,23 @@ export global Ui {
     in property <int> song-order;
     in property <string> page-title;
     in property <string> page-note;
+    // What kind of page this is: "Playlist".
+    in property <string> page-kind;
+    in property <image> page-cover;
+    in property <color> page-fill;
     in property <string> back-text;
     in property <length> head-height;
     in property <length> list-height;
-    in property <[Spine]> spines;
     in property <[Tile]> tiles;
     in property <length> tile-side: 160px;
     in property <Columns> columns;
-    // 0 spines, 1 covers. Only albums know both.
-    in property <int> album-view;
-    in property <bool> can-view;
     in property <bool> can-columns;
     in property <[SongLine]> songs;
     in property <[ArtistLine]> artists;
-    in property <[BandSpine]> playlists;
+    in property <[Shelf]> shelves;
+    in property <length> shelf-height;
+    in property <int> shelf-columns: 4;
+    in property <int> shelf-song-columns: 2;
     in property <int> row-count;
     in property <Panel> panel-a: { index: -1 };
     in property <Panel> panel-b: { index: -1 };
@@ -182,7 +189,6 @@ export global Ui {
     callback sort-menu(length, length);
     callback columns-menu(length, length);
     callback sort-by(int);
-    callback switch-view();
     callback show-everything();
     // 0 play, 1 play next, 2 add to queue, 3 clear
     callback selection-act(int);
@@ -198,7 +204,12 @@ export global Ui {
     callback track-click(int);
     callback track-play(int);
     callback track-menu(int, length, length);
+    // Shelf, card.
+    callback card-open(int, int);
+    callback card-play(int, int);
+    callback card-menu(int, int, length, length);
     callback play-page();
+    callback shuffle-page();
     callback panel-close();
     callback panel-queue();
 
@@ -231,16 +242,30 @@ export global Ui {
     callback setting-slide(string, float);
     callback setting-act(string);
 
-    // ---- Dragging to the Stage --------------------------------------------------------------
+    // ---- Dragging to the player --------------------------------------------------------------
     in-out property <string> drag-title;
     in-out property <length> drag-x;
     in-out property <length> drag-y;
     callback drag-drop(int, int);
 
-    // ---- Over everything --------------------------------------------------------------------
+    // ---- Main menu --------------------------------------------------------------------------
+    in property <bool> menu-floating;
+    // With its names: the drawer of the rail, or the panel below "Library".
+    in property <bool> drawer;
+    in property <[Fresh]> fresh;
+    in property <bool> has-folders;
+    callback toggle-drawer();
+    // 0 add a music folder, 1 look for new songs, 2 mini player, 3 an album of `fresh` by its number
+    callback drawer-act(int, int);
+
+    // ---- Beside the list --------------------------------------------------------------------
+    in property <bool> lyrics-open;
+    callback toggle-lyrics();
     in property <bool> queue-open;
     in property <[QueueLine]> queue;
     in property <length> queue-height;
+    // Where the list is, and how much of it can be seen.
+    callback queue-scrolled(length, length);
     in property <string> queue-note;
     callback toggle-queue();
     callback queue-jump(string);
@@ -251,7 +276,6 @@ export global Ui {
     in property <length> menu-x;
     in property <length> menu-y;
     in-out property <int> menu-cursor: -1;
-    callback main-menu(length, length);
     callback menu-pick(int);
     callback menu-close();
     in property <string> notice;

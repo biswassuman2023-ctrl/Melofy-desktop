@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use melofy_api::{AlbumView, Command, PlayState, Problem};
+use melofy_api::{Command, MenuPlace, PlayState, Problem, Side};
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, SharedString, Timer};
 
@@ -61,16 +61,19 @@ fn steps() -> VecDeque<Step> {
     let typed = |text: &str| text.chars().map(|c| with(&[], c.to_string())).collect::<Vec<_>>();
     let mut all = vec![
         key(Key::DownArrow),
+        key(Key::RightArrow),
         key(Key::DownArrow),
-        key(Key::DownArrow),
-        check("arrows move the cursor", |app| cursor(app).is_some_and(|at| at >= 2)),
+        check("arrows move in the grid of covers", |app| {
+            cursor(app) == Some(1 + app.collection.borrow().geometry.columns)
+        }),
         with(SHIFT, Key::DownArrow),
-        with(SHIFT, Key::DownArrow),
-        check("Shift with arrows chooses three albums", |app| app.ui().get_chosen() == 3),
+        check("Shift with arrows chooses albums", |app| {
+            app.ui().get_chosen() as usize == 1 + app.collection.borrow().geometry.columns
+        }),
         key(Key::Escape),
         check("Esc clears the choice", |app| app.ui().get_chosen() == 0),
-        key(Key::RightArrow),
-        check("Right opens the album", |app| app.collection.borrow().opened.is_some()),
+        with(SHIFT, Key::Return),
+        check("Shift+Enter opens an album below its row", |app| app.collection.borrow().opened.is_some()),
         key(Key::Return),
         check("Enter plays it", |app| {
             app.playing_album() == app.collection.borrow().opened.as_ref().map(|opened| opened.album)
@@ -112,7 +115,7 @@ fn steps() -> VecDeque<Step> {
         check("a command of the search opens the settings", |app| page(app) == Page::Settings),
         with(CONTROL, "f"),
     ]);
-    all.extend(typed("spines"));
+    all.extend(typed("menu"));
     all.extend([
         check("a setting is found by its words", |app| {
             slint::Model::iter(&app.ui().get_settings()).filter(|line| line.kind != 0).count() == 1
@@ -120,17 +123,9 @@ fn steps() -> VecDeque<Step> {
         key(Key::Tab),
         key(Key::Tab),
         key(Key::Space),
-        check("Tab and Space change it", |app| app.settings.borrow().album_view == AlbumView::Covers),
+        check("Tab and Space change it", |app| app.settings.borrow().menu == MenuPlace::Floating),
         with(CONTROL, "1"),
         key(Key::DownArrow),
-        key(Key::Home),
-        key(Key::RightArrow),
-        key(Key::DownArrow),
-        check("arrows move in the grid of covers", |app| {
-            cursor(app) == Some(1 + app.collection.borrow().geometry.columns)
-        }),
-        with(SHIFT, Key::Return),
-        check("Shift+Enter opens an album below its row", |app| app.collection.borrow().opened.is_some()),
         with(CONTROL, "a"),
         check("Ctrl+A chooses everything", |app| app.ui().get_chosen() as usize == app.collection.borrow().ids.len()),
         key(Key::Escape),
@@ -138,8 +133,12 @@ fn steps() -> VecDeque<Step> {
         check("the menu opens at the cursor", |app| app.ui().get_menu_open()),
         key(Key::Escape),
         check("and closes", |app| !app.ui().get_menu_open()),
+        with(CONTROL, "l"),
+        check("Ctrl+L shows the lyrics beside the list", |app| app.side() == Side::Lyrics),
+        with(CONTROL, "j"),
+        check("Ctrl+J shows what plays next", |app| app.side() == Side::Queue),
         key(Key::F11),
-        check("F11 opens the full Stage", |app| app.ui().get_full()),
+        check("F11 opens the full player", |app| app.ui().get_full()),
         key(Key::Escape),
         check("Esc leaves it", |app| !app.ui().get_full()),
     ]);
@@ -178,19 +177,18 @@ fn online_steps(folder: PathBuf) -> VecDeque<Step> {
         all.extend([
             until("Enter plays the first one", started),
             until("a mix follows it", |app| app.queue.borrow().upcoming.len() >= 10),
-            until("its cover arrives", |app| app.ui().get_has_cover()),
+            until("its cover arrives", |app| app.ui().get_small_cover().size().width > 0),
             until("sound runs", |app| app.snapshot.borrow().position.now() > Duration::from_secs(2)),
         ]);
     }
     all.extend([
-        with(CONTROL, "j"),
+        Step::Do(|app| app.show_side(Side::Queue)),
         Step::Do(|app| app.send(Command::SeekTo(Duration::from_secs(100)))),
         until("a jump into the middle plays on", |app| {
             let now = app.snapshot.borrow().position;
             now.running && now.now() > Duration::from_secs(101)
         }),
         picture("8-queue.png"),
-        with(CONTROL, "j"),
         Step::Do(|app| app.send(Command::Next)),
         until("the next song plays", started),
         with(CONTROL, "k"),

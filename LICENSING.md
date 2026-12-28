@@ -35,7 +35,6 @@ Run a licence listing over all dependencies and save it as `reports/dependencies
 | Symphonia | MPL-2.0 | Publish changes to its files; notices |
 | cpal | Apache-2.0 | Notices |
 | egui, if used | MIT or Apache-2.0 | Notices |
-| **Archivo** (font, inside the program) | SIL Open Font License 1.1 | Ship copyright line and licence text; do not sell the font on its own; changed versions stay under the same licence |
 
 ## Open legal points
 
@@ -43,7 +42,7 @@ Run a licence listing over all dependencies and save it as `reports/dependencies
 |---|---|
 | **AAC patents** | A patent pool still administers AAC. Whether a shipped decoder needs a licence is open. Keep the AAC decoder replaceable; the one built into Windows is the alternative |
 | Opus, FLAC, Vorbis | Designed as royalty-free formats |
-| Fonts | **Solved.** Titles and texts use Archivo. Its licence is confirmed, and no font name is reserved. Other scripts use the fonts of Windows by name; none of them is shipped |
+| Fonts | **Solved.** Melofy ships no font. It uses those of Windows by name |
 | Lyrics | Only from the user's files or server. Test lyrics must be our own text |
 | Covers | Use invented covers only. No real artwork in screenshots |
 | Name and logo | "Melofy" was not checked against trademark registers. No logo file was supplied |

@@ -80,6 +80,9 @@ impl App {
             self.set_full(false);
             return true;
         }
+        if self.close_drawer() {
+            return true;
+        }
         if self.ui().get_searching() {
             self.close_search();
             return true;
@@ -111,6 +114,7 @@ impl App {
     fn move_to(self: &Rc<Self>, visit: Visit, remember: bool) {
         let here = self.here();
         self.leave_search();
+        self.close_drawer();
         if here.page == visit.page && here.filter == visit.filter {
             return;
         }
@@ -119,6 +123,9 @@ impl App {
             let mut state = self.collection.borrow_mut();
             state.visits.leave(here, remember);
             state.page = visit.page;
+            if matches!(visit.page, Page::Albums | Page::Songs | Page::Artists | Page::Playlists) {
+                state.library = visit.page;
+            }
             state.filter = visit.filter.clone();
             state.visits.next = Some(visit);
         }
@@ -155,7 +162,7 @@ impl App {
             Page::Artists => "Artists".into(),
             Page::Playlists => "Playlists".into(),
             Page::Settings => "Settings".into(),
-            Page::Online => self.library.online().map_or_else(Default::default, |online| online.name().into()),
+            Page::Online => "Home".into(),
             Page::Artist(id) => self.library.artist(id).map_or("Artists".into(), |artist| artist.name),
             Page::Playlist(id) => self.library.playlist(id).map_or("Playlists".into(), |list| list.title),
         };

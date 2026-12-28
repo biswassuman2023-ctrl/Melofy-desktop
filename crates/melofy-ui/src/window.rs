@@ -49,7 +49,7 @@ impl App {
         use melofy_platform::frame::{self, Button};
         let Some(handle) = handle(self.window.window()) else { return };
         melofy_platform::window::use_program_icon(handle);
-        let Ok(installed) = frame::install(handle, frame::Options { square_corners: true }) else { return };
+        let Ok(installed) = frame::install(handle, frame::Options::default()) else { return };
         let app = Rc::downgrade(self);
         installed.on_state(move |state| {
             // Called from inside the window procedure: only properties, nothing that asks Windows.
@@ -102,12 +102,15 @@ impl App {
             height: (height * scale).round() as i32,
         };
         let x = self.window.get_frame_x();
-        let button = |number: f32| Some(rect(x + 44.0 * number, 13.0, 44.0, 36.0));
-        let start = self.window.get_drag_x();
-        // In the full Stage the cover reacts to clicks, so only its right part moves the window.
-        let start = if self.ui().get_full() { self.window.get_cover_right() } else { start };
+        let button = |number: f32| Some(rect(x + 44.0 * number, 5.0, 44.0, 34.0));
+        let window = &self.window;
+        let free = [window.get_drag_a(), window.get_drag_b(), window.get_drag_c()];
         frame.set_regions(Regions {
-            drag: vec![rect(start, 0.0, (x - start).max(0.0), 56.0)],
+            drag: free
+                .iter()
+                .filter(|area| area.width > 0.0 && area.height > 0.0)
+                .map(|area| rect(area.x, area.y, area.width, area.height))
+                .collect(),
             controls: Vec::new(),
             minimise: button(0.0),
             maximise: button(1.0),

@@ -48,7 +48,6 @@ foreach ($run in 1..$Runs) {
     if (Wanted 'idle') { Watch 'idle' $run 66 '--scene songs --cover-side 1000' }
     if (Wanted 'still') { Ask 'still' $run "--scene songs --frames `"$Out\still-$run.csv`" --seconds 30" }
     if (Wanted 'playing') { Watch 'playing' $run 36 '--scene albums --play' }
-    if (Wanted 'atmosphere') { Watch 'atmosphere' $run 36 '--scene lyrics-line --play --atmosphere-fps 30' }
     if (Wanted 'lyrics') { Watch 'lyrics' $run 36 '--scene lyrics --play' }
     if (Wanted 'scroll') { Ask 'scroll' $run "--scroll --frames `"$Out\scroll-$run.csv`" --seconds 15" }
     if (Wanted 'words') { Ask 'words' $run "--scene lyrics --play --frames `"$Out\words-$run.csv`" --seconds 15" }

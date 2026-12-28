@@ -88,7 +88,7 @@ impl App {
         if self.library_seen.replace(status.version) == status.version {
             self.describe();
         } else {
-            self.tiles.borrow_mut().look_again();
+            self.art.borrow_mut().look_again();
             self.reload_list();
             self.online_changed();
         }

@@ -80,7 +80,7 @@ Two tools sit next to these: `melofy-lab` (signal tests, benchmarks) and `melofy
 |---|---|
 | Tokens | Colour, type, spacing, radius, motion |
 | Components | Buttons, rows, cover, scrubber, tabs, menus, fields |
-| Surfaces | Shell, Collection, Stage, Lyrics, Queue, Search, Settings, Compact |
+| Surfaces | Menu, page, side panel, player, full player, search, settings, mini player |
 | Bridge | Turns snapshots into view properties and gestures into commands |
 
 ### `platform`

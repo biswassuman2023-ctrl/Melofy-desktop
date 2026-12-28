@@ -6,13 +6,7 @@ Made by `node tools/licences.js` from `cargo metadata` for Windows. 410 outside 
 - Packages that do not come from crates.io: none
 - Interface packages in the engine: none
 
-## Font
-
-| Font | Version | Licence | Used in |
-|---|---|---|---|
-| Archivo Regular, Archivo Condensed SemiBold | 2.001 | SIL Open Font License 1.1, no reserved name ([text](../crates/melofy-ui/fonts/OFL.txt)) | window |
-
-Unchanged files of the Archivo project. Source and checksums: [DECISIONS.md](../docs/DECISIONS.md#font). The licence text is shipped as `dist/licences/Archivo-OFL.txt`.
+Melofy ships no font. It uses those of Windows.
 
 ## Packages
 

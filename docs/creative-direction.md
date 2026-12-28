@@ -1,6 +1,6 @@
 # 06. Melofy Desktop creative direction
 
-**Status: approved on 27 December 2026 as the direction for the prototypes.** The images are concept sketches made for this study, with invented albums and an original cover. They are not production code, and details will change.
+**Status: history. The owner replaced this look on 28 December 2026 by light glass: [DESIGN.md](DESIGN.md).** It was approved on 27 December 2026 as the direction for the prototypes. The images are concept sketches made for this study, with invented albums and an original cover. They are not production code, and details will change.
 
 ## The idea: sleeve and spines
 

@@ -13,7 +13,7 @@ const show = (label, list, digits = 1) => {
 };
 const all = (name, key) => (runs[name] || []).map(v => v[key]);
 show('start until first frame, ms', all('start', 'first_frame_ms'), 0);
-for (const name of ['idle', 'playing', 'atmosphere', 'lyrics'])
+for (const name of ['idle', 'playing', 'lyrics'])
   for (const [key, digits] of [['shown_ms', 0], ['private_mb', 1], ['ws_mb', 1], ['cpu_core_pct', 2], ['threads', 0], ['gpu_dedicated_mb', 1]])
     show(`${name} ${key}`, all(name, key), digits);
 show('still, frames in 30 s', all('still', 'frames'), 0);
