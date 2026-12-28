@@ -77,6 +77,7 @@ pub struct App {
 }
 
 pub enum Undo {
+    Recent(Vec<String>),
     Queue,
     Folder(PathBuf),
 }

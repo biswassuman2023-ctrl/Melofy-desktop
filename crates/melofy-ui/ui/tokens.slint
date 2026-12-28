@@ -20,6 +20,9 @@ export struct Tones {
     glass-bottom: color,
     edge: color,
     shadow: color,
+    // Frost where a cover will be, from its upper left to its lower right corner.
+    mist-top: color,
+    mist-foot: color,
 }
 
 // Colours, type sizes and durations of the design system. The rules are in docs/DESIGN.md, and
@@ -34,6 +37,7 @@ export global Tokens {
         primary: #1b1a24, on-primary: #ffffff,
         pop: #fbfafd,
         glass-top: #ffffffb8, glass-bottom: #ffffff85, edge: #ffffffb0, shadow: #1b1a2430,
+        mist-top: #ffffffc0, mist-foot: #ffffff58,
     };
     out property <Tones> night: {
         ink: #ffffff, muted: #dcdae4, soft: #b3b1bf, hot: #ff9dbd,
@@ -41,6 +45,7 @@ export global Tokens {
         primary: #ffffff, on-primary: #17161f,
         pop: #24222e,
         glass-top: #1a18247a, glass-bottom: #14121c99, edge: #ffffff38, shadow: #00000060,
+        mist-top: #ffffff30, mist-foot: #ffffff12,
     };
     out property <Tones> room: root.light ? root.day : root.night;
 
@@ -71,6 +76,8 @@ export global Tokens {
     out property <duration> part: root.reduced ? 0ms : 220ms;
     out property <duration> grow: root.reduced ? 0ms : 300ms;
     out property <duration> morph: root.reduced ? 0ms : 340ms;
+    // Covers that arrive.
+    out property <duration> appear: root.reduced ? 160ms : 280ms;
     out property <duration> fade: 160ms;
     out property <duration> tone: 90ms;
     // The curve is cubic-bezier(0.16, 1, 0.3, 1) everywhere: it leaves quickly and settles slowly.

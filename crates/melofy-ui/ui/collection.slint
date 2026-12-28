@@ -3,7 +3,7 @@ import { Icon, Glyphs } from "icons.slint";
 import { Ui } from "types.slint";
 import { Glass, Popover } from "glass.slint";
 import { Press, Word, IconButton, FlexTitle, Pill, Line, Art } from "components.slint";
-import { SongRow, SongHeadings, CoverTile, ArtistRow, ShelfRow, AlbumPanel } from "rows.slint";
+import { SongRow, SongHeadings, CoverTile, ArtistRow, ShelfRow, RecentRow, AlbumPanel } from "rows.slint";
 import { Progress, Logo } from "forms.slint";
 import { FindField, FoundList } from "search.slint";
 import { SettingsPage } from "settings.slint";
@@ -67,6 +67,19 @@ export component Collection inherits Glass {
     property <bool> headings: Ui.place == 1;
     out property <length> top: !root.library ? 78px : root.headings ? 158px : 130px;
     property <bool> choosing: Ui.chosen > 0 && !Ui.searching;
+
+    // Another page fades in and settles upwards.
+    property <float> come: 1;
+    property <bool> coming: false;
+    property <int> turn: Ui.page-serial;
+    property <length> rise: (1 - root.come) * 12px;
+    changed turn => {
+        root.coming = false;
+        root.come = 0;
+        root.coming = true;
+        root.come = 1;
+    }
+    animate come { duration: Tokens.grow; easing: cubic-bezier(0.16, 1, 0.3, 1); enabled: root.coming; }
 
     public function focus-search(bytes: int) { finder.focus-field(bytes); }
     public function focus-setting() { settings.focus-field(); }
@@ -210,7 +223,8 @@ export component Collection inherits Glass {
     // ---- The list ------------------------------------------------------------------------------
     body := Rectangle {
         x: root.margin;
-        y: root.top;
+        y: root.top + root.rise;
+        opacity: root.come;
         width: root.list-w;
         height: root.height - root.top - 1px;
         clip: true;
@@ -304,6 +318,7 @@ export component Collection inherits Glass {
                     clicked => { Ui.shuffle-page(); }
                 }
             }
+            if Ui.recent-height > 0px: RecentRow { x: 0; y: 68px; width: body.width; height: Ui.recent-height; }
             for s in Ui.shelves: ShelfRow { x: 0; y: s.y; width: body.width; entry: s; narrow: root.narrow; }
             for t in Ui.tiles: CoverTile { x: t.x; y: t.y + body.shift(t.row); entry: t; }
             for s in Ui.songs: SongRow { x: 0; y: s.y; width: body.width; entry: s; }
@@ -388,8 +403,9 @@ export component Collection inherits Glass {
     }
     settings := SettingsPage {
         visible: Ui.place == 6 && !Ui.searching;
+        opacity: root.come;
         x: root.margin;
-        y: root.top;
+        y: root.top + root.rise;
         width: root.list-w;
         height: root.height - root.top - 1px;
         // The same limit as in preferences.rs, which calculates the heights.

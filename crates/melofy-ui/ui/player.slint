@@ -2,7 +2,7 @@ import { Tokens } from "tokens.slint";
 import { Glyphs } from "icons.slint";
 import { Ui } from "types.slint";
 import { Glass, Popover } from "glass.slint";
-import { Press, IconButton, Disc, FlexTitle, Scrubber, Line, Art } from "components.slint";
+import { Press, IconButton, Disc, FlexTitle, Scrubber, Line, Art, Frost } from "components.slint";
 import { LyricsView } from "lyrics.slint";
 
 component VolumeButton inherits IconButton {
@@ -159,6 +159,18 @@ export component PlayerBar inherits Glass {
         label: "Open the full player: " + Ui.title + ", " + Ui.artist;
         clicked => { Ui.toggle-full(); }
         Rectangle { border-radius: 20px; background: parent.hover ? Tokens.room.hover : transparent; }
+    }
+    // Without a song, the star keeps the place of the cover.
+    if !Ui.has-song: Frost {
+        x: root.cover-x;
+        y: root.cover-y;
+        width: root.cover-side;
+        height: root.cover-side;
+        corner: root.cover-side * 0.22;
+        tint: Tokens.room.hot;
+        glyph: Glyphs.star;
+        solid: true;
+        ink: Tokens.room.hot;
     }
     Line { x: root.text-x; y: root.middle - 21px; width: root.text-w - 6px; text: Ui.title; weight: Tokens.strong; }
     Line { x: root.text-x; y: root.middle + 1px; width: root.text-w - 6px; text: Ui.artist; size: Tokens.detail; ink: Tokens.room.muted; }

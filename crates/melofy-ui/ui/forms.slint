@@ -23,7 +23,7 @@ export component Switch inherits Press {
             height: 22px;
             border-radius: 11px;
             background: root.checked ? Tokens.room.on-primary : white;
-            animate x { duration: Tokens.reduced ? 0ms : Tokens.fade; easing: ease-out; }
+            animate x { duration: Tokens.part; easing: cubic-bezier(0.16, 1, 0.3, 1); }
         }
     }
 }

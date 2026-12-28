@@ -113,9 +113,14 @@ impl App {
         let window = self.window.window();
         let docked = window.size().to_logical(window.scale_factor()).width >= DOCKED;
         if std::mem::replace(&mut self.side.borrow_mut().docked, docked) != docked {
-            let side = self.settings.borrow().side;
-            self.show_side(if docked { side } else { Side::None });
+            self.show_side(self.usual_side());
         }
+    }
+
+    /// What stands beside the list by itself: nothing without a song, because it would be empty.
+    pub fn usual_side(&self) -> Side {
+        let song = self.snapshot.borrow().song.is_some();
+        if song && self.side_docked() { self.settings.borrow().side } else { Side::None }
     }
 
     // ---- Queue ---------------------------------------------------------------------------------

@@ -11,7 +11,6 @@ use slint::{Model, TimerMode, VecModel};
 
 use crate::app::App;
 use crate::art::{Art, Asker, Size, THUMB};
-use crate::backdrop::contrast;
 use crate::geometry::Geometry;
 use crate::panel::Opened;
 use crate::rows::Rows;
@@ -123,7 +122,13 @@ pub struct CollectionState {
     /// What lies on the shelves that can be seen. A shelf keeps its model, so that its cards keep the
     /// focus when something about them changes.
     cards: RefCell<HashMap<PlaylistId, Rc<VecModel<Card>>>>,
+    /// Played last, as it was when the front page opened: it does not move under the pointer.
+    recent: Vec<SongId>,
+    recent_cards: Rc<VecModel<Card>>,
 }
+
+/// The row of what was played last, in place of the number of a shelf.
+pub const RECENT: usize = usize::MAX;
 
 impl Default for CollectionState {
     fn default() -> Self {
@@ -150,6 +155,8 @@ impl Default for CollectionState {
             artists: Rows::new(),
             shelves: Rows::new(),
             cards: RefCell::default(),
+            recent: Vec::new(),
+            recent_cards: Rc::default(),
         }
     }
 }
@@ -218,11 +225,19 @@ impl CollectionState {
         tracks.max(self.cover_side()) + TILE_GAP / 2.0
     }
 
+    /// Height of the row of what was played last, with the space below it. It comes with the shelves.
+    fn recent_height(&self) -> f32 {
+        if self.recent.is_empty() || !self.shelved() || self.ids.len() == 0 {
+            return 0.0;
+        }
+        SHELF_HEAD + self.tile_side() + TILE_TEXT + SHELF_FOOT + 16.0
+    }
+
     pub fn layout(&mut self) {
         let head = match self.page {
             Page::Artist(_) | Page::Playlist(_) if self.view.0 < NARROW => PAGE_HEAD_SMALL,
             Page::Artist(_) | Page::Playlist(_) => PAGE_HEAD,
-            Page::Online => HOME_HEAD,
+            Page::Online => HOME_HEAD + self.recent_height(),
             _ => 0.0,
         };
         let columns = if self.tiled() { self.tile_columns() } else { 1 };
@@ -245,6 +260,9 @@ impl App {
         ui.set_songs(state.songs.model());
         ui.set_artists(state.artists.model());
         ui.set_shelves(state.shelves.model());
+        ui.set_recent(state.recent_cards.clone().into());
+        let clear = self.on(|app, ()| app.clear_recent());
+        ui.on_recent_clear(move || clear(()));
         ui.on_go(self.on(|app, place: i32| {
             app.go(match place {
                 1 => Page::Songs,
@@ -369,6 +387,10 @@ impl App {
     }
 
     fn renew_list(self: &Rc<Self>, ids: Ids) {
+        if self.collection.borrow().ids.len() == 0 && ids.len() > 0 {
+            self.look_up_recent();
+            self.turn_page();
+        }
         let (scroll, closed) = {
             let mut state = self.collection.borrow_mut();
             let old = std::mem::replace(&mut state.ids, ids);
@@ -425,6 +447,7 @@ impl App {
 
     fn show_list(self: &Rc<Self>, ids: Ids, keep_place: bool) {
         self.drop_panels();
+        self.look_up_recent();
         let (scroll, visit) = {
             let mut state = self.collection.borrow_mut();
             state.ids = ids;
@@ -506,7 +529,7 @@ impl App {
         self.page_cover(art, if small { 112.0 } else { 176.0 });
         ui.set_page_fill(match &art {
             Some(Art::One(album) | Art::Four([album, ..])) => self.fill_of(*album),
-            None => list.as_ref().map_or(slint::Color::default(), |list| plate(list.bands.first()).0),
+            None => list.as_ref().map_or(slint::Color::default(), |list| plate(list.bands.first())),
         });
         ui.set_page_kind(match page {
             Page::Artist(_) => "Artist".into(),
@@ -544,6 +567,7 @@ impl App {
         let no_folder = status.is_none_or(|status| status.folders.is_empty());
         ui.set_first_start(number == 0 && no_folder && matches!(page, Page::Albums | Page::Songs | Page::Artists));
         ui.set_head_height(state.geometry.head);
+        ui.set_recent_height(state.recent_height());
         ui.set_list_height(state.geometry.total());
         ui.set_row_count(number as i32);
         let (empty, hint, action): (String, String, &str) = match (number, page, state.filter.as_str()) {
@@ -653,7 +677,6 @@ impl App {
                             _ => album.artist.as_ref().into(),
                         },
                         fill: colour(album.spine),
-                        ink: colour(album.on_spine),
                         cover: pictures.find(Size::Tile, Some(Art::One(album.id)), &mut missing),
                         playing: playing.1 == Some(album.id),
                         selected: state.selection.has(album.id.0),
@@ -664,21 +687,20 @@ impl App {
                 size = Size::Tile;
                 ui.set_shelf_height(g.row);
                 ui.set_shelf_song_columns(state.shelf_song_columns() as i32);
+                if fresh {
+                    // The first one is as wide as two.
+                    let count = state.tile_columns() - 1;
+                    let songs = state.recent.iter().take(count).filter_map(|id| self.library.song(*id));
+                    let cards = songs.map(|song| self.song_card(&song, Size::Tile, &mut pictures, &mut missing));
+                    renew(&state.recent_cards, cards.collect());
+                }
                 let mut kept = state.cards.borrow_mut();
                 kept.retain(|list, _| ids[range.clone()].contains(list));
                 state.shelves.show(range, fresh, |index| {
                     let list = self.library.playlist(ids[index])?;
                     let (songs, cards) = self.cards(&state, list.id, &mut pictures, (&mut picks, &mut missing));
                     let model = kept.entry(list.id).or_default();
-                    if model.row_count() == cards.len() {
-                        for (at, card) in cards.into_iter().enumerate() {
-                            if model.row_data(at).as_ref() != Some(&card) {
-                                model.set_row_data(at, card);
-                            }
-                        }
-                    } else {
-                        model.set_vec(cards);
-                    }
+                    renew(model, cards);
                     Some(Shelf {
                         index: index as i32,
                         y: g.base_y(index),
@@ -693,7 +715,6 @@ impl App {
                 state.tiles.show(range, fresh, |index| {
                     let list = self.library.playlist(ids[index])?;
                     let (x, y) = place(index);
-                    let (fill, ink) = plate(list.bands.first());
                     Some(Tile {
                         index: index as i32,
                         row: g.row_of(index) as i32,
@@ -701,8 +722,7 @@ impl App {
                         y,
                         title: list.title.as_ref().into(),
                         by: list_note(&list).into(),
-                        fill,
-                        ink,
+                        fill: plate(list.bands.first()),
                         cover: pictures.find(Size::Tile, Art::of_list(&list), &mut missing),
                         ..Tile::default()
                     })
@@ -775,31 +795,18 @@ impl App {
         pictures: &mut crate::art::ArtState,
         (picks, missing): (&mut Vec<Art>, &mut Vec<Art>),
     ) -> (bool, Vec<Card>) {
-        let playing = self.playing_song();
         match self.shelf(state, list) {
             Ids::Songs(songs) => {
-                let card = |song: melofy_api::Song| Card {
-                    title: song.title.as_ref().into(),
-                    by: song.artist.as_ref().into(),
-                    time: text::length(song.length),
-                    fill: self.fill_of(song.album),
-                    cover: pictures.find(Size::Thumb, Some(Art::One(song.album)), picks),
-                    playing: playing == Some(song.id),
-                    ..Card::default()
-                };
-                (true, songs.iter().filter_map(|id| self.library.song(*id)).map(card).collect())
+                let songs = songs.iter().filter_map(|id| self.library.song(*id));
+                (true, songs.map(|song| self.song_card(&song, Size::Thumb, pictures, picks)).collect())
             }
             Ids::Playlists(lists) => {
-                let card = |list: Playlist| {
-                    let (fill, ink) = plate(list.bands.first());
-                    Card {
-                        title: list.title.as_ref().into(),
-                        by: list_note(&list).into(),
-                        fill,
-                        ink,
-                        cover: pictures.find(Size::Tile, Art::of_list(&list), missing),
-                        ..Card::default()
-                    }
+                let card = |list: Playlist| Card {
+                    title: list.title.as_ref().into(),
+                    by: list_note(&list).into(),
+                    fill: plate(list.bands.first()),
+                    cover: pictures.find(Size::Tile, Art::of_list(&list), missing),
+                    ..Card::default()
                 };
                 (false, lists.iter().filter_map(|id| self.library.playlist(*id)).map(card).collect())
             }
@@ -807,9 +814,29 @@ impl App {
         }
     }
 
+    fn song_card(
+        &self,
+        song: &melofy_api::Song,
+        size: Size,
+        pictures: &mut crate::art::ArtState,
+        missing: &mut Vec<Art>,
+    ) -> Card {
+        Card {
+            title: song.title.as_ref().into(),
+            by: song.artist.as_ref().into(),
+            time: text::length(song.length),
+            fill: self.fill_of(song.album),
+            cover: pictures.find(size, Some(Art::One(song.album)), missing),
+            playing: self.playing_song() == Some(song.id),
+        }
+    }
+
     /// The song or the list at a place on a shelf.
     pub fn card_at(&self, shelf: usize, card: usize) -> (Option<SongId>, Option<PlaylistId>) {
         let state = self.collection.borrow();
+        if shelf == RECENT {
+            return (state.recent.get(card).copied(), None);
+        }
         let Ids::Playlists(shelves) = &state.ids else { return (None, None) };
         let Some(list) = shelves.get(shelf).copied() else { return (None, None) };
         match self.shelf(&state, list) {
@@ -822,11 +849,73 @@ impl App {
     /// A click on something on a shelf: a song plays with music like it, a list opens.
     fn card(self: &Rc<Self>, shelf: usize, card: usize, play: bool) {
         match self.card_at(shelf, card) {
+            // The last song may still be in the player, at the place where it was left.
+            (Some(song), _) if shelf == RECENT && self.playing_song() == Some(song) => self.send(Command::TogglePlay),
+            (Some(song), _) if !song.is_online() => {
+                if let Some(details) = self.library.song(song) {
+                    self.send(Command::PlayAlbum { album: details.album, from: Some(song) });
+                }
+            }
             (Some(song), _) => self.send(Command::PlayRadio(song)),
             (_, Some(playlist)) if play => self.send(Command::PlayPlaylist { playlist, from: None }),
             (_, Some(playlist)) => self.go(Page::Playlist(playlist)),
             _ => {}
         }
+    }
+
+    // ---- What was played last ------------------------------------------------------------------
+
+    /// The song has begun to sound. Of each album, only the newest song stays.
+    pub fn remember_song(&self, song: &melofy_api::Song) {
+        let Some(name) = self.library.lasting_name(song.id) else { return };
+        if self.settings.borrow().recent.first() == Some(&name) {
+            return;
+        }
+        let mut recent = self.settings.borrow().recent.clone();
+        recent.retain(|old| {
+            *old != name
+                && self
+                    .library
+                    .song_named(old)
+                    .and_then(|old| self.library.song(old))
+                    .is_some_and(|old| old.album != song.album)
+        });
+        recent.insert(0, name);
+        self.keep_recent(recent);
+    }
+
+    /// No other part uses these, so nobody else is told. This happens with every song.
+    pub fn keep_recent(&self, recent: Vec<String>) -> Vec<String> {
+        let mut settings = self.settings.borrow_mut();
+        let old = std::mem::replace(&mut settings.recent, recent);
+        self.preferences.set(settings.clone());
+        old
+    }
+
+    fn clear_recent(self: &Rc<Self>) {
+        let old = self.keep_recent(Vec::new());
+        self.recent_changed();
+        self.say_undo("What you played last is cleared.", crate::app::Undo::Recent(old));
+    }
+
+    pub fn recent_changed(self: &Rc<Self>) {
+        self.look_up_recent();
+        self.reload_list();
+    }
+
+    fn look_up_recent(&self) {
+        let mut state = self.collection.borrow_mut();
+        state.recent = if state.page == Page::Online {
+            self.settings.borrow().recent.iter().filter_map(|name| self.library.song_named(name)).collect()
+        } else {
+            Vec::new()
+        };
+    }
+
+    /// The page fades in.
+    pub fn turn_page(&self) {
+        let ui = self.ui();
+        ui.set_page_serial(ui.get_page_serial() + 1);
     }
 
     pub fn artist_art(&self, artist: ArtistId) -> Option<Art> {
@@ -1054,6 +1143,18 @@ impl App {
     }
 }
 
+/// Changes only what is different, so that the cards keep the focus.
+fn renew(model: &VecModel<Card>, cards: Vec<Card>) {
+    if model.row_count() != cards.len() {
+        return model.set_vec(cards);
+    }
+    for (at, card) in cards.into_iter().enumerate() {
+        if model.row_data(at).as_ref() != Some(&card) {
+            model.set_row_data(at, card);
+        }
+    }
+}
+
 /// Beside the name of a list.
 pub fn list_note(list: &melofy_api::Playlist) -> String {
     if list.note.is_empty() { text::count(list.songs as usize, "song", "songs") } else { list.note.trim().into() }
@@ -1063,27 +1164,14 @@ pub fn colour(rgb: melofy_api::Rgb) -> slint::Color {
     slint::Color::from_rgb_u8(rgb.0, rgb.1, rgb.2)
 }
 
-/// The first colour of a playlist with letters that can be read on it. Between light and dark lies a
-/// narrow range in which neither ink reaches 4.5; such a colour becomes a little darker.
-pub fn plate(rgb: Option<&melofy_api::Rgb>) -> (slint::Color, slint::Color) {
-    let mut fill = rgb.map_or(plain(), |rgb| colour(*rgb));
-    while contrast(fill, ink_on(fill)) < 4.5 {
-        fill = fill.darker(0.04);
-    }
-    (fill, ink_on(fill))
+/// The first colour of a playlist.
+pub fn plate(rgb: Option<&melofy_api::Rgb>) -> slint::Color {
+    rgb.map_or(plain(), |rgb| colour(*rgb))
 }
 
 /// Where nothing is known about a colour.
 fn plain() -> slint::Color {
     slint::Color::from_rgb_u8(0x6B, 0x68, 0x78)
-}
-
-/// White or ink, whichever can be read better. The limit is the luminance at which both
-/// have the same contrast: sqrt((1 + 0.05) * (0.011 + 0.05)) - 0.05 = 0.2.
-fn ink_on(fill: slint::Color) -> slint::Color {
-    let part = |value: u8| (value as f32 / 255.0).powf(2.2);
-    let light = 0.2126 * part(fill.red()) + 0.7152 * part(fill.green()) + 0.0722 * part(fill.blue());
-    if light > 0.2 { slint::Color::from_rgb_u8(0x1B, 0x1A, 0x24) } else { slint::Color::from_rgb_u8(0xFF, 0xFF, 0xFF) }
 }
 
 macro_rules! row_data {

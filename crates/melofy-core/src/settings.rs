@@ -42,7 +42,7 @@ macro_rules! amount {
     };
 }
 
-const ENTRIES: [Entry; 32] = [
+const ENTRIES: [Entry; 33] = [
     Entry {
         name: "appearance",
         version: 1,
@@ -142,6 +142,15 @@ const ENTRIES: [Entry; 32] = [
         },
         write: |s| s.lyric_shifts.iter().map(|(name, ms)| format!("{ms} {name}")).collect::<Vec<_>>().join("\n"),
     },
+    Entry {
+        name: "played last",
+        version: 1,
+        read: |s, text| {
+            s.recent = text.lines().map(Into::into).collect();
+            Some(())
+        },
+        write: |s| s.recent.join("\n"),
+    },
     switch!("tray", tray),
     switch!("start with windows", autostart),
     Entry {
@@ -201,6 +210,7 @@ fn columns(text: &str) -> Option<SongColumns> {
 
 /// Songs whose lyrics keep their own time. The oldest are forgotten first.
 const MOST_SHIFTS: usize = 300;
+const MOST_RECENT: usize = 12;
 
 fn limited(mut settings: Settings) -> Settings {
     let usual = Settings::default();
@@ -220,6 +230,7 @@ fn limited(mut settings: Settings) -> Settings {
     settings.lyric_shifts.iter_mut().for_each(|(_, ms)| *ms = (*ms).clamp(-most, most));
     let old = settings.lyric_shifts.len().saturating_sub(MOST_SHIFTS);
     settings.lyric_shifts.drain(..old);
+    settings.recent.truncate(MOST_RECENT);
     settings
 }
 
@@ -329,6 +340,7 @@ mod tests {
             lyric_size: 1.25,
             lyric_shift: -0.3,
             lyric_shifts: vec![("song:a b".into(), -400), ("17".into(), 1200)],
+            recent: vec!["song:a\tLow Tide\t".into(), "17".into()],
             tray: true,
             autostart: true,
             start_page: StartPage::Songs,
@@ -375,6 +387,9 @@ mod tests {
         assert_eq!(now.bands, [BAND_RANGE; BANDS]);
         let shifts = (0..MOST_SHIFTS as i32 + 5).map(|n| (n.to_string(), n * 1000)).collect();
         service.set(Settings { lyric_shifts: shifts, ..now });
+        let recent = (0..20).map(|n| n.to_string()).collect();
+        service.set(Settings { recent, ..service.get() });
+        assert_eq!(service.get().recent.len(), MOST_RECENT);
         let shifts = service.get().lyric_shifts;
         assert_eq!((shifts.len(), shifts[0].clone(), shifts[299].1), (MOST_SHIFTS, ("5".into(), 5000), 15_000));
     }

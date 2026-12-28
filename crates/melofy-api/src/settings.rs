@@ -139,6 +139,9 @@ pub struct Settings {
     /// The same in milliseconds for single songs, with their lasting names. The newest is last.
     pub lyric_shifts: Vec<(String, i32)>,
 
+    /// Lasting names of the songs that were played last, one for each album. The newest is first.
+    pub recent: Vec<String>,
+
     /// Closing the window leaves the music playing.
     pub tray: bool,
     /// Starts with Windows.
@@ -178,6 +181,7 @@ impl Default for Settings {
             lyric_size: 1.0,
             lyric_shift: 0.0,
             lyric_shifts: Vec::new(),
+            recent: Vec::new(),
             tray: false,
             autostart: false,
             start_page: StartPage::default(),

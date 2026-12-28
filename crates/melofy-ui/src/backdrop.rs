@@ -1,7 +1,9 @@
 //! The blurred cover behind the glass. It is made once for each song, on the worker; so frosted
 //! glass costs nothing while the window is drawn.
 
-use slint::{Color, Rgb8Pixel, SharedPixelBuffer};
+#[cfg(test)]
+use slint::Color;
+use slint::{Rgb8Pixel, SharedPixelBuffer};
 
 use crate::art::Picture;
 
@@ -37,6 +39,7 @@ fn luminance(colour: Colour) -> f32 {
 }
 
 /// Contrast between two colours, 1 to 21, as in WCAG 2.
+#[cfg(test)]
 pub fn contrast(a: Color, b: Color) -> f32 {
     let light = |c: Color| luminance([c.red(), c.green(), c.blue()].map(f32::from)) + 0.05;
     let (a, b) = (light(a), light(b));

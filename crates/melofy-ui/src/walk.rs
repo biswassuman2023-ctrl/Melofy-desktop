@@ -141,6 +141,10 @@ fn steps() -> VecDeque<Step> {
         check("Ctrl+L shows the lyrics beside the list", |app| app.side() == Side::Lyrics),
         with(CONTROL, "j"),
         check("Ctrl+J shows what plays next", |app| app.side() == Side::Queue),
+        check("the song that plays is remembered", |app| {
+            let name = app.playing_song().and_then(|song| app.library.lasting_name(song));
+            name.is_some() && app.settings.borrow().recent.first() == name.as_ref()
+        }),
         key(Key::F11),
         check("F11 opens the full player", |app| app.ui().get_full()),
         key(Key::Escape),

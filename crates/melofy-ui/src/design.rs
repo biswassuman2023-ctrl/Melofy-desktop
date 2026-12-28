@@ -5,7 +5,6 @@ use std::path::Path;
 use slint::Color;
 
 use crate::backdrop::{self, contrast};
-use crate::collection::plate;
 
 fn sources() -> Vec<(String, String)> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
@@ -85,15 +84,5 @@ fn the_backdrop_knows_the_glass() {
         let written = token(tones, name);
         assert_eq!([written.red(), written.green(), written.blue()].map(f32::from), glass, "{tones}");
         assert!((strength(tones, name) - strong).abs() < 0.005, "{tones}");
-    }
-}
-
-#[test]
-fn letters_on_any_colour_can_be_read() {
-    for step in 0..4096_u32 {
-        let part = |shift: u32| ((step >> shift & 15) * 17) as u8;
-        let (fill, ink) = plate(Some(&melofy_api::Rgb(part(0), part(4), part(8))));
-        let found = contrast(fill, ink);
-        assert!(found >= 4.5, "{fill:?}: {found:.2}");
     }
 }

@@ -73,9 +73,10 @@ impl App {
         ui.set_setting_groups(names(&GROUPS));
         ui.set_bands(ModelRc::from(self.bands.clone()));
         ui.set_shapes(names(&SHAPES.map(|(name, _)| name)));
-        ui.on_setting_show(
-            self.on(|app, at: i32| app.open_setting(GROUPS[at.clamp(0, GROUPS.len() as i32 - 1) as usize])),
-        );
+        ui.on_setting_show(self.on(|app, at: i32| {
+            app.open_setting(GROUPS[at.clamp(0, GROUPS.len() as i32 - 1) as usize]);
+            app.turn_page();
+        }));
         let band = self.on(|app, (at, value): (i32, f32)| {
             // Whole decibels: the ear hears no less, and each step is stored.
             let value = (value * 2.0 * BAND_RANGE - BAND_RANGE).round();

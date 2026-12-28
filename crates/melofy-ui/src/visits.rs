@@ -132,6 +132,7 @@ impl App {
         self.clear_selection();
         self.drop_panels();
         self.load_list(true);
+        self.turn_page();
         // What had the focus may have gone with the page. A hidden part swallows every key.
         let inner = |page| matches!(page, Page::Artist(_) | Page::Playlist(_) | Page::Settings);
         if to == Page::Settings || (inner(from) && !self.ui().get_list_focused()) {

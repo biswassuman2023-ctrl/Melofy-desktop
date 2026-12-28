@@ -18,7 +18,8 @@ export component MenuLayer inherits Rectangle {
     }
     scope := FocusScope {
         x: clamp(Ui.menu-x, 8px, max(8px, root.width - root.menu-w - 8px));
-        y: Ui.menu-y + root.menu-h + 8px > root.height ? max(8px, Ui.menu-y - root.menu-h) : Ui.menu-y;
+        y: (Ui.menu-y + root.menu-h + 8px > root.height ? max(8px, Ui.menu-y - root.menu-h) : Ui.menu-y) + ground.rise;
+        opacity: ground.shown-part;
         width: root.menu-w;
         height: root.menu-h;
         focus-lost(reason) => { if (reason == FocusReason.tab-navigation) { Ui.menu-close(); } }
@@ -34,7 +35,7 @@ export component MenuLayer inherits Rectangle {
             }
             return accept;
         }
-        Popover { }
+        ground := Popover { opacity: 1; }
         for line[i] in Ui.menu: Rectangle {
             x: 8px;
             y: 8px + i * root.line-height;

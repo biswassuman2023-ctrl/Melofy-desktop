@@ -76,6 +76,12 @@ export component LyricsView inherits Rectangle {
             property <length> big-height: self.small-height;
             y: line.y;
             width: root.width;
+            // Lines fade before they reach an edge behind which more follows.
+            property <length> from: line.y + flick.content-y;
+            property <float> above: clamp(-flick.content-y / 40px, 0, 1);
+            property <float> beyond: clamp((flick.content-height + flick.content-y - root.room) / 40px, 0, 1);
+            opacity: min(1 - self.above * (1 - clamp(self.from / (root.size * 1.4), 0, 1)),
+                1 - self.beyond * (1 - clamp((root.room - self.from - self.height) / (root.size * 1.4), 0, 1)));
             height: self.sings ? self.big-height : self.small-height;
             changed small-height => { Ui.lyric-measured(i, self.small-height, false); }
             init => { Ui.lyric-measured(i, self.small-height, false); }

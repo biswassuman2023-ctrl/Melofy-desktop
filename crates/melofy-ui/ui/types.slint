@@ -6,11 +6,11 @@
 // An album or a playlist as a picture. `row` is its row in the grid.
 export struct Tile {
     index: int, row: int, x: length, y: length, title: string, by: string,
-    fill: color, ink: color, cover: image, playing: bool, selected: bool,
+    fill: color, cover: image, playing: bool, selected: bool,
 }
 // One thing on a shelf of the front page, and the shelf with all of its songs or lists.
 export struct Card {
-    title: string, by: string, time: string, fill: color, ink: color, cover: image, playing: bool,
+    title: string, by: string, time: string, fill: color, cover: image, playing: bool,
 }
 export struct Shelf { index: int, y: length, title: string, songs: bool, cards: [Card] }
 export struct SongLine {
@@ -177,6 +177,12 @@ export global Ui {
     in property <[ArtistLine]> artists;
     in property <[Shelf]> shelves;
     in property <length> shelf-height;
+    // What was played last, above the shelves. Its number as a shelf is -1; no height hides it.
+    in property <[Card]> recent;
+    in property <length> recent-height;
+    callback recent-clear();
+    // Counts up with each new page.
+    in property <int> page-serial;
     in property <int> shelf-columns: 4;
     in property <int> shelf-song-columns: 2;
     in property <int> row-count;

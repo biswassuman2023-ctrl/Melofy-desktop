@@ -85,7 +85,7 @@ impl App {
             ui.set_has_song(new.song.is_some());
             let Some(song) = &new.song else {
                 ui.set_title("Nothing playing".into());
-                ui.set_artist("Pick an album to start".into());
+                ui.set_artist("Pick a song to start".into());
                 ui.set_length_text("0:00".into());
                 return;
             };
@@ -95,6 +95,14 @@ impl App {
             ui.set_length_seconds(song.length.as_secs_f32().max(1.0));
             ui.set_song_key(slint::format!("{}", song.id.0));
         });
+        if first || old.song.is_some() != new.song.is_some() {
+            self.show_side(self.usual_side());
+        }
+        if new.state == PlayState::Playing
+            && let Some(song) = &new.song
+        {
+            self.remember_song(song);
+        }
         if song_changed {
             self.desk_song();
             self.cover_for_song();
@@ -143,6 +151,10 @@ impl App {
         let undo = self.undo.take();
         self.hush();
         match undo {
+            Some(Undo::Recent(recent)) => {
+                self.keep_recent(recent);
+                self.recent_changed();
+            }
             Some(Undo::Queue) => self.send(Command::UndoQueue),
             Some(Undo::Folder(folder)) => self.library.manage(LibraryCommand::AddFolder(folder)),
             None => {}

@@ -106,8 +106,8 @@ impl App {
             width: (width * scale).round() as i32,
             height: (height * scale).round() as i32,
         };
-        let x = self.window.get_frame_x();
-        let button = |number: f32| Some(rect(x + 44.0 * number, 5.0, 44.0, 34.0));
+        let (x, y) = (self.window.get_frame_x(), self.window.get_frame_y());
+        let button = |number: f32| Some(rect(x + 44.0 * number, y, 44.0, 34.0));
         let window = &self.window;
         let free = [window.get_drag_a(), window.get_drag_b(), window.get_drag_c()];
         frame.set_regions(Regions {

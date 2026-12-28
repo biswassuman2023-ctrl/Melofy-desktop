@@ -1,5 +1,5 @@
 import { Tokens } from "tokens.slint";
-import { Icon } from "icons.slint";
+import { Icon, Glyphs } from "icons.slint";
 import { Ui } from "types.slint";
 
 // 2 px line in the colour of the text, only for keyboard focus.
@@ -227,14 +227,32 @@ export component FlexTitle inherits Rectangle {
     }
 }
 
+// Frosted glass with a breath of the cover's colour, until the cover is there or if there is none.
+export component Frost inherits Rectangle {
+    in property <length> corner;
+    in property <color> tint;
+    in property <string> glyph: Glyphs.songs;
+    in property <color> ink: Tokens.room.soft.with-alpha(0.55);
+    in property <bool> solid: false;
+    border-radius: root.corner;
+    background: @linear-gradient(150deg, Tokens.room.mist-top 0%, Tokens.room.mist-foot 100%);
+    Rectangle { border-radius: root.corner; border-width: 1px; border-color: Tokens.room.edge; background: root.tint.with-alpha(0.2); }
+    Icon { glyph: root.glyph; side: root.width * (root.solid ? 0.62 : 0.36); line: 1.5; ink: root.ink; solid: root.solid; }
+}
+
 // A picture with round corners. They are part of the picture (src/art.rs), so the renderer draws
 // one plain image. Until it is there, a plate in the colour of the cover stands in.
 export component Art inherits Rectangle {
     in property <image> source;
     in property <color> fill: Tokens.room.field;
     in property <float> rounding: 0.22;
-    if root.source.width <= 0: Rectangle { border-radius: root.width * root.rounding; background: root.fill; }
-    if root.source.width > 0: Image {
+    property <bool> there: root.source.width > 0;
+    // Read from the start, so that only a cover that comes later fades in.
+    property <float> seen: root.there ? 1 : 0;
+    animate seen { duration: Tokens.appear; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    if !root.there || root.seen < 1: Frost { corner: root.width * root.rounding; tint: root.fill; }
+    if root.there: Image {
+        opacity: root.seen;
         width: 100%;
         height: 100%;
         source: root.source;

@@ -169,7 +169,13 @@ fn show(app: &Rc<App>, scene: Scene) {
             app.set_cursor(Some(3), None, true);
             app.row_menu(3, app.window.get_list_x() + 160.0, app.window.get_list_y() + 150.0);
         }
-        Scene::Home => app.go(Page::Online),
+        Scene::Home => {
+            let first = |album: u32| first_song(app, AlbumId(album)).and_then(|song| app.library.lasting_name(song));
+            let recent = [1, 5, 8, 11, 3, 6].into_iter().filter_map(first).collect();
+            app.keep_recent(recent);
+            app.go(Page::Online);
+            app.recent_changed();
+        }
         Scene::Drawer => ui.invoke_toggle_drawer(),
         Scene::Chosen => {
             app.change(|s| s.song_columns.year = true);

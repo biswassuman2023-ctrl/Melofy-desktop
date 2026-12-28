@@ -2,7 +2,7 @@ import { Tokens } from "tokens.slint";
 import { Icon, Glyphs } from "icons.slint";
 import { Press, Line } from "components.slint";
 import { Ui, Area } from "types.slint";
-import { Backdrop, Glass, Popover } from "glass.slint";
+import { Backdrop, Glass, Sliding, Popover } from "glass.slint";
 import { MenuRail, MenuPill, MenuDrawer, MenuPanel } from "nav.slint";
 import { Collection } from "collection.slint";
 import { SidePanel } from "side.slint";
@@ -45,9 +45,11 @@ export component AppWindow inherits Window {
     property <bool> open-side: root.docked && root.beside;
     property <length> below: root.height - 88px - 2 * root.gap;
     property <length> page-x: root.left ? root.gap * 2 + root.rail-w : root.gap;
-    property <length> page-y: !root.left ? root.gap + 54px + 12px : root.open-side ? root.gap : 44px;
+    // Below the plate of the window buttons.
+    property <length> under-frame: root.frame-y + 34px + 10px;
+    property <length> page-y: !root.left ? root.gap + 54px + 12px : root.open-side ? root.gap : root.under-frame;
     property <length> page-w: root.width - root.page-x - root.gap - (root.open-side ? root.side-w + root.gap : 0px);
-    property <length> side-y: root.left ? 44px : root.page-y;
+    property <length> side-y: root.left ? root.under-frame : root.page-y;
 
     out property <length> list-x: page.x + page.margin;
     out property <length> list-y: page.y + page.top;
@@ -57,15 +59,16 @@ export component AppWindow inherits Window {
     out property <length> side-x: root.open-side ? root.width - root.gap - root.side-w : root.width + 1px;
 
     // For the frame: left edge of the buttons, and the free parts of the header.
-    out property <length> frame-x: root.width - 132px - 8px;
-    out property <Area> drag-a: Ui.full ? { x: 64px, y: 0px, width: root.frame-x - 64px, height: 44px }
+    out property <length> frame-x: root.width - 132px - root.gap;
+    out property <length> frame-y: 8px;
+    out property <Area> drag-a: Ui.full ? { x: 64px, y: 0px, width: root.frame-x - 64px, height: root.under-frame }
         : { x: 0px, y: 0px, width: root.frame-x, height: root.left ? (root.open-side ? root.gap : 0px) : root.gap };
     out property <Area> drag-b: Ui.full ? { x: 0px, y: 0px, width: 0px, height: 0px }
         : !root.left ? { x: 0px, y: 0px, width: pill.x, height: root.page-y - 4px }
-        : root.open-side ? { x: root.side-x, y: 0px, width: max(0px, root.frame-x - root.side-x), height: 44px }
-        : { x: root.page-x, y: 0px, width: max(0px, root.frame-x - root.page-x), height: 44px };
+        : root.open-side ? { x: root.side-x, y: 0px, width: max(0px, root.frame-x - root.side-x), height: root.under-frame }
+        : { x: root.page-x, y: 0px, width: max(0px, root.frame-x - root.page-x), height: root.under-frame };
     out property <Area> drag-c: Ui.full || root.left ? { x: 0px, y: 0px, width: 0px, height: 0px }
-        : { x: pill.x + pill.width, y: 0px, width: max(0px, root.frame-x - pill.x - pill.width), height: 44px };
+        : { x: pill.x + pill.width, y: 0px, width: max(0px, root.frame-x - pill.x - pill.width), height: root.under-frame };
     changed drag-a => { Ui.frame-layout(); }
     changed drag-b => { Ui.frame-layout(); }
     changed drag-c => { Ui.frame-layout(); }
@@ -101,8 +104,8 @@ export component AppWindow inherits Window {
             width: root.page-w;
             height: root.below - root.page-y;
         }
-        if root.open-side && !Ui.full: Glass {
-            x: root.side-x;
+        if root.open-side && !Ui.full: Sliding {
+            x: root.side-x + self.away;
             y: root.side-y;
             width: root.side-w;
             height: root.below - root.side-y;
@@ -139,16 +142,16 @@ export component AppWindow inherits Window {
 
         // ---- Over the page -----------------------------------------------------------------------
         if !root.docked && root.beside && !Ui.full: Popover {
-            x: root.width - self.width - root.gap;
-            y: 44px;
+            x: root.width - self.width - root.gap + 2 * self.rise;
+            y: root.under-frame;
             width: root.side-w;
-            height: root.below - 44px;
+            height: root.below - root.under-frame;
             border-radius: Tokens.round;
             SidePanel { over: true; }
         }
         if Ui.drawer && !Ui.full: TouchArea { clicked => { Ui.toggle-drawer(); } scroll-event(event) => { return accept; } }
         if Ui.drawer && root.left && !Ui.full: MenuDrawer {
-            x: rail.x;
+            x: rail.x - self.rise;
             y: rail.y;
             width: min(292px, root.width - 2 * root.gap);
             height: rail.height;
@@ -156,15 +159,15 @@ export component AppWindow inherits Window {
         if Ui.drawer && !root.left && !Ui.full: MenuPanel {
             narrow: root.width < 780px;
             x: clamp(pill.x + pill.width / 2 - self.width / 2, root.gap, max(root.gap, root.width - self.width - root.gap));
-            y: pill.y + pill.height + 8px;
+            y: pill.y + pill.height + 8px - self.rise;
         }
         if bar.volume-open || full.volume-open: TouchArea { clicked => { bar.volume-open = false; full.volume-open = false; } }
-        if bar.volume-open && !Ui.full: VolumePanel { x: bar.x + bar.volume-x - 7px; y: bar.y - self.height - 6px; }
-        if full.volume-open && Ui.full: VolumePanel { x: full.volume-x; y: full.volume-y - self.height; }
+        if bar.volume-open && !Ui.full: VolumePanel { x: bar.x + bar.volume-x - 7px; y: bar.y - self.height - 6px + self.rise; }
+        if full.volume-open && Ui.full: VolumePanel { x: full.volume-x; y: full.volume-y - self.height + self.rise; }
 
         if Ui.own-frame: Rectangle {
             x: root.frame-x;
-            y: 5px;
+            y: root.frame-y;
             width: 132px;
             height: 34px;
             // Without the glass the signs would be lost on a dark cover.
@@ -182,7 +185,7 @@ export component AppWindow inherits Window {
             property <length> from: Ui.full ? 0px : root.page-x;
             property <length> free: Ui.full ? root.width : root.page-w;
             x: self.from + (self.free - self.width) / 2;
-            y: Ui.full ? 48px : root.below - self.height - 16px;
+            y: Ui.full ? 48px - self.rise : root.below - self.height - 16px + self.rise;
             parent-width: self.free;
         }
         // What is being dragged to the player.

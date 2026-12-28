@@ -40,8 +40,24 @@ export component Glass inherits Rectangle {
     border-color: Tokens.room.edge;
 }
 
+// A panel that slides in from the right.
+export component Sliding inherits Glass {
+    property <float> shown: 0;
+    out property <length> away: (1 - root.shown) * 28px;
+    init => { root.shown = 1; }
+    animate shown { duration: Tokens.grow; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    opacity: root.shown;
+}
+
 // Over other text: solid, with a shadow.
 export component Popover inherits Rectangle {
+    property <float> shown: 0;
+    // How far it still has to go. Whoever places it adds this.
+    out property <length> rise: (1 - root.shown) * 10px;
+    out property <float> shown-part: root.shown;
+    init => { root.shown = 1; }
+    animate shown { duration: Tokens.part; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    opacity: root.shown;
     border-radius: Tokens.round-pop;
     background: Tokens.room.pop;
     border-width: 1px;

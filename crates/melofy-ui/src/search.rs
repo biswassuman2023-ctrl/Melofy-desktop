@@ -375,7 +375,7 @@ impl App {
             kind: 5,
             title: list.title.as_ref().into(),
             more: list_note(list).into(),
-            fill: plate(list.bands.first()).0,
+            fill: plate(list.bands.first()),
             playable: true,
             ..FindLine::default()
         };
@@ -511,7 +511,7 @@ impl App {
                     kind: 5,
                     title: list.title.as_ref().into(),
                     more: text::count(list.songs as usize, "song", "songs").into(),
-                    fill: plate(list.bands.first()).0,
+                    fill: plate(list.bands.first()),
                     playable: true,
                     ..FindLine::default()
                 };

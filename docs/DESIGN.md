@@ -7,7 +7,7 @@ How Melofy looks and behaves since the new interface of 28 December 2026. The ow
 **The cover that plays lights the room.** It lies blurred behind everything, and all panels are frosted glass above it.
 
 - **Panels with round corners** lie on the background with a space between them: menu, page, side panel, player.
-- **Real covers everywhere:** in lists, tiles, search, queue and menus. A plate in the colour of the cover stands in until the picture is there.
+- **Real covers everywhere:** in lists, tiles, search, queue and menus. Frosted glass with a note, tinted in the colour of the cover, stands in until the picture is there; then the picture fades in.
 - **One strong colour is enough.** Chosen things and the play button are ink on light, white on dark. The rose belongs to the star.
 
 ## Light and small
@@ -19,7 +19,7 @@ Melofy must need little memory and draw little. These rules keep it so:
 - **Covers are loaded with exactly the pixels that are shown,** only for rows and tiles that can be seen. The renderer does not smooth what it has to scale, so another size looks jagged. Tiles may use 16 MB, small covers 3 MB; the oldest go first (`art.rs`).
 - **The large cover** exists only while the full player or the mini player is open.
 - **Corners are cut in the picture itself.** The renderer cannot clip round corners, and a graphics card would need a layer for each cover. Only what lies over other text has a shadow.
-- **Nothing moves by itself.** Without a click only the progress line and the words of a song change.
+- **Nothing moves by itself.** Without a click only the progress line and the words of a song change. Everything that fades is at full strength when it rests, so nothing needs a layer then.
 
 Measured on 28 December 2026 with `melofy.exe` at 1440×900 on the development computer (Ryzen 5 4600H, GTX 1650):
 
@@ -31,6 +31,8 @@ Measured on 28 December 2026 with `melofy.exe` at 1440×900 on the development c
 | Scrolling 50,000 songs, full redraw | not measured | about 155 pictures per second; 107 at 1920×1080 |
 
 One run each for memory. The slowest computers have not been tested.
+
+**The round of polish of 29 December 2026 costs nothing.** Installed version before and after, in turn, same data and size: playing 26.8 and 25.2 MB, 2.3 and 2.1 % of one processor core (three runs each); at rest 23.5 and 20.4 MB, no processor time (one run each).
 
 ## Colours
 
@@ -68,7 +70,9 @@ Names are 600 heavy, headings 700. A title that does not fit becomes smaller in 
 - **Menu, left:** a rail of 78 px with signs. The star opens it with names, new albums, music folders and the mini player.
 - **Menu, floating:** a pill at the top with names. Library opens a panel below it. Settings, Appearance, Main menu changes the place.
 - **Page:** search field on top, then the parts of the library, then the list.
-- **Side panel:** lyrics or what plays next. From 1080 px of width on it stands beside the page and is remembered; below that it lies over the page and is closed at first.
+- **Last played,** on Home: the newest song on a wide card, then one cover for each album before it. It appears with the shelves and does not change while one looks at it. *Clear* can be undone.
+- **Side panel:** lyrics or what plays next. From 1080 px of width on it stands beside the page and is remembered; below that it lies over the page and is closed at first. Without a song it stays closed, because it would be empty.
+- **Window buttons** have a plate of their own. The side panel begins below it, with the same space as between all panels.
 - **Lyrics from the internet** have a quiet line below them: the source, and "−" and "+" for their timing. Lyrics from the user's own files have none. While they are looked for, nothing moves; words about waiting appear only after 0.4 s.
 - **Settings:** nine parts as tabs, one of which is open. While something is searched, all parts are searched and show their names.
 - **Player:** always at the foot. Its cover opens the full player with the lyrics.
@@ -87,7 +91,8 @@ Names are 600 heavy, headings 700. A title that does not fit becomes smaller in 
 
 ## Movement
 
-- 420 ms for a new cover and its background, 340 ms for the full player, 220 ms for things that open, 160 ms for fades. One curve: `cubic-bezier(0.16, 1, 0.3, 1)`.
+- 420 ms for a new cover and its background, 340 ms for the full player, 220 ms for things that open, 280 ms for covers that arrive, 160 ms for fades. Pages, menus, messages and panels rise a little while they appear. One curve: `cubic-bezier(0.16, 1, 0.3, 1)`.
+- Lines of the lyrics become pale towards the edge while more of them follow.
 - *Less movement* turns slides and growing covers into short fades.
 
 ## Behaviour
