@@ -1,10 +1,11 @@
 //! The database file. Only the library's own thread writes.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use melofy_api::Rgb;
-use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
+use rusqlite::{Connection, Row, Transaction, params};
 
 use crate::Error;
 
@@ -197,8 +198,10 @@ impl Store {
         rows.collect()
     }
 
-    pub fn setting(&self, name: &str) -> rusqlite::Result<Option<String>> {
-        self.db.query_row("SELECT value FROM setting WHERE name = ?1", [name], |row| row.get(0)).optional()
+    pub fn settings(&self) -> rusqlite::Result<HashMap<String, String>> {
+        let mut query = self.db.prepare("SELECT name, value FROM setting")?;
+        let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        rows.collect()
     }
 
     pub fn set_setting(&self, name: &str, value: &str) -> rusqlite::Result<()> {

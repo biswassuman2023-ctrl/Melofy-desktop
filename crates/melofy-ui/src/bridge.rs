@@ -3,10 +3,10 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use melofy_api::{Command, PlayState, Repeat};
+use melofy_api::{Command, LibraryCommand, PlayState, Repeat};
 use slint::{ComponentHandle, SharedString, TimerMode};
 
-use crate::app::{App, post};
+use crate::app::{App, Undo, post};
 use crate::{Ui, text};
 
 /// Four updates per second at most: a second of music is then never shown late by more than
@@ -80,7 +80,7 @@ impl App {
             ui.set_has_song(new.song.is_some());
             let Some(song) = &new.song else {
                 ui.set_title("Nothing playing".into());
-                ui.set_artist("Pick a spine to start".into());
+                ui.set_artist("Pick an album to start".into());
                 ui.set_length_text("0:00".into());
                 return;
             };
@@ -107,9 +107,38 @@ impl App {
 
     /// A quiet message, gone after five seconds.
     pub fn say(self: &Rc<Self>, message: impl Into<SharedString>) {
-        self.ui().set_notice(message.into());
-        let clear = self.on(|app, ()| app.ui().set_notice(SharedString::new()));
-        self.timers.notice.start(TimerMode::SingleShot, Duration::from_secs(5), move || clear(()));
+        self.tell(message.into(), None);
+    }
+
+    /// The same with a way back, which needs a little more time to be found.
+    pub fn say_undo(self: &Rc<Self>, message: impl Into<SharedString>, undo: Undo) {
+        self.tell(message.into(), Some(undo));
+    }
+
+    fn tell(self: &Rc<Self>, message: SharedString, undo: Option<Undo>) {
+        let ui = self.ui();
+        ui.set_notice(message);
+        ui.set_notice_action(if undo.is_some() { "Undo".into() } else { SharedString::new() });
+        let time = Duration::from_secs(if undo.is_some() { 9 } else { 5 });
+        self.undo.replace(undo);
+        let clear = self.on(|app, ()| app.hush());
+        self.timers.notice.start(TimerMode::SingleShot, time, move || clear(()));
+    }
+
+    fn hush(&self) {
+        self.undo.take();
+        self.ui().set_notice(SharedString::new());
+        self.ui().set_notice_action(SharedString::new());
+    }
+
+    pub fn take_back(self: &Rc<Self>) {
+        let undo = self.undo.take();
+        self.hush();
+        match undo {
+            Some(Undo::Queue) => self.send(Command::UndoQueue),
+            Some(Undo::Folder(folder)) => self.library.manage(LibraryCommand::AddFolder(folder)),
+            None => {}
+        }
     }
 
     /// Sets the progress line and the clock, only if a pixel or a second changed, and wakes up

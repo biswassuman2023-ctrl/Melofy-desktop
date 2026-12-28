@@ -3,12 +3,15 @@
 //! It lives on the interface thread. The methods are spread over the modules by subject.
 
 use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
-use melofy_api::{AlbumId, Command, Library, Player, PlayerSnapshot, QueueSnapshot, SongId};
-use slint::{ComponentHandle, Timer};
+use melofy_api::{
+    AlbumId, Command, Library, LibraryStatus, Player, PlayerSnapshot, Preferences, QueueSnapshot, Settings, SongId,
+};
+use slint::{ComponentHandle, Timer, VecModel};
 
 use crate::clock::Clock;
 use crate::collection::CollectionState;
@@ -16,16 +19,26 @@ use crate::covers::CoverState;
 use crate::lyrics::LyricState;
 use crate::menus::MenuState;
 use crate::options::Options;
+use crate::search::SearchState;
+use crate::tiles::TileState;
 use crate::worker::{self, Done, Job};
-use crate::{AppWindow, CompactWindow, Ui};
+use crate::{AppWindow, CompactWindow, SettingLine, Ui};
 
 pub struct App {
     pub window: AppWindow,
     pub compact: RefCell<Option<CompactWindow>>,
     pub player: Arc<dyn Player>,
     pub library: Arc<dyn Library>,
+    pub preferences: Arc<dyn Preferences>,
+    /// The settings as they are now.
+    pub settings: RefCell<Settings>,
+    pub setting_model: Rc<VecModel<SettingLine>>,
+    /// For pictures: a state of the library that the generated one does not have.
+    pub shown_status: RefCell<Option<LibraryStatus>>,
     pub options: Options,
     pub reduced: Cell<bool>,
+    /// A row had the focus when the full Stage opened.
+    pub list_before_full: Cell<bool>,
     pub jobs: Sender<Job>,
     pub snapshot: RefCell<Arc<PlayerSnapshot>>,
     pub queue: RefCell<Arc<QueueSnapshot>>,
@@ -33,6 +46,10 @@ pub struct App {
     pub lyrics: RefCell<LyricState>,
     pub collection: RefCell<CollectionState>,
     pub menus: RefCell<MenuState>,
+    pub search: RefCell<SearchState>,
+    pub tiles: RefCell<TileState>,
+    /// What the button beside the message takes back.
+    pub undo: RefCell<Option<Undo>>,
     pub timers: Timers,
     pub notice_seen: Cell<u64>,
     /// Version of the library that the lists show.
@@ -44,6 +61,11 @@ pub struct App {
     pub was_hidden: Cell<bool>,
     #[cfg(windows)]
     pub frame: RefCell<Option<melofy_platform::frame::Frame>>,
+}
+
+pub enum Undo {
+    Queue,
+    Folder(PathBuf),
 }
 
 /// All timers are single shots that are set again only while something is due.
@@ -80,8 +102,8 @@ impl App {
         window: AppWindow,
         player: Arc<dyn Player>,
         library: Arc<dyn Library>,
+        preferences: Arc<dyn Preferences>,
         options: Options,
-        reduced: bool,
     ) -> std::io::Result<Rc<Self>> {
         let jobs = worker::start(library.clone(), |done| post(move |app| app.delivered(done)))?;
         let app = Rc::new(Self {
@@ -90,14 +112,22 @@ impl App {
             window,
             compact: RefCell::default(),
             player,
+            tiles: RefCell::new(TileState::start(library.clone())?),
             library,
+            settings: RefCell::new(preferences.get()),
+            preferences,
+            setting_model: Rc::default(),
+            shown_status: RefCell::default(),
             options,
-            reduced: Cell::new(reduced),
+            reduced: Cell::new(false),
+            list_before_full: Cell::new(false),
             jobs,
             covers: RefCell::default(),
             lyrics: RefCell::default(),
             collection: RefCell::default(),
             menus: RefCell::default(),
+            search: RefCell::default(),
+            undo: RefCell::default(),
             timers: Timers::default(),
             notice_seen: Cell::new(0),
             library_seen: Cell::new(0),
@@ -138,7 +168,12 @@ impl App {
             Done::Cover { album, use_for, picture } => self.cover_arrived(album, use_for, picture),
             Done::Lyrics(song, lyrics) => self.lyrics_arrived(song, lyrics),
             Done::List { serial, ids } => self.list_arrived(serial, ids),
+            Done::Found { serial, query, found } => self.found(serial, &query, &found),
         }
+    }
+
+    pub fn status(&self) -> Option<LibraryStatus> {
+        self.shown_status.borrow().clone().or_else(|| self.library.status())
     }
 
     pub fn playing_song(&self) -> Option<SongId> {
@@ -171,6 +206,8 @@ impl App {
         self.wire_lyrics(&ui);
         self.wire_collection(&ui);
         self.wire_menus(&ui);
+        self.wire_search(&ui);
+        self.wire_settings(&ui);
         self.wire_keys(&ui);
         self.wire_frame(&ui);
     }

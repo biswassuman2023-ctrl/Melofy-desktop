@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use melofy_api::{LibraryCommand, LibraryStatus};
 use slint::ComponentHandle;
 
-use crate::app::{App, post};
+use crate::app::{App, Undo, post};
 use crate::text;
 
 /// What the Collection says when it has nothing to show: title, hint, and the name of a button.
@@ -68,7 +68,7 @@ impl App {
             }
         }));
         self.library_changed();
-        let act = self.on(|app, ()| match app.library.status() {
+        let act = self.on(|app, ()| match app.status() {
             Some(status) if !status.folders.is_empty() && status.folders.iter().all(|f| !f.available) => {
                 app.library.manage(LibraryCommand::Rescan)
             }
@@ -78,12 +78,14 @@ impl App {
     }
 
     fn library_changed(self: &Rc<Self>) {
-        let Some(status) = self.library.status() else { return };
+        let Some(status) = self.status() else { return };
         if self.library_seen.replace(status.version) == status.version {
             self.describe();
         } else {
+            self.tiles.borrow_mut().look_again();
             self.reload_list();
         }
+        self.show_settings();
     }
 
     /// The window of Windows runs on its own thread, so that music and lyrics go on.
@@ -111,10 +113,11 @@ impl App {
     }
 
     pub fn forget_folder(self: &Rc<Self>, number: usize) {
-        let folder = self.library.status().and_then(|status| status.folders.get(number).cloned());
+        let folder = self.status().and_then(|status| status.folders.get(number).cloned());
         if let Some(folder) = folder {
-            self.say(format!("{} left the library. Its files are untouched.", name(&folder.path)));
-            self.library.manage(LibraryCommand::ForgetFolder(folder.path));
+            let message = format!("{} left the library. Its files are untouched.", name(&folder.path));
+            self.library.manage(LibraryCommand::ForgetFolder(folder.path.clone()));
+            self.say_undo(message, Undo::Folder(folder.path));
         }
     }
 }

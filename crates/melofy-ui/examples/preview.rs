@@ -11,6 +11,8 @@ struct Inner {
     entries: Vec<QueueEntry>,
     at: usize,
     playing: bool,
+    /// Time does not pass, so that two pictures of the same scene are equal.
+    still: bool,
     position: Duration,
     since: Instant,
     volume: f32,
@@ -19,6 +21,8 @@ struct Inner {
     notice: Option<Notice>,
     version: u64,
     ids: u64,
+    /// For undo: the entries as they were before the last removal.
+    before: Vec<QueueEntry>,
 }
 
 /// Keeps a queue and the time. Everything the window can ask for, and no audio.
@@ -34,6 +38,7 @@ impl ClockPlayer {
             entries: Vec::new(),
             at: 0,
             playing: false,
+            still: false,
             position: Duration::ZERO,
             since: Instant::now(),
             volume: 0.7,
@@ -42,6 +47,7 @@ impl ClockPlayer {
             notice: None,
             version: 1,
             ids: 0,
+            before: Vec::new(),
         };
         let player = Arc::new(Self { library, inner: Mutex::new(inner), notify: OnceLock::new() });
         // Ends songs. Half a second is precise enough for a preview.
@@ -81,7 +87,7 @@ impl ClockPlayer {
 
 impl Inner {
     fn now(&self) -> Duration {
-        if self.playing { self.position + self.since.elapsed() } else { self.position }
+        if self.playing && !self.still { self.position + self.since.elapsed() } else { self.position }
     }
 
     fn seek(&mut self, to: Duration) {
@@ -101,7 +107,7 @@ impl Player for ClockPlayer {
         let mut guard = self.inner.lock().unwrap();
         let inner = &mut *guard;
         let now = inner.now();
-        match command {
+        match command.clone() {
             Command::PlayAlbum { album, from } => {
                 Self::load(inner, &self.library.album_songs(album), Origin::Album(album), from)
             }
@@ -109,17 +115,34 @@ impl Player for ClockPlayer {
                 Self::load(inner, &self.library.playlist_songs(playlist), Origin::Playlist(playlist), None)
             }
             Command::PlaySong(song) => Self::load(inner, &[song], Origin::User, None),
+            Command::PlaySongs(songs) => Self::load(inner, &songs, Origin::User, None),
+            Command::QueueSongs { songs, next } => {
+                let own = inner.entries.iter().skip(inner.at + 1).take_while(|e| e.origin == Origin::User).count();
+                let place = inner.at + 1 + if next { 0 } else { own };
+                songs.iter().enumerate().for_each(|(i, song)| inner.insert(place + i, *song));
+            }
             Command::PlayNext(song) => inner.insert(inner.at + 1, song),
             Command::AddToQueue(song) => {
                 let own = inner.entries.iter().skip(inner.at + 1).take_while(|e| e.origin == Origin::User).count();
                 inner.insert(inner.at + 1 + own, song);
             }
-            Command::RemoveFromQueue(id) => inner.entries.retain(|entry| entry.id != id),
+            Command::RemoveFromQueue(id) => {
+                inner.before = inner.entries.clone();
+                inner.entries.retain(|entry| entry.id != id)
+            }
             Command::JumpTo(id) => {
                 inner.at = inner.entries.iter().position(|entry| entry.id == id).unwrap_or(inner.at);
                 inner.seek(Duration::ZERO);
             }
-            Command::ClearUpcoming => inner.entries.truncate(inner.at + 1),
+            Command::ClearUpcoming => {
+                inner.before = inner.entries.clone();
+                inner.entries.truncate(inner.at + 1)
+            }
+            Command::UndoQueue => {
+                if !inner.before.is_empty() {
+                    inner.entries = std::mem::take(&mut inner.before)
+                }
+            }
             Command::TogglePlay | Command::Play | Command::Pause => {
                 inner.seek(now);
                 inner.playing = match command {
@@ -175,7 +198,7 @@ impl Player for ClockPlayer {
                 (_, false) => PlayState::Paused,
             },
             song,
-            position: PositionRef { position: inner.position, at: inner.since, running: inner.playing },
+            position: PositionRef { position: inner.position, at: inner.since, running: inner.playing && !inner.still },
             volume: inner.volume,
             shuffle: inner.shuffle,
             repeat: inner.repeat,
@@ -199,13 +222,24 @@ impl Player for ClockPlayer {
 }
 
 fn main() -> melofy_ui::Result<()> {
+    // The component sheet instead of the window: --sheet PAGE [--appearance light] [--size WxH] [--snapshot FILE]
+    if std::env::args().any(|arg| arg == "--sheet") {
+        return melofy_ui::run_sheet(
+            Arc::new(melofy_demo::DemoLibrary::new(None)),
+            melofy_ui::SheetOptions::from_args(std::env::args().skip(1))?,
+        );
+    }
     let (options, rest) = melofy_ui::Options::from_args(std::env::args().skip(1))?;
     if rest.iter().any(|arg| arg == "--help") {
-        println!("{}\n  --paused | --stopped     state of the player at the start", melofy_ui::Options::HELP);
+        println!(
+            "{}\n  --paused | --stopped     state of the player at the start\n  --still                  time does not pass",
+            melofy_ui::Options::HELP
+        );
         return Ok(());
     }
     let library: Arc<dyn Library> = Arc::new(melofy_demo::DemoLibrary::new(None));
     let player = ClockPlayer::new(library.clone());
+    player.inner.lock().unwrap().still = rest.iter().any(|arg| arg == "--still");
     if !rest.iter().any(|arg| arg == "--stopped") {
         // The second album is "Low Tide Radio", as in the concept picture.
         let album = library.albums("", Sort::RecentlyAdded).get(1).copied().unwrap_or(AlbumId(1));
@@ -217,5 +251,5 @@ fn main() -> melofy_ui::Result<()> {
             player.send(Command::Pause);
         }
     }
-    melofy_ui::run(player, library, options)
+    melofy_ui::run(player, library, Arc::new(melofy_core::SettingsService::temporary()), options)
 }

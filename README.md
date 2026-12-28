@@ -32,6 +32,8 @@ Run the tests, after [making the test files](docs/DEVELOPMENT.md#tests) once:
 | `apps/melofy-desktop` | **The product,** `melofy.exe` |
 | `apps/melofy-window`, `apps/melofy-play` | Demo window with an invented library, console player |
 | `crates/` | The parts: engine, library, interface and others. See [architecture](docs/ARCHITECTURE.md) |
+| `assets/brand` | Logo, star and Windows icons of Melofy |
+| `tests/pictures` | Reference pictures of all screens |
 | `tools/` | Test files, measurements, pictures, licence list |
 | `docs/` | Documents below |
 | `reports/` | Results of Phase 1 and the list of dependencies |
@@ -42,6 +44,7 @@ Run the tests, after [making the test files](docs/DEVELOPMENT.md#tests) once:
 |---|---|
 | [ROADMAP](docs/ROADMAP.md) | Phases, scope and acceptance criteria |
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | How the program is built today |
+| [DESIGN](docs/DESIGN.md) | Colours, type, components and their rules |
 | [DEVELOPMENT](docs/DEVELOPMENT.md) | Setup, tests, workflow |
 | [DECISIONS](docs/DECISIONS.md) | What was decided, and why |
 | [KNOWN_ISSUES](docs/KNOWN_ISSUES.md) | Faults, limits and postponed tests |

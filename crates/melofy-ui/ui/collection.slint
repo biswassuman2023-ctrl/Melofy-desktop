@@ -2,9 +2,13 @@ import { Tokens } from "tokens.slint";
 import { Icon, Glyphs } from "icons.slint";
 import { Ui } from "types.slint";
 import { Press, Word, IconButton, FlexTitle, Disc } from "components.slint";
-import { SpineRow, SongRow, ArtistRow, BandRow, AlbumPanel } from "rows.slint";
+import { SpineRow, SongRow, SongHeadings, CoverTile, ArtistRow, BandRow, AlbumPanel } from "rows.slint";
+import { Progress, Logo } from "forms.slint";
+import { SearchLayer } from "search.slint";
+import { SettingsPage } from "settings.slint";
 
 component PlaceWord inherits Press {
+    p: Tokens.room;
     in property <int> place;
     in property <int> index;
     property <bool> here: Ui.place == root.place || (Ui.place == root.place + 2 && root.place >= 2);
@@ -22,10 +26,10 @@ component PlaceWord inherits Press {
         height: 100%;
         vertical-alignment: center;
         text: root.label;
-        font-size: 17px;
-        color: root.here || root.hover ? Tokens.white : Tokens.muted;
+        font-size: Tokens.place;
+        color: root.here || root.hover ? Tokens.room.ink : Tokens.room.muted;
     }
-    if root.here: Rectangle { y: 35px; height: 2px; background: Tokens.rose; }
+    if root.here: Rectangle { y: 35px; height: 2px; background: Tokens.room.now; }
 }
 
 // Runs along the right margin: marks for letters or years, and a handle for the position.
@@ -49,8 +53,8 @@ component Rail inherits Rectangle {
         width: 100%;
         horizontal-alignment: center;
         text: mark.text;
-        font-size: 11px;
-        color: root.live ? Tokens.white : Tokens.muted;
+        font-size: Tokens.mark;
+        color: root.live ? Tokens.room.ink : Tokens.room.muted;
         accessible-role: none;
     }
     Rectangle {
@@ -58,7 +62,7 @@ component Rail inherits Rectangle {
         y: root.run * root.at;
         width: 3px;
         height: 28px;
-        background: root.live ? Tokens.white : Tokens.raised2;
+        background: root.live ? Tokens.room.ink : Tokens.room.raised2;
     }
     touch := TouchArea {
         property <float> to: clamp((self.mouse-y - 14px) / root.run, 0, 1);
@@ -72,15 +76,15 @@ component Rail inherits Rectangle {
         y: clamp(root.run * root.at + 14px - self.height / 2, 0px, root.height - self.height);
         width: tag.preferred-width + 32px;
         height: 64px;
-        background: Tokens.raised2;
+        background: Tokens.room.raised2;
         drop-shadow-blur: 20px;
-        drop-shadow-color: #00000080;
+        drop-shadow-color: Tokens.shadow;
         tag := Text {
             text: Ui.rail-label;
             font-family: Tokens.title-face;
             font-weight: Tokens.title-weight;
-            font-size: 44px;
-            color: Tokens.white;
+            font-size: Tokens.title;
+            color: Tokens.room.ink;
         }
     }
 }
@@ -89,15 +93,14 @@ export component Collection inherits Rectangle {
     property <bool> narrow: root.width < 640px;
     property <length> margin: root.narrow ? 24px : 32px;
     property <length> list-w: root.width - 2 * root.margin;
-    property <length> top: 64px + (Ui.searching ? 58px : 40px);
-    background: Tokens.deep;
+    property <bool> headings: Ui.place == 1;
+    property <length> top: 104px + (root.headings ? 32px : 0px);
+    background: Tokens.room.ground;
     clip: true;
 
     // A negative number of bytes selects what is there; otherwise the caret goes behind it.
-    public function focus-search(bytes: int) {
-        find.focus();
-        if (bytes < 0) { find.select-all(); } else { find.set-selection-offsets(bytes, bytes); }
-    }
+    public function focus-search(bytes: int) { finder.focus-field(bytes); }
+    public function focus-setting() { settings.focus-field(); }
     public function focus-list() { Ui.list-focused = true; rest.focus(); }
 
     places := Rectangle {
@@ -113,95 +116,134 @@ export component Collection inherits Rectangle {
         p3 := PlaceWord { x: p2.x + p2.width + parent.gap; label: "Artists"; place: 2; index: 2; }
         p4 := PlaceWord { x: p3.x + p3.width + parent.gap; label: "Playlists"; place: 3; index: 3; }
     }
-    // Second line: count and order, or the search.
+    // Second line: count, order and view, or what can be done with the chosen rows.
     second := Rectangle {
         x: root.margin;
         y: 64px;
         width: root.list-w;
-        height: root.top - 64px;
-        if !Ui.searching: Rectangle {
+        height: 40px;
+        // Covered places are not there for the keyboard either.
+        visible: !Ui.searching && Ui.place != 6;
+        property <length> gap: root.narrow ? 16px : 22px;
+        if Ui.chosen == 0: Rectangle {
             count := Text {
                 x: 0;
                 height: 32px;
                 y: 0;
                 vertical-alignment: center;
                 text: Ui.count-text;
-                font-size: 14px;
-                color: Tokens.white;
+                font-size: Tokens.label;
+                color: Tokens.room.ink;
             }
-            if Ui.sort-text != "": Word {
-                x: count.width + 20px;
+            property <length> used: count.width + second.gap;
+            if Ui.filter-text != "": Rectangle {
+                x: parent.used;
                 y: 0;
-                label: Ui.sort-text;
-                clicked => { Ui.cycle-sort(); }
+                width: menu-word.x - 100px - self.x;
+                height: 32px;
+                clip: true;
+                filter := Text {
+                    x: 0;
+                    width: min(self.preferred-width, parent.width - all.width - 16px);
+                    height: 100%;
+                    vertical-alignment: center;
+                    text: Ui.filter-text;
+                    font-size: Tokens.label;
+                    color: Tokens.room.muted;
+                    overflow: elide;
+                }
+                all := Word {
+                    p: Tokens.room;
+                    x: filter.width + 16px;
+                    y: 0;
+                    label: root.narrow ? "Show all" : "Show everything";
+                    ink: Tokens.room.soft;
+                    clicked => { Ui.show-everything(); }
+                }
+            }
+            if Ui.filter-text == "" && Ui.sort-text != "": Rectangle {
+                x: parent.used;
+                y: 0;
+                width: menu-word.x - 100px - self.x;
+                height: 32px;
+                order := Word {
+                    p: Tokens.room;
+                    x: 0;
+                    y: 0;
+                    label: Ui.sort-text;
+                    accessible-label: "Order: " + Ui.sort-text;
+                    clicked => { Ui.sort-menu(self.absolute-position.x, self.absolute-position.y + self.height); }
+                }
+                if Ui.can-view: Word {
+                    p: Tokens.room;
+                    x: order.width + second.gap;
+                    y: 0;
+                    label: Ui.album-view == 0 ? "Covers" : "Spines";
+                    accessible-label: Ui.album-view == 0 ? "Show albums as covers" : "Show albums as spines";
+                    clicked => { Ui.switch-view(); }
+                }
+                if Ui.can-columns: Word {
+                    p: Tokens.room;
+                    x: order.width + second.gap;
+                    y: 0;
+                    label: "Columns";
+                    clicked => { Ui.columns-menu(self.absolute-position.x, self.absolute-position.y + self.height); }
+                }
             }
             menu-word := Word {
+                p: Tokens.room;
                 x: parent.width - self.width;
                 y: 0;
                 label: "Menu";
                 clicked => { Ui.main-menu(self.absolute-position.x + self.width, self.absolute-position.y + self.height); }
             }
             Word {
-                x: menu-word.x - self.width - 24px;
+                p: Tokens.room;
+                x: menu-word.x - self.width - second.gap;
                 y: 0;
                 label: root.narrow ? "Search" : "Search  Ctrl K";
                 clicked => { Ui.open-search(); }
             }
         }
-        // What is typed appears in the title face, like a spine being written.
-        find-box := Rectangle {
-            visible: Ui.searching;
-            height: Ui.searching ? 48px : 0px;
-            y: 0;
-            clip: true;
-            accessible-role: search;
-            find := TextInput {
+        if Ui.chosen > 0: Rectangle {
+            Text {
                 x: 0;
                 y: 0;
-                width: parent.width - hits.width - 72px;
-                height: 44px;
-                enabled: Ui.searching;
+                height: 32px;
                 vertical-alignment: center;
-                single-line: true;
-                text <=> Ui.query;
-                font-family: Tokens.title-face;
-                font-weight: Tokens.title-weight;
-                font-size: 28px;
-                color: Tokens.white;
-                selection-background-color: Tokens.plum;
-                selection-foreground-color: Tokens.white;
-                accessible-role: text-input;
-                accessible-label: "Search this list";
-                edited => { Ui.query-edited(self.text); }
-                key-pressed(event) => {
-                    if (event.text == Key.Escape) { Ui.close-search(); return accept; }
-                    if (event.text == Key.DownArrow || event.text == Key.Return) { root.focus-list(); return accept; }
-                    return reject;
-                }
+                text: Ui.chosen-text;
+                font-size: Tokens.label;
+                color: Tokens.room.ink;
+                accessible-live-region: polite;
             }
-            if find.text == "": Text {
-                x: 0;
+            HorizontalLayout {
+                x: parent.width - self.width;
                 y: 0;
-                height: 44px;
-                vertical-alignment: center;
-                text: "Title or artist";
-                font-family: Tokens.title-face;
-                font-weight: Tokens.title-weight;
-                font-size: 28px;
-                color: Tokens.muted;
+                width: self.preferred-width;
+                height: 32px;
+                spacing: second.gap;
+                Word { p: Tokens.room; label: "Play"; ink: Tokens.room.soft; clicked => { Ui.selection-act(0); } }
+                Word { p: Tokens.room; label: "Play next"; ink: Tokens.room.soft; clicked => { Ui.selection-act(1); } }
+                Word { p: Tokens.room; label: "Add to queue"; ink: Tokens.room.soft; clicked => { Ui.selection-act(2); } }
+                Word { p: Tokens.room; label: root.narrow ? "Clear" : "Clear selection"; clicked => { Ui.selection-act(3); } }
             }
-            hits := Text {
-                x: parent.width - self.width - 60px;
-                y: 0;
-                height: 40px;
-                vertical-alignment: center;
-                text: Ui.count-text;
-                font-size: 14px;
-                color: Tokens.muted;
-            }
-            Word { x: parent.width - self.width; y: 4px; label: "Close"; enabled: Ui.searching; clicked => { Ui.close-search(); } }
-            Rectangle { y: 42px; height: 2px; background: Tokens.white; }
         }
+        if Ui.scan <= 1: Progress {
+            y: 35px;
+            width: 100%;
+            height: 2px;
+            value: Ui.scan;
+            known: Ui.scan >= 0;
+            label: "Reading your music";
+        }
+    }
+    if root.headings && Ui.row-count > 0: SongHeadings {
+        x: root.margin;
+        y: 104px;
+        width: root.list-w;
+        can-sort: true;
+        order: Ui.song-order;
+        visible: !Ui.searching;
     }
 
     body := Rectangle {
@@ -210,6 +252,7 @@ export component Collection inherits Rectangle {
         width: root.list-w;
         height: root.height - root.top;
         clip: true;
+        visible: !Ui.searching && Ui.place != 6;
         accessible-role: list;
         accessible-label: Ui.page-title != "" ? Ui.page-title : Ui.count-text;
         accessible-item-count: Ui.row-count;
@@ -222,9 +265,9 @@ export component Collection inherits Rectangle {
         property <length> eb: Ui.panel-b.extra;
         animate ea { duration: Tokens.part; easing: cubic-bezier(0.16, 1, 0.3, 1); }
         animate eb { duration: Tokens.part; easing: cubic-bezier(0.16, 1, 0.3, 1); }
-        pure function shift(index: int) -> length {
-            return (Ui.panel-a.index >= 0 && index > Ui.panel-a.index ? self.ea : 0px)
-                + (Ui.panel-b.index >= 0 && index > Ui.panel-b.index ? self.eb : 0px);
+        pure function shift(row: int) -> length {
+            return (Ui.panel-a.index >= 0 && row > Ui.panel-a.row ? self.ea : 0px)
+                + (Ui.panel-b.index >= 0 && row > Ui.panel-b.row ? self.eb : 0px);
         }
 
         flick := Flickable {
@@ -244,8 +287,8 @@ export component Collection inherits Rectangle {
                 y: 0;
                 width: body.width;
                 height: Ui.head-height;
-                Word { x: 0; y: 0; label: Ui.back-text; clicked => { Ui.go-back(); } }
-                FlexTitle {
+                Word { p: Tokens.room; x: 0; y: 0; label: Ui.back-text; clicked => { Ui.go-back(); } }
+                FlexTitle { p: Tokens.room;
                     x: 0;
                     y: 34px;
                     width: parent.width - 72px;
@@ -256,8 +299,8 @@ export component Collection inherits Rectangle {
                     accessible-role: text;
                     accessible-label: Ui.page-title;
                 }
-                Text { x: 0; y: 110px; text: Ui.page-note; font-size: 15px; color: Tokens.soft; }
-                Disc {
+                Text { x: 0; y: 110px; text: Ui.page-note; font-size: Tokens.body; color: Tokens.room.soft; }
+                Disc { p: Tokens.room;
                     x: parent.width - 56px;
                     y: 46px;
                     width: 48px;
@@ -274,22 +317,23 @@ export component Collection inherits Rectangle {
                 entry: s;
                 narrow: root.narrow;
             }
-            for s in Ui.songs: SongRow { x: 0; y: s.y; width: body.width; entry: s; narrow: root.narrow; }
+            for t in Ui.tiles: CoverTile { x: t.x; y: t.y + body.shift(t.row); entry: t; }
+            for s in Ui.songs: SongRow { x: 0; y: s.y; width: body.width; entry: s; }
             for a in Ui.artists: ArtistRow { x: 0; y: a.y; width: body.width; entry: a; }
             for p in Ui.playlists: BandRow { x: 0; y: p.y; width: body.width; entry: p; }
             if Ui.panel-a.index >= 0: AlbumPanel {
                 x: 0;
-                y: Ui.panel-a.y + body.shift(Ui.panel-a.index);
+                y: Ui.panel-a.y + body.shift(Ui.panel-a.row);
                 width: body.width;
-                height: 40px + body.ea;
+                height: max(0px, Ui.panel-a.base + body.ea - Ui.panel-a.foot);
                 panel: Ui.panel-a;
                 cover-side: root.narrow ? 132px : 244px;
             }
             if Ui.panel-b.index >= 0: AlbumPanel {
                 x: 0;
-                y: Ui.panel-b.y + body.shift(Ui.panel-b.index);
+                y: Ui.panel-b.y + body.shift(Ui.panel-b.row);
                 width: body.width;
-                height: 40px + body.eb;
+                height: max(0px, Ui.panel-b.base + body.eb - Ui.panel-b.foot);
                 panel: Ui.panel-b;
                 cover-side: root.narrow ? 132px : 244px;
             }
@@ -305,14 +349,16 @@ export component Collection inherits Rectangle {
                 Ui.list-key("", false, false);
             }
             key-pressed(event) => {
-                if (event.modifiers.control || event.modifiers.alt) { return reject; }
+                if (event.modifiers.alt) { return reject; }
+                if (event.modifiers.control) { if (event.text == "a" || event.text == "\u{1}") { Ui.select-all(); return accept; } return reject; }
                 return Ui.list-key(event.text, event.modifiers.shift, event.repeat) ? accept : reject;
             }
         }
 
         if Ui.empty-title != "": Rectangle {
-            y: Ui.page-title != "" ? Ui.head-height : 0px;
+            y: Ui.page-title != "" ? Ui.head-height : Ui.first-start ? 116px : 0px;
             height: 220px;
+            if Ui.first-start: Logo { x: 0; y: -84px; side: 84px; }
             Text {
                 x: 0;
                 y: 24px;
@@ -321,8 +367,8 @@ export component Collection inherits Rectangle {
                 wrap: word-wrap;
                 font-family: Tokens.title-face;
                 font-weight: Tokens.title-weight;
-                font-size: 44px;
-                color: Tokens.white;
+                font-size: Tokens.title;
+                color: Tokens.room.ink;
                 max-lines: 2;
                 overflow: elide;
             }
@@ -332,15 +378,15 @@ export component Collection inherits Rectangle {
                 width: min(parent.width, 440px);
                 text: Ui.empty-text;
                 wrap: word-wrap;
-                font-size: 15px;
-                color: Tokens.muted;
+                font-size: Tokens.body;
+                color: Tokens.room.muted;
             }
-            if Ui.empty-action != "": Word {
+            if Ui.empty-action != "": Word { p: Tokens.room;
                 x: 0;
                 y: 176px;
                 label: Ui.empty-action;
-                size: 19px;
-                ink: Tokens.soft;
+                size: Tokens.lead;
+                ink: Tokens.room.soft;
                 clicked => { Ui.empty-act(); }
             }
         }
@@ -352,5 +398,21 @@ export component Collection inherits Rectangle {
         height: root.height - root.top;
         view-height: body.height;
         content-height: Ui.list-height;
+    }
+    settings := SettingsPage {
+        visible: Ui.place == 6;
+        y: 64px;
+        height: root.height - 64px;
+        width: root.width;
+        margin: root.margin;
+        // The same limit as in preferences.rs, which calculates the heights.
+        narrow: root.list-w < 592px;
+    }
+    finder := SearchLayer {
+        visible: Ui.searching;
+        y: 64px;
+        height: root.height - 64px;
+        width: root.width;
+        margin: root.margin;
     }
 }

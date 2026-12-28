@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use lofty::config::WriteOptions;
 use lofty::picture::{MimeType, Picture, PictureType};
 use lofty::tag::{Accessor, ItemKey, Tag, TagExt, TagType};
-use melofy_api::{Library, LibraryCommand, SongId, Sort, Timing};
+use melofy_api::{Library, LibraryCommand, SettingStorage, SongId, Sort, Timing};
 use melofy_library::{Error, LocalLibrary};
 
 /// Removed at the end, also if the test fails.
@@ -327,10 +327,10 @@ fn damaged_and_hostile_files_do_no_harm() {
 fn settings_are_kept_and_a_newer_database_is_not_touched() {
     let place = Place::new();
     let library = place.open();
-    assert_eq!(library.volume(), None);
-    library.keep_volume(0.35);
+    assert_eq!(library.load("volume"), None);
+    library.save("volume", "1|0.35".into());
     drop(library);
-    assert_eq!(place.open().volume(), Some(0.35));
+    assert_eq!(place.open().load("volume").as_deref(), Some("1|0.35"));
 
     let file = place.0.join("data/melofy.db");
     rusqlite::Connection::open(&file).unwrap().pragma_update(None, "user_version", 99).unwrap();

@@ -52,6 +52,13 @@ impl App {
         // Parts glide to their new places only now, not while the window is being resized.
         ui.set_morphing(!self.reduced.get());
         ui.set_full(full);
+        // The full Stage hides the list, and a hidden list would swallow every key.
+        if full {
+            self.list_before_full.set(ui.get_list_focused());
+            self.leave_list();
+        } else if self.list_before_full.take() {
+            self.window.invoke_focus_list();
+        }
         let done = self.on(|app, ()| {
             app.ui().set_morphing(false);
             app.lyrics_tick();

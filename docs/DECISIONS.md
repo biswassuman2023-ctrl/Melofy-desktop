@@ -67,13 +67,22 @@ What was decided during the work, and why. The 18 basic decisions about language
 - [reports/dependencies.md](../reports/dependencies.md) lists everything; `node tools/licences.js` makes it again.
 - **LAME is LGPL-3.0** (`mp3lame-encoder` 0.3.0, `mp3lame-sys` 0.2.1). It is only in `tools/lab`, which makes test files. No player contains it.
 - **`clipboard-win` and `error-code` are BSL-1.0** (Boost), now allowed. Four packages offer the Unlicense or MIT; we use MIT. All come with Slint's window library.
-- **Slint** is used under its royalty-free licence. It requires the "About Slint" element: Menu, About.
+- **Slint** is used under its royalty-free licence. It requires the "About Slint" element: Settings, About.
+- **`winresource`** 0.1 (MIT) puts the icon and the name into the program file while building. Nothing of it is in the program.
 - No package is patched or taken from outside crates.io.
 
 ## Sources
 - Public documentation and the source of the packages we depend on. Slint's documentation for `AboutSlint` and the element names. No outside code was copied.
 - The gapless tag, edit lists, the Opus header and the OpenSubsonic calls were written from general knowledge of the public formats. **The OpenSubsonic specification was not opened**, so names must be checked against it before a real server is used.
 - No source of another player was read. Two helpers briefly went past our stricter rule for the shared package folder: one listed names matching `symphonia*`, one searched inside two Symphonia packages. Both are declared dependencies.
+
+## Design system (Phase 2)
+- **One look, two appearances.** The Stage stays dark in both, so that covers and lyrics keep their character.
+- **The brand is the existing one:** star on its rose ground, and the wordmark of the website. The star was traced from the picture, so that it is sharp at every size.
+- **Settings are stored as version and text, one entry for each value.** A damaged entry costs only itself.
+- **Designs of later versions live in the component sheet,** not in `melofy.exe`: no dead controls in the product.
+- **Pictures are compared on the development computer,** not on GitHub, whose machines have no graphics card.
+- **Actions instead of questions:** what can be undone happens at once, and a message offers to take it back.
 
 ## Font
 

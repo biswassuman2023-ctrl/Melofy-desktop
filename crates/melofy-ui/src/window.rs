@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use slint::ComponentHandle;
-use slint::winit_030::{WinitWindowAccessor, winit};
+use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
 use crate::Ui;
 use crate::app::App;
@@ -25,12 +25,30 @@ pub fn refresh_rate(window: &slint::Window) -> Option<f32> {
 }
 
 impl App {
+    /// What Slint does not tell: a new theme of Windows, and the back button of a mouse.
+    pub fn follow_window(self: &Rc<Self>) {
+        use winit::event::{ElementState, MouseButton, WindowEvent};
+        let app = Rc::downgrade(self);
+        self.window.window().on_winit_window_event(move |_, event| {
+            let Some(app) = app.upgrade() else { return EventResult::Propagate };
+            match event {
+                WindowEvent::ThemeChanged(_) => app.apply_look(),
+                WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Back, .. } => {
+                    app.step_back();
+                }
+                _ => {}
+            }
+            EventResult::Propagate
+        });
+    }
+
     /// Replaces the caption of Windows by our own header. If that fails, the window simply
     /// keeps its ordinary caption.
     #[cfg(windows)]
     fn install_frame(self: &Rc<Self>) {
         use melofy_platform::frame::{self, Button};
         let Some(handle) = handle(self.window.window()) else { return };
+        melofy_platform::window::use_program_icon(handle);
         let Ok(installed) = frame::install(handle, frame::Options { square_corners: true }) else { return };
         let app = Rc::downgrade(self);
         installed.on_state(move |state| {

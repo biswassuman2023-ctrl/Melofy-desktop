@@ -1,34 +1,39 @@
-import { Tokens } from "tokens.slint";
+import { Tokens, Tones } from "tokens.slint";
 import { Icon } from "icons.slint";
 import { Ui } from "types.slint";
 
-// 2 px off-white line, only for keyboard focus.
+// 2 px line in the colour of the text, only for keyboard focus.
 export component Ring inherits Rectangle {
     in property <bool> shown;
     in property <length> gap: 2px;
     in property <bool> round: false;
+    in property <color> ink: Tokens.white;
     if root.shown && Ui.keyboard: Rectangle {
         x: -root.gap - 2px;
         y: -root.gap - 2px;
         width: root.width + 2 * root.gap + 4px;
         height: root.height + 2 * root.gap + 4px;
         border-width: 2px;
-        border-color: Tokens.white;
+        border-color: root.ink;
         border-radius: root.round ? self.height / 2 : 0px;
     }
 }
 
 // Focus, pointer, keys and accessibility of everything that can be pressed.
 export component Press inherits Rectangle {
+    in property <Tones> p: Tokens.night;
     in property <string> label;
     in property <bool> enabled: true;
     in property <bool> round: false;
+    // Only for the component sheet: 1 as under the pointer, 2 as pressed, 3 as with the focus.
+    in property <int> pose;
+    in property <color> ring-ink: root.p.ink;
     in property <length> ring-gap: 0px;
     in property <bool> checkable: false;
     in property <bool> checked: false;
-    out property <bool> hover: touch.has-hover;
-    out property <bool> down: touch.pressed;
-    out property <bool> focused: scope.has-focus;
+    out property <bool> hover: touch.has-hover || root.pose == 1;
+    out property <bool> down: touch.pressed || root.pose == 2;
+    out property <bool> focused: scope.has-focus || root.pose == 3;
     callback clicked();
     callback wheel(length);
     callback keyed(string) -> bool;
@@ -49,19 +54,19 @@ export component Press inherits Rectangle {
         }
         touch := TouchArea {
             enabled: root.enabled;
-            mouse-cursor: pointer;
+            mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
             clicked => { Ui.keyboard = false; root.clicked(); }
             scroll-event(event) => { root.wheel(event.delta-y); return reject; }
         }
     }
     @children
-    Ring { width: 100%; height: 100%; shown: scope.has-focus; gap: root.ring-gap; round: root.round; }
+    Ring { width: 100%; height: 100%; shown: root.focused; gap: root.ring-gap; round: root.round; ink: root.ring-ink; }
 }
 
 export component IconButton inherits Press {
     in property <string> glyph;
     in property <length> side: 24px;
-    in property <color> ink: Tokens.white;
+    in property <color> ink: root.p.ink;
     in property <bool> solid: false;
     // A small dot under the symbol: colour is never the only sign of "on".
     in property <bool> dot: false;
@@ -70,16 +75,22 @@ export component IconButton inherits Press {
     round: true;
     Rectangle {
         border-radius: self.height / 2;
-        background: root.down ? Tokens.plum : root.hover ? Tokens.raised2 : transparent;
+        background: root.down ? root.p.select : root.hover ? root.p.raised2 : transparent;
         animate background { duration: Tokens.tone; }
     }
-    Icon { glyph: root.glyph; side: root.side; ink: root.ink; solid: root.solid; }
+    Icon {
+        glyph: root.glyph;
+        side: root.side;
+        ink: root.down ? root.p.on-select : root.ink;
+        solid: root.solid;
+        opacity: root.enabled ? 1 : 0.4;
+    }
     if root.dot: Rectangle {
         y: parent.height - 5px;
         width: 4px;
         height: 4px;
         border-radius: 2px;
-        background: Tokens.white;
+        background: root.p.ink;
     }
 }
 
@@ -92,6 +103,7 @@ export component Disc inherits Press {
         width: 100%;
         height: 100%;
         border-radius: self.height / 2;
+        opacity: root.enabled ? 1 : 0.4;
         background: root.down ? Tokens.rose.darker(12%) : root.hover ? Tokens.rose.brighter(8%) : Tokens.rose;
         animate background { duration: Tokens.tone; }
     }
@@ -100,10 +112,9 @@ export component Disc inherits Press {
 
 // A word that does something. Used wherever a symbol would have to be explained.
 export component Word inherits Press {
-    in property <length> size: 14px;
-    in property <color> ink: Tokens.muted;
+    in property <length> size: Tokens.label;
+    in property <color> ink: root.p.muted;
     in property <bool> lit: false;
-    in property <string> face;
     width: words.preferred-width;
     height: 32px;
     ring-gap: 4px;
@@ -115,17 +126,19 @@ export component Word inherits Press {
         text: root.label;
         vertical-alignment: center;
         font-size: root.size;
-        color: root.lit || root.hover ? Tokens.white : root.ink;
+        color: root.lit || root.hover || root.down ? root.p.ink : root.ink;
+        opacity: root.enabled ? 1 : 0.45;
         animate color { duration: Tokens.tone; }
     }
 }
 
 // A title that gives way step by step before it is cut: the printed-spine idea.
 export component FlexTitle inherits Rectangle {
+    in property <Tones> p: Tokens.night;
     in property <string> text;
-    in property <color> ink: Tokens.white;
-    in property <length> largest: 44px;
-    in property <length> smallest: 28px;
+    in property <color> ink: root.p.ink;
+    in property <length> largest: Tokens.title;
+    in property <length> smallest: Tokens.heading;
     in property <TextVerticalAlignment> align: center;
     // Fraction of the largest size that would fill the width.
     property <float> fit: root.width / max(1px, probe.preferred-width);
@@ -161,11 +174,13 @@ export component FlexTitle inherits Rectangle {
 
 // Progress line with a round handle. The visible line is 3 px, the target 32 px high.
 export component Scrubber inherits Rectangle {
+    in property <Tones> p: Tokens.night;
     in property <float> value;
     in property <string> label;
     in property <string> value-text;
     in property <float> step: 0.02;
     in property <bool> handle: true;
+    in property <int> pose;
     in property <bool> enabled: true;
     property <float> held;
     property <float> shown: touch.pressed ? root.held : root.value;
@@ -186,6 +201,12 @@ export component Scrubber inherits Rectangle {
         enabled: root.enabled;
         focus-on-click: false;
         focus-gained(reason) => { if (reason == FocusReason.tab-navigation) { Ui.keyboard = true; } }
+        key-pressed(event) => {
+            if (event.modifiers.control || event.modifiers.alt) { return reject; }
+            if (event.text == Key.RightArrow) { root.moved-to(min(1, root.value + root.step)); return accept; }
+            if (event.text == Key.LeftArrow) { root.moved-to(max(0, root.value - root.step)); return accept; }
+            return reject;
+        }
     }
     touch := TouchArea {
         enabled: root.enabled;
@@ -206,16 +227,16 @@ export component Scrubber inherits Rectangle {
     track := Rectangle {
         y: (parent.height - self.height) / 2;
         height: 3px;
-        background: Tokens.raised2;
-        Rectangle { x: 0; width: parent.width * root.shown; background: Tokens.rose; }
+        background: root.p.raised2;
+        Rectangle { x: 0; width: parent.width * root.shown; background: root.enabled ? root.p.now : transparent; }
     }
     if root.handle && root.enabled: Rectangle {
         x: root.width * root.shown - self.width / 2;
         y: (root.height - self.height) / 2;
-        width: touch.has-hover || touch.pressed ? 15px : 13px;
+        width: touch.has-hover || touch.pressed || root.pose == 1 ? 15px : 13px;
         height: self.width;
         border-radius: self.width / 2;
-        background: Tokens.white;
+        background: root.p.ink;
     }
-    Ring { width: 100%; height: 15px; y: 8px; shown: scope.has-focus; gap: 1px; }
+    Ring { width: 100%; height: 15px; y: 8px; shown: scope.has-focus || root.pose == 3; gap: 1px; ink: root.p.ink; }
 }

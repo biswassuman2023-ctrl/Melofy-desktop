@@ -1,0 +1,296 @@
+import { Tokens } from "tokens.slint";
+import { Icon, Glyphs } from "icons.slint";
+import { Ui, SongLine, BandSpine, Tile } from "types.slint";
+import { Press, Word, IconButton, Disc, FlexTitle, Scrubber } from "components.slint";
+import { BandRow } from "rows.slint";
+import { Switch, Choice, Field, Progress, Band, SourceLabel } from "forms.slint";
+import { Notice } from "overlay.slint";
+
+// Screens of later versions, drawn with example data so that they can be judged before they are
+// built. Controls react here, but nothing stands behind them.
+
+component PageHead inherits Rectangle {
+    in property <string> back;
+    in property <string> title;
+    in property <string> note;
+    height: 148px;
+    Word { p: Tokens.room; x: 0; y: 0; label: root.back; }
+    FlexTitle { p: Tokens.room; x: 0; y: 34px; width: parent.width - 72px; height: 72px; text: root.title; largest: Tokens.page; smallest: 30px; }
+    Text { x: 0; y: 110px; text: root.note; font-size: Tokens.body; color: Tokens.room.soft; }
+}
+
+component Heading inherits Text {
+    x: 0;
+    font-family: Tokens.title-face;
+    font-weight: Tokens.title-weight;
+    font-size: Tokens.heading;
+    color: Tokens.room.ink;
+}
+
+component Name inherits Text {
+    x: 0;
+    font-size: Tokens.body;
+    color: Tokens.room.ink;
+    horizontal-alignment: left;
+    overflow: elide;
+}
+
+component Hint inherits Text {
+    x: 0;
+    font-size: Tokens.detail;
+    color: Tokens.room.muted;
+    horizontal-alignment: left;
+    wrap: word-wrap;
+}
+
+component EditRow inherits Rectangle {
+    in property <string> title;
+    in property <string> artist;
+    in property <string> time;
+    in property <bool> lifted;
+    in property <bool> shown-tools: touch.has-hover;
+    height: 40px;
+    background: root.lifted ? Tokens.room.raised2 : touch.has-hover ? Tokens.room.raised : transparent;
+    drop-shadow-blur: root.lifted ? 24px : 0px;
+    drop-shadow-offset-y: root.lifted ? 6px : 0px;
+    drop-shadow-color: root.lifted ? Tokens.shadow : transparent;
+    touch := TouchArea { }
+    Icon { x: 10px; glyph: Glyphs.grip; side: 18px; ink: Tokens.room.muted; }
+    Name { x: 44px; y: 0; height: 100%; vertical-alignment: center; width: parent.width * 0.5; text: root.title; }
+    Text { x: parent.width * 0.6; height: 100%; vertical-alignment: center; text: root.artist; font-size: Tokens.label; color: Tokens.room.muted; }
+    if !root.shown-tools: Text {
+        x: parent.width - self.width - 12px;
+        height: 100%;
+        vertical-alignment: center;
+        text: root.time;
+        font-size: Tokens.detail;
+        color: Tokens.room.muted;
+    }
+    if root.shown-tools: Word { p: Tokens.room; x: parent.width - self.width - 12px; label: "Remove"; ink: Tokens.room.soft; }
+}
+
+export component PlaylistEditing inherits Rectangle {
+    in property <[SongLine]> songs;
+    PageHead { y: 0; back: "Back to Playlists"; title: "Songs for the train"; note: "5 songs, 14 minutes. Saved by itself after each change."; }
+    HorizontalLayout {
+        x: parent.width - self.width - 72px;
+        y: 104px;
+        width: self.preferred-width;
+        height: 32px;
+        spacing: 22px;
+        Word { p: Tokens.room; label: "Rename"; }
+        Word { p: Tokens.room; label: "Save as a file"; }
+        Word { p: Tokens.room; label: "Delete"; }
+    }
+    Disc { x: parent.width - 56px; y: 46px; width: 48px; height: 48px; glyph: Glyphs.play; label: "Play"; }
+    for s[i] in root.songs: EditRow {
+        y: 156px + i * 42px + (i > 2 ? 0px : 0px);
+        title: s.title;
+        artist: s.artist;
+        time: s.time;
+        shown-tools: i == 0;
+        opacity: i == 3 ? 0.35 : 1;
+    }
+    // The line says where the song lands; the song itself follows the pointer.
+    Rectangle { y: 156px + 2 * 42px - 2px; height: 2px; background: Tokens.room.now; }
+    EditRow { x: 24px; y: 156px + 2 * 42px + 12px; width: parent.width * 0.7; title: root.songs[3].title; artist: root.songs[3].artist; time: root.songs[3].time; lifted: true; }
+    Heading { y: 392px; text: "Add songs"; }
+    Field { x: 0; y: 436px; width: parent.width; hint: "Name of a song, an album or an artist"; text: "harbour"; }
+    for s[i] in [
+        { title: "Shallow Harbour", by: "Nine Floors", there: false },
+        { title: "Ferry in Fog", by: "Harbour Static", there: false },
+        { title: "Breakwater", by: "Harbour Static", there: true },
+    ]: Rectangle {
+        y: 484px + i * 40px;
+        height: 40px;
+        Name { x: 12px; height: 100%; vertical-alignment: center; text: s.title; }
+        Text { x: parent.width * 0.4; height: 100%; vertical-alignment: center; text: s.by; font-size: Tokens.label; color: Tokens.room.muted; }
+        Word { p: Tokens.room; x: parent.width - self.width - 12px; label: s.there ? "In the list, add again" : "Add"; ink: s.there ? Tokens.room.muted : Tokens.room.soft; }
+    }
+    Notice { x: (parent.width - self.width) / 2; y: 640px; parent-width: parent.width; text: "Signal Loss left the playlist."; action: "Undo"; }
+}
+
+export component PlaylistChoosing inherits Rectangle {
+    in property <[BandSpine]> playlists;
+    Heading { y: 0; text: "Where the menu entry “Add to playlist” leads"; }
+    Hint { y: 40px; text: "The field finds a list or names a new one. Enter takes the first line."; }
+    Rectangle {
+        x: 0;
+        y: 76px;
+        width: min(520px, parent.width);
+        height: 470px;
+        background: Tokens.room.raised;
+        drop-shadow-blur: 32px;
+        drop-shadow-color: Tokens.shadow;
+        Heading { x: 24px; y: 18px; text: "Add 4 songs to"; }
+        Word { p: Tokens.room; x: parent.width - self.width - 24px; y: 20px; label: "Close"; }
+        Field { x: 24px; y: 66px; width: parent.width - 48px; hint: "Playlist, or a new name"; text: "Ni"; pose: 3; }
+        Rectangle {
+            x: 24px;
+            y: 122px;
+            width: parent.width - 48px;
+            height: 40px;
+            background: Tokens.room.select;
+            Icon { x: 12px; glyph: Glyphs.plus; side: 16px; ink: Tokens.room.on-select; }
+            Text { x: 40px; height: 100%; vertical-alignment: center; text: "New playlist “Ni”"; font-size: Tokens.body; color: Tokens.room.on-select; }
+        }
+        for l[i] in root.playlists: BandRow { x: 24px; y: 172px + i * 43px; width: 472px; entry: l; }
+        Hint { x: 24px; y: 172px + 3 * 43px + 14px; width: parent.width - 48px; text: "2 of the 4 songs are already in Night drive."; }
+        Choice { x: 24px; y: 346px; label: "Songs that are there already"; options: ["Leave them out", "Add all 4"]; }
+        Word { p: Tokens.room; x: 24px; y: 412px; label: "Add to Night drive"; size: Tokens.lead; ink: Tokens.room.soft; }
+    }
+    Heading { y: 590px; text: "An empty list"; }
+    Hint { y: 632px; text: "Room for songs. Drag them here, or type a name above."; }
+}
+
+component Setting inherits Rectangle {
+    in property <string> name;
+    in property <string> note;
+    height: root.note == "" ? 48px : 60px;
+    Name { y: root.note == "" ? 14px : 8px; text: root.name; }
+    Hint { y: 32px; width: parent.width * 0.52; text: root.note; }
+    @children
+}
+
+export component SoundDesign inherits Rectangle {
+    property <bool> on: true;
+    in-out property <int> preset: 1;
+    PageHead { y: 0; height: 110px; back: "Back to Settings"; title: "Sound"; }
+    Setting {
+        y: 116px;
+        name: "Equaliser";
+        note: "Off means that nothing touches the sound.";
+        Switch { x: parent.width - self.width; label: "Equaliser"; checked: root.on; clicked => { root.on = !root.on; } }
+    }
+    Choice {
+        x: 0;
+        y: 184px;
+        label: "Preset";
+        options: ["Flat", "More bass", "Voice", "Bright", "Own"];
+        chosen: root.preset;
+        enabled: root.on;
+        picked(at) => { root.preset = at; }
+    }
+    Word { p: Tokens.room; x: parent.width - self.width; y: 184px; label: "Save as"; enabled: root.on; }
+    Rectangle {
+        y: 228px;
+        height: 220px;
+        background: Tokens.room.raised;
+        Band { x: 14px; y: 16px; height: 188px; label: "Before"; value: -4.5; enabled: root.on; }
+        Rectangle { x: 76px; y: 24px; width: 1px; height: 172px; background: Tokens.room.raised2; }
+        for b[i] in [
+            { f: "31", v: 4.5 }, { f: "62", v: 4 }, { f: "125", v: 2.5 }, { f: "250", v: 1 }, { f: "500", v: 0 },
+            { f: "1 k", v: 0 }, { f: "2 k", v: 0 }, { f: "4 k", v: 0.5 }, { f: "8 k", v: 1 }, { f: "16 k", v: 1.5 },
+        ]: Band {
+            x: 90px + i * (parent.width - 104px) / 10 + ((parent.width - 104px) / 10 - self.width) / 2;
+            y: 16px;
+            height: 188px;
+            label: b.f;
+            value: b.v;
+            enabled: root.on;
+            changed-to => { root.preset = 4; }
+        }
+    }
+    Hint { y: 456px; text: "“Before” makes room for the louder bands, so that nothing clips. Melofy sets it unless you move it."; }
+    Heading { y: 496px; text: "Loudness and transitions"; }
+    Setting {
+        y: 536px;
+        name: "Same loudness";
+        note: "By album keeps the quiet song of an album quiet.";
+        Choice { x: parent.width - self.width; label: "Same loudness"; options: ["Off", "By song", "By album"]; chosen: 2; }
+    }
+    Setting {
+        y: 596px;
+        name: "Fade between songs";
+        note: "Never inside an album that is played in order.";
+        Scrubber { p: Tokens.room; x: parent.width - self.width; width: 200px; label: "Fade"; value: 0.25; value-text: "3 seconds"; }
+        Text { x: parent.width - 200px - self.width - 14px; text: "3 s"; font-size: Tokens.detail; color: Tokens.room.muted; }
+    }
+    Heading { y: 672px; text: "Output"; }
+    Setting {
+        y: 712px;
+        name: "Device";
+        note: "If it disappears, Melofy pauses and waits for it.";
+        Choice { x: parent.width - self.width; label: "Device"; options: ["As Windows", "Headphones", "Living room"]; chosen: 0; }
+    }
+    Setting {
+        y: 772px;
+        name: "Use the device alone";
+        note: "Sends the song in its own sample rate. Other programs are silent meanwhile.";
+        Switch { x: parent.width - self.width; label: "Use the device alone"; }
+    }
+}
+
+component ServerRow inherits Rectangle {
+    in property <string> name;
+    in property <string> note;
+    in property <string> trouble;
+    in property <string> action;
+    height: 72px;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Tokens.room.raised2; }
+    Icon { x: 0; glyph: root.trouble != "" ? Glyphs.alert : Glyphs.server; side: 24px; ink: root.trouble != "" ? Tokens.room.soft : Tokens.room.muted; }
+    Text { x: 42px; y: 10px; text: root.name; font-family: Tokens.title-face; font-weight: Tokens.title-weight; font-size: Tokens.spine; color: Tokens.room.ink; }
+    Hint { x: 42px; y: 40px; width: parent.width - 260px; text: root.trouble != "" ? root.trouble : root.note; color: root.trouble != "" ? Tokens.room.soft : Tokens.room.muted; }
+    HorizontalLayout {
+        x: parent.width - self.width;
+        width: self.preferred-width;
+        height: 32px;
+        spacing: 22px;
+        if root.action != "": Word { p: Tokens.room; label: root.action; ink: Tokens.room.soft; }
+        Word { p: Tokens.room; label: "Remove"; }
+    }
+}
+
+export component ServersDesign inherits Rectangle {
+    PageHead { y: 0; height: 110px; back: "Back to Settings"; title: "Servers"; }
+    ServerRow { y: 116px; name: "Home shelf"; note: "Navidrome at music.home. 12,408 songs, up to date. Allows lyrics and copies."; }
+    ServerRow { y: 188px; name: "Studio"; trouble: "Asks you to sign in again. Its songs stay visible until then."; action: "Sign in"; }
+    ServerRow { y: 260px; name: "Cellar"; trouble: "Not reached since yesterday. Songs kept on this computer still play."; action: "Try now"; }
+    Heading { y: 364px; text: "Add a server"; }
+    Hint { y: 402px; text: "Only a server you may use: your own, or one you were invited to."; }
+    Choice { x: 0; y: 432px; label: "Kind"; options: ["Navidrome or Subsonic", "Jellyfin"]; }
+    Field { x: 0; y: 484px; width: min(520px, parent.width); label: "Address"; text: "http://music.example.org"; problem: "This address is not protected. Outside your home it has to begin with https."; }
+    Field { x: 0; y: 578px; width: min(252px, parent.width); label: "Name"; hint: "Name on that server"; }
+    Field { x: 268px; y: 578px; width: 252px; label: "Password"; hint: "Password"; secret: true; }
+    Hint { y: 648px; width: min(520px, parent.width); text: "The password goes into the Windows Credential Manager, never into a file of Melofy."; }
+    Word { p: Tokens.room; x: 0; y: 694px; label: "Connect"; size: Tokens.lead; ink: Tokens.room.soft; }
+}
+
+component KeepRow inherits Rectangle {
+    in property <string> title;
+    in property <string> artist;
+    in property <int> kind;
+    // Below zero: nothing is being copied.
+    in property <float> copied: -1;
+    height: 44px;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Tokens.room.raised2; }
+    Name { x: 0; width: parent.width * 0.38; height: 100%; vertical-alignment: center; text: root.title; color: root.kind == 3 ? Tokens.room.muted : Tokens.room.ink; }
+    Text { x: parent.width * 0.4; height: 100%; vertical-alignment: center; text: root.artist; font-size: Tokens.label; color: Tokens.room.muted; }
+    if root.copied < 0: SourceLabel { x: parent.width * 0.62; kind: root.kind; name: "Home shelf"; }
+    if root.copied >= 0: Progress { x: parent.width * 0.62; width: parent.width * 0.2; value: root.copied; label: "Copying"; }
+    Word { p: Tokens.room; x: parent.width - self.width; label: root.copied >= 0 ? "Stop" : root.kind == 2 ? "Remove copy" : root.kind == 1 ? "Keep here" : ""; }
+}
+
+export component OfflineDesign inherits Rectangle {
+    in property <[Tile]> covers;
+    PageHead { y: 0; back: "Back to Albums"; title: "Kept on this computer"; note: "3 albums and 41 songs, 1.2 GB"; }
+    for t[i] in root.covers: Rectangle {
+        x: i * 150px;
+        y: 152px;
+        width: 134px;
+        height: 180px;
+        Image { x: 0; y: 0; width: 134px; height: 134px; source: t.cover; opacity: i == 3 ? 0.4 : 1; }
+        Name { y: 138px; width: 134px; text: t.title; }
+        SourceLabel { x: 0; y: 160px; kind: i == 3 ? 3 : 2; name: i == 3 ? "Cellar" : "Home"; }
+    }
+    KeepRow { y: 356px; title: "Breakwater"; artist: "Harbour Static"; kind: 2; }
+    KeepRow { y: 400px; title: "Ferry in Fog"; artist: "Harbour Static"; copied: 0.6; }
+    KeepRow { y: 444px; title: "Signal Loss"; artist: "Harbour Static"; kind: 1; }
+    KeepRow { y: 488px; title: "Lamplight on Wet Sand"; artist: "Harbour Static"; kind: 3; }
+    Heading { y: 560px; text: "Room for copies"; }
+    Hint { y: 600px; width: parent.width * 0.7; text: "Songs that were not played for the longest time make room first. What you chose to keep stays."; }
+    Scrubber { p: Tokens.room; x: 0; y: 636px; width: 320px; label: "Room for copies"; value: 0.3; value-text: "8 GB"; }
+    Text { x: 340px; y: 643px; text: "8 GB"; font-size: Tokens.label; color: Tokens.room.ink; }
+    Heading { y: 696px; text: "If a server does not allow it"; }
+    Hint { y: 736px; width: parent.width * 0.7; text: "“Studio lets you listen, but not keep songs.” The button is then missing, instead of failing."; }
+}

@@ -7,15 +7,28 @@ use std::time::Duration;
 pub enum Scene {
     Albums,
     AlbumOpen,
+    Covers,
+    CoversOpen,
     Songs,
+    /// Several songs chosen, all columns shown.
+    Chosen,
     Artists,
     Artist,
     Playlists,
     Playlist,
     Queue,
     Menu,
+    Sort,
+    Settings,
     About,
     Search,
+    /// One of the lists, narrowed to what a search found.
+    Filtered,
+    /// A message with a way back.
+    Undo,
+    Scanning,
+    /// The disk with the music is not connected.
+    Away,
     /// Names in several scripts, wherever names can stand.
     Names,
     Strip,
@@ -30,18 +43,27 @@ pub enum Scene {
 }
 
 impl Scene {
-    pub const ALL: [(&'static str, Scene); 21] = [
+    pub const ALL: [(&'static str, Scene); 30] = [
         ("albums", Scene::Albums),
         ("album-open", Scene::AlbumOpen),
+        ("covers", Scene::Covers),
+        ("covers-open", Scene::CoversOpen),
         ("songs", Scene::Songs),
+        ("chosen", Scene::Chosen),
         ("artists", Scene::Artists),
         ("artist", Scene::Artist),
         ("playlists", Scene::Playlists),
         ("playlist", Scene::Playlist),
         ("queue", Scene::Queue),
         ("menu", Scene::Menu),
+        ("sort", Scene::Sort),
+        ("settings", Scene::Settings),
         ("about", Scene::About),
         ("search", Scene::Search),
+        ("filtered", Scene::Filtered),
+        ("undo", Scene::Undo),
+        ("scanning", Scene::Scanning),
+        ("away", Scene::Away),
         ("names", Scene::Names),
         ("strip", Scene::Strip),
         ("lyrics", Scene::Lyrics),
@@ -67,8 +89,10 @@ pub struct Options {
     /// Logical pixels. The scenes `Strip` and `Large` bring their own size if this is `None`.
     pub size: Option<(f32, f32)>,
     pub scene: Option<Scene>,
-    /// `None` follows Windows.
+    /// `None` follows the settings.
     pub reduced_motion: Option<bool>,
+    /// `None` follows the settings.
+    pub light: Option<bool>,
     pub renderer: Renderer,
     pub test: TestOptions,
 }
@@ -90,6 +114,8 @@ pub struct TestOptions {
     /// Opens and closes each screen this many times and prints private memory.
     pub cycles: Option<u32>,
     pub atmosphere_fps: u32,
+    /// Goes through the program with the keyboard, says what worked, then quits.
+    pub walk: bool,
     /// Fixed side of the Stage cover, for memory measurements with a known picture.
     pub cover_side: Option<u32>,
     /// Test windows do not take the focus.
@@ -107,6 +133,7 @@ impl Default for TestOptions {
             scroll: false,
             cycles: None,
             atmosphere_fps: 15,
+            walk: false,
             cover_side: None,
             passive: false,
         }
@@ -116,10 +143,12 @@ impl Default for TestOptions {
 impl Options {
     pub const HELP: &'static str = "\
   --size 1280x800          size of the window in logical pixels
-  --scene NAME             albums album-open songs artists artist playlists playlist queue menu
-                           about search names strip lyrics lyrics-line lyrics-long
+  --scene NAME             albums album-open covers covers-open songs chosen artists artist
+                           playlists playlist queue menu sort settings about search filtered
+                           undo scanning away names strip lyrics lyrics-line lyrics-long
                            lyrics-scripts lyrics-none compact large empty
-  --reduced-motion on|off  instead of the Windows setting
+  --appearance light|dark  instead of the settings
+  --reduced-motion on|off  instead of the settings
   --renderer femtovg|software
   --snapshot FILE.png      write the window to a file, then quit
   --settle MS              wait before the snapshot (900)
@@ -130,6 +159,7 @@ impl Options {
   --cycles N               open and close each screen N times, print private memory
   --atmosphere-fps N       15 by default
   --cover-side N           fixed cover size, for memory measurements
+  --walk                   test the keyboard, then quit
   --passive                do not take the focus";
 
     /// Reads the switches above. Returns the ones it does not know, for the calling program.
@@ -152,6 +182,7 @@ impl Options {
                     options.scene = Some(found.ok_or(format!("unknown scene {name}"))?.1);
                 }
                 "--reduced-motion" => options.reduced_motion = Some(value()? == "on"),
+                "--appearance" => options.light = Some(value()? == "light"),
                 "--renderer" => {
                     options.renderer = match value()?.as_str() {
                         "femtovg" => Renderer::FemtoVg,
@@ -168,6 +199,7 @@ impl Options {
                 "--cycles" => (test.cycles, test.passive) = (Some(number(&value()?)?), true),
                 "--atmosphere-fps" => test.atmosphere_fps = number::<u32>(&value()?)?.clamp(1, 60),
                 "--cover-side" => test.cover_side = Some(number::<u32>(&value()?)?.clamp(16, 2_000)),
+                "--walk" => (test.walk, test.passive) = (true, true),
                 "--passive" => test.passive = true,
                 _ => rest.push(arg),
             }

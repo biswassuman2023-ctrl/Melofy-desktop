@@ -1,19 +1,36 @@
-//! Where rows lie. Pure arithmetic, so that 50,000 rows cost the same as fifty.
+//! Where rows and tiles lie. Pure arithmetic, so that 50,000 rows cost the same as fifty.
 
 use std::ops::Range;
 
-/// A list of equal rows below a head, with at most one row opened in place.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// Equal rows below a head, with one or more entries in each, and at most one row opened in place.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Geometry {
     pub head: f32,
     pub row: f32,
     pub gap: f32,
+    /// Number of entries.
     pub count: usize,
-    /// Index of the opened row and the height it needs beyond a closed one.
+    /// Entries beside each other: one in a list.
+    pub columns: usize,
+    /// The opened row and the height it needs beyond a closed one.
     pub open: Option<(usize, f32)>,
 }
 
+impl Default for Geometry {
+    fn default() -> Self {
+        Self { head: 0.0, row: 0.0, gap: 0.0, count: 0, columns: 1, open: None }
+    }
+}
+
 impl Geometry {
+    pub fn row_of(&self, index: usize) -> usize {
+        index / self.columns
+    }
+
+    fn rows(&self) -> usize {
+        self.count.div_ceil(self.columns)
+    }
+
     pub fn pitch(&self) -> f32 {
         self.row + self.gap
     }
@@ -21,16 +38,16 @@ impl Geometry {
     /// Without the opened row: the window adds that offset itself, because it is animated.
     pub fn base_y(&self, index: usize) -> f32 {
         // f64: 50,000 rows of 36 px are 1.8 million px, and rows must not drift apart.
-        (self.head as f64 + index as f64 * self.pitch() as f64) as f32
+        (self.head as f64 + self.row_of(index) as f64 * self.pitch() as f64) as f32
     }
 
     pub fn y(&self, index: usize) -> f32 {
-        let extra = self.open.filter(|(open, _)| index > *open).map_or(0.0, |(_, extra)| extra);
+        let extra = self.open.filter(|(open, _)| self.row_of(index) > *open).map_or(0.0, |(_, extra)| extra);
         self.base_y(index) + extra
     }
 
     pub fn height_of(&self, index: usize) -> f32 {
-        self.row + self.open.filter(|(open, _)| index == *open).map_or(0.0, |(_, extra)| extra)
+        self.row + self.open.filter(|(open, _)| self.row_of(index) == *open).map_or(0.0, |(_, extra)| extra)
     }
 
     /// Height of everything, with some air at the end.
@@ -41,15 +58,15 @@ impl Geometry {
         self.y(self.count - 1) + self.height_of(self.count - 1) + 24.0
     }
 
-    /// Rows that touch the view, with one row of reserve on both sides.
+    /// Entries whose rows touch the view, with one row of reserve on both sides.
     pub fn visible(&self, scroll: f32, view: f32) -> Range<usize> {
         let extra = self.open.map_or(0.0, |(_, extra)| extra);
         // While neighbours move apart, a row may be anywhere between both of its places.
         let first = ((scroll - self.head - extra) / self.pitch()).floor() - 1.0;
         let last = ((scroll + view - self.head) / self.pitch()).ceil() + 1.0;
         let first = first.max(0.0) as usize;
-        let last = (last.max(0.0) as usize).min(self.count);
-        first.min(last)..last
+        let last = (last.max(0.0) as usize).min(self.rows());
+        first.min(last) * self.columns..(last * self.columns).min(self.count)
     }
 
     pub fn max_scroll(&self, view: f32) -> f32 {
@@ -75,7 +92,7 @@ mod tests {
     use super::*;
 
     fn songs() -> Geometry {
-        Geometry { head: 0.0, row: 36.0, gap: 0.0, count: 50_000, open: None }
+        Geometry { head: 0.0, row: 36.0, gap: 0.0, count: 50_000, ..Geometry::default() }
     }
 
     #[test]
@@ -92,10 +109,19 @@ mod tests {
 
     #[test]
     fn an_open_row_moves_what_follows() {
-        let g = Geometry { head: 10.0, row: 40.0, gap: 3.0, count: 5, open: Some((1, 200.0)) };
+        let g = Geometry { head: 10.0, row: 40.0, gap: 3.0, count: 5, columns: 1, open: Some((1, 200.0)) };
         assert_eq!(g.y(1), 53.0);
         assert_eq!(g.y(2), 96.0 + 200.0);
         assert!(g.visible(250.0, 100.0).contains(&2));
+    }
+
+    #[test]
+    fn tiles_share_a_row() {
+        let g = Geometry { head: 0.0, row: 200.0, gap: 16.0, count: 10, columns: 4, open: Some((1, 300.0)) };
+        assert_eq!((g.y(3), g.y(4), g.y(7), g.y(8)), (0.0, 216.0, 216.0, 732.0));
+        assert_eq!(g.total(), 732.0 + 200.0 + 24.0);
+        assert_eq!(g.visible(0.0, 100.0), 0..8);
+        assert_eq!(g.visible(700.0, 500.0).end, 10);
     }
 
     #[test]

@@ -1,9 +1,26 @@
 import "../fonts/Archivo-Regular.ttf";
 import "../fonts/ArchivoCondensed-SemiBold.ttf";
 
-// Colours, type sizes and durations of the creative direction. Nothing here depends on a cover:
-// cover colours never recolour controls.
+// The colours of one appearance. A component gets them as `p`, because the Stage stays dark while
+// the Collection beside it may be light.
+export struct Tones {
+    ground: color,
+    raised: color,
+    raised2: color,
+    select: color,
+    on-select: color,
+    ink: color,
+    muted: color,
+    soft: color,
+    now: color,
+}
+
+// Colours, type sizes and durations of the design system. Nothing here depends on a cover:
+// cover colours never recolour controls. The rules are in docs/DESIGN.md.
 export global Tokens {
+    in property <bool> light: false;
+
+    // The dark constants. The Stage, the lyrics and the compact window use them directly.
     out property <color> stage: #160711;
     out property <color> deep: #270D20;
     out property <color> raised: #34152B;
@@ -17,11 +34,39 @@ export global Tokens {
     // atmosphere.rs keeps the fields dark enough for a contrast of 4.5 with this value.
     out property <color> unsung: #BA90A6;
     out property <color> shade: #0B0308A0;
+    out property <color> shadow: root.light ? #270D2040 : #00000090;
+
+    out property <Tones> night: {
+        ground: #270D20, raised: #34152B, raised2: #421C37, select: #7B2857, on-select: #FFF0F6,
+        ink: #FFF0F6, muted: #C9A3B6, soft: #F3ADC9, now: #D95B96,
+    };
+    out property <Tones> day: {
+        ground: #FFF0F6, raised: #FBE0EB, raised2: #F5CDDD, select: #7B2857, on-select: #FFF0F6,
+        ink: #270D20, muted: #5C1D41, soft: #8F2459, now: #C23C7A,
+    };
+    // What lies around the Stage: Collection, menus, queue, messages.
+    out property <Tones> room: root.light ? root.day : root.night;
+
+    // The star of the logo lies on this ground.
+    out property <brush> brand: @linear-gradient(135deg, #FE9BBE 0%, #E4487F 52%, #8E1450 100%);
 
     // Both faces are part of the program (../fonts). Other scripts come from Windows' own fonts.
     out property <string> text-face: "Archivo";
     out property <string> title-face: "Archivo Condensed";
     out property <int> title-weight: 600;
+
+    // Title face
+    out property <length> page: 72px;
+    out property <length> title: 44px;
+    out property <length> heading: 28px;
+    out property <length> spine: 21px;
+    // Text face
+    out property <length> lead: 19px;
+    out property <length> place: 17px;
+    out property <length> body: 15px;
+    out property <length> label: 14px;
+    out property <length> detail: 13px;
+    out property <length> mark: 11px;
 
     in property <bool> reduced: false;
     out property <duration> slide: root.reduced ? 160ms : 420ms;

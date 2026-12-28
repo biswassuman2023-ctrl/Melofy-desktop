@@ -18,6 +18,13 @@ struct Entry {
     broken: bool,
 }
 
+/// What was taken out last, and the entry it stood behind.
+struct Taken {
+    behind: Option<EntryId>,
+    entries: Vec<Entry>,
+    source: Vec<(SongId, Origin)>,
+}
+
 #[derive(Default)]
 pub struct Queue {
     entries: Vec<Entry>,
@@ -25,6 +32,7 @@ pub struct Queue {
     /// The album or playlist, for repeating it.
     source: Vec<(SongId, Origin)>,
     last_id: u64,
+    taken: Option<Taken>,
     pub shuffle: bool,
     pub repeat: Repeat,
     random: u64,
@@ -64,6 +72,7 @@ impl Queue {
     /// Replaces everything. `start` is an index into `songs`.
     pub fn replace(&mut self, songs: &[SongId], origin: Origin, start: Option<usize>) {
         self.entries.clear();
+        self.taken = None;
         self.at = None;
         self.source = songs.iter().map(|&s| (s, origin)).collect();
         if songs.is_empty() {
@@ -144,17 +153,37 @@ impl Queue {
         self.entries.insert(self.after_user_block(), e);
     }
 
+    /// Many songs at once keep their order.
+    pub fn insert_all(&mut self, songs: &[SongId], next: bool) {
+        let place = if next { self.at.map_or(0, |i| i + 1) } else { self.after_user_block() };
+        let new: Vec<Entry> = songs.iter().map(|&song| self.entry(song, Origin::User, u32::MAX)).collect();
+        self.entries.splice(place..place, new);
+    }
+
     /// Only entries that are still to come can be removed.
     pub fn remove(&mut self, id: EntryId) {
         if let Some(i) = self.position(id).filter(|&i| self.at.is_none_or(|at| i > at)) {
-            self.entries.remove(i);
+            let behind = i.checked_sub(1).map(|before| self.entries[before].shown.id);
+            let entry = self.entries.remove(i);
+            self.taken = Some(Taken { behind, entries: vec![entry], source: self.source.clone() });
         }
     }
 
     pub fn clear_upcoming(&mut self) {
-        self.entries.truncate(self.at.map_or(0, |i| i + 1));
+        let entries = self.entries.split_off(self.at.map_or(0, |i| i + 1));
         // Otherwise repeat would bring everything back at once.
-        self.source.clear();
+        let source = std::mem::take(&mut self.source);
+        self.taken = Some(Taken { behind: self.entries.last().map(|e| e.shown.id), entries, source });
+    }
+
+    /// Puts back what was removed last. The music may have gone on since then: nothing lands
+    /// before the current entry.
+    pub fn undo(&mut self) {
+        let Some(taken) = self.taken.take() else { return };
+        let next = self.at.map_or(0, |i| i + 1);
+        let place = taken.behind.and_then(|id| self.position(id)).map_or(next, |i| i + 1).max(next);
+        self.entries.splice(place..place, taken.entries);
+        self.source = taken.source;
     }
 
     pub fn set_shuffle(&mut self, on: bool) {
@@ -250,6 +279,50 @@ mod tests {
         assert_eq!(q.current().unwrap().song.0, 0);
         assert_eq!((step(&mut q), step(&mut q), step(&mut q)), (Some(1), Some(2), None));
         assert_eq!(q.before().unwrap().song.0, 1);
+    }
+
+    #[test]
+    fn many_songs_keep_their_order() {
+        let mut q = Queue::new(1);
+        q.replace(&songs(2), ALBUM, None);
+        q.insert_all(&[SongId(7), SongId(8)], false);
+        q.insert_all(&[SongId(5), SongId(6)], true);
+        q.insert_all(&[SongId(9)], false);
+        assert_eq!(ids(&q), [5, 6, 7, 8, 9, 1]);
+    }
+
+    #[test]
+    fn removing_can_be_undone() {
+        let mut q = Queue::new(1);
+        q.replace(&songs(5), ALBUM, None);
+        let third = q.upcoming()[1].id;
+        q.remove(third);
+        assert_eq!(ids(&q), [1, 3, 4]);
+        q.undo();
+        assert_eq!(ids(&q), [1, 2, 3, 4]);
+        assert_eq!(q.upcoming()[1].id, third);
+        q.undo();
+        assert_eq!(ids(&q), [1, 2, 3, 4], "only once");
+
+        q.clear_upcoming();
+        q.add(SongId(9));
+        q.undo();
+        assert_eq!(ids(&q), [1, 2, 3, 4, 9]);
+    }
+
+    #[test]
+    fn undo_never_lands_in_the_past() {
+        let mut q = Queue::new(1);
+        q.replace(&songs(5), ALBUM, None);
+        q.remove(q.upcoming()[0].id);
+        step(&mut q);
+        q.undo();
+        assert_eq!((q.current().unwrap().song.0, ids(&q)), (2, vec![1, 3, 4]));
+        // A new album makes the old removal meaningless.
+        q.clear_upcoming();
+        q.replace(&songs(2), ALBUM, None);
+        q.undo();
+        assert_eq!(ids(&q), [1]);
     }
 
     #[test]

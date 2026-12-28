@@ -1,6 +1,6 @@
 # Dependencies and licences
 
-Made by `node tools/licences.js` from `cargo metadata` for Windows. 408 outside packages in all: 57 in the engine, 127 in the console player, 346 in the window program. The rest is used only to build or test.
+Made by `node tools/licences.js` from `cargo metadata` for Windows. 409 outside packages in all: 57 in the engine, 127 in the console player, 346 in the window program. The rest is used only to build or test.
 
 - Packages outside the allowed list: **mp3lame-encoder 0.3.0** (LGPL-3.0, lab only), **mp3lame-sys 0.2.1** (LGPL-3.0, lab only)
 - Packages that do not come from crates.io: none
@@ -18,7 +18,7 @@ Unchanged files of the Archivo project. Source and checksums: [DECISIONS.md](../
 
 | Licence used | Packages |
 |---|---|
-| MIT | 267 |
+| MIT | 268 |
 | Apache-2.0 | 51 |
 | Unicode-3.0 | 27 |
 | BSD-3-Clause | 13 |
@@ -425,6 +425,7 @@ Unchanged files of the Archivo project. Source and checksums: [DECISIONS.md](../
 | windows-threading | 0.2.1 | MIT OR Apache-2.0 | engine |
 | winit | 0.30.13 | Apache-2.0 | window |
 | winnow | 1.0.5 | MIT | window |
+| winresource | 0.1.34 | MIT | build or test |
 | writeable | 0.6.4 | Unicode-3.0 | player |
 | xml-rs | 0.8.29 | MIT | build or test |
 | xmlwriter | 0.1.0 | MIT | window |

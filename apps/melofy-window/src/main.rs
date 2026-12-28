@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use melofy_api::{AlbumId, Command, Library, Player, Sort};
-use melofy_core::Session;
+use melofy_core::{Session, SettingsService};
 use melofy_demo::DemoLibrary;
 use melofy_engine::CpalOutput;
 
@@ -44,6 +44,13 @@ fn start_options(rest: Vec<String>) -> Result<Start, String> {
 }
 
 fn main() -> melofy_ui::Result<()> {
+    // The component sheet instead of the window: --sheet PAGE [--appearance light] [--size WxH] [--snapshot FILE]
+    if std::env::args().any(|arg| arg == "--sheet") {
+        return melofy_ui::run_sheet(
+            Arc::new(DemoLibrary::new(None)),
+            melofy_ui::SheetOptions::from_args(std::env::args().skip(1))?,
+        );
+    }
     let (options, rest) = melofy_ui::Options::from_args(std::env::args().skip(1))?;
     let start = start_options(rest)?;
 
@@ -67,5 +74,5 @@ fn main() -> melofy_ui::Result<()> {
             session.send(Command::Pause);
         }
     }
-    melofy_ui::run(session, library, options)
+    melofy_ui::run(session, library, Arc::new(SettingsService::temporary()), options)
 }

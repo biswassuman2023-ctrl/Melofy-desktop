@@ -1,13 +1,23 @@
 // The language between the window and its Rust side. The window holds no truth of its own.
 
-// 0 album list, 1 songs, 2 artists, 3 playlists, 4 one artist, 5 one playlist
+// 0 album list, 1 songs, 2 artists, 3 playlists, 4 one artist, 5 one playlist, 6 settings
 export struct Spine {
     index: int, y: length, title: string, by: string, year: string,
-    fill: color, ink: color, playing: bool,
+    fill: color, ink: color, playing: bool, selected: bool,
+}
+// An album as a picture. `row` is its row in the grid; without a cover the colour of its spine stands in.
+export struct Tile {
+    index: int, row: int, x: length, y: length, title: string, by: string,
+    fill: color, ink: color, cover: image, has-cover: bool, playing: bool, selected: bool,
 }
 export struct SongLine {
     index: int, y: length, number: string, title: string, artist: string, album: string,
-    time: string, playing: bool, silent: bool,
+    year: string, time: string, playing: bool, silent: bool, selected: bool,
+}
+// Places of the columns of the song table. A width of zero hides one.
+export struct Columns {
+    number: bool, title-x: length, title-w: length, artist-x: length, artist-w: length,
+    album-x: length, album-w: length, year-x: length, year-w: length, time-x: length, time-w: length,
 }
 export struct ArtistLine { index: int, y: length, name: string, note: string }
 export struct BandSpine {
@@ -15,9 +25,10 @@ export struct BandSpine {
     c1: color, c2: color, c3: color, c4: color, ink: color,
 }
 export struct Track { number: string, title: string, time: string, playing: bool, silent: bool }
-// One album opened in place. `extra` is the height above that of a closed spine.
+// One album opened in place. `row` is the row it belongs to, `base` the height it has when closed,
+// `extra` what it needs beyond that, and `foot` the free space below it in the grid.
 export struct Panel {
-    index: int, y: length, extra: length, title: string, by: string, tracks: [Track],
+    index: int, row: int, y: length, base: length, foot: length, extra: length, title: string, by: string, tracks: [Track],
     cover: image, has-cover: bool, playing: bool,
 }
 export struct QueueLine {
@@ -25,6 +36,15 @@ export struct QueueLine {
 }
 export struct RailMark { text: string, at: float }
 export struct MenuLine { text: string, keys: string, checked: bool, gap: bool }
+// 0 heading, 1 command, 2 album, 3 artist, 4 song, 5 playlist, 6 "show all"
+export struct FindLine {
+    kind: int, y: length, title: string, note: string, more: string, fill: color, playable: bool,
+}
+// 0 heading, 1 one of a few, 2 switch, 3 slider, 4 music folder, 5 action, 6 about Melofy, 7 text
+export struct SettingLine {
+    kind: int, id: string, y: length, height: length, title: string, note: string,
+    options: [string], chosen: int, on: bool, value: float, value-text: string, action: string,
+}
 
 export struct LyricWord {
     text: string, space: bool,
@@ -37,7 +57,7 @@ export global Ui {
     // ---- Player -----------------------------------------------------------------------------
     in property <bool> has-song;
     in property <string> title: "Nothing playing";
-    in property <string> artist: "Pick a spine to start";
+    in property <string> artist: "Pick an album to start";
     in property <string> song-key;
     in property <bool> playing;
     in property <bool> buffering;
@@ -78,6 +98,8 @@ export global Ui {
     callback toggle-full();
     callback resize-column(length);
     callback stage-size(length);
+    // The edge was let go.
+    callback column-done();
 
     // ---- Lyrics -----------------------------------------------------------------------------
     // 0 no lyrics, 1 text without times, 2 lines, 3 words
@@ -106,13 +128,30 @@ export global Ui {
     // ---- Collection -------------------------------------------------------------------------
     in property <int> place;
     in property <string> count-text;
+    // What the list was narrowed to by the search, or empty.
+    in property <string> filter-text;
+    // Reading music folders: 0 to 1, below zero while the end is not known, 2 when nothing is read.
+    in property <float> scan: 2;
+    // Several rows are chosen.
+    in property <int> chosen;
+    in property <string> chosen-text;
+    in property <bool> first-start;
     in property <string> sort-text;
+    // What the songs are ordered by, for the headings: 1 title, 2 artist, 3 year.
+    in property <int> song-order;
     in property <string> page-title;
     in property <string> page-note;
     in property <string> back-text;
     in property <length> head-height;
     in property <length> list-height;
     in property <[Spine]> spines;
+    in property <[Tile]> tiles;
+    in property <length> tile-side: 160px;
+    in property <Columns> columns;
+    // 0 spines, 1 covers. Only albums know both.
+    in property <int> album-view;
+    in property <bool> can-view;
+    in property <bool> can-columns;
     in property <[SongLine]> songs;
     in property <[ArtistLine]> artists;
     in property <[BandSpine]> playlists;
@@ -121,7 +160,6 @@ export global Ui {
     in property <Panel> panel-b: { index: -1 };
     in property <int> cursor: -1;
     in property <int> track-cursor: -1;
-    in property <int> selected: -1;
     in property <string> empty-title;
     in property <string> empty-text;
     // Name of the button below it, if there is something to do.
@@ -139,12 +177,20 @@ export global Ui {
     in-out property <bool> keyboard;
     callback go(int);
     callback go-back();
-    callback cycle-sort();
+    callback sort-menu(length, length);
+    callback columns-menu(length, length);
+    callback sort-by(int);
+    callback switch-view();
+    callback show-everything();
+    // 0 play, 1 play next, 2 add to queue, 3 clear
+    callback selection-act(int);
     callback list-viewport(length, length);
     callback list-scrolled(length);
     callback list-key(string, bool, bool) -> bool;
+    callback select-all();
     callback rail-to(float);
-    callback row-click(int);
+    // Row, with Ctrl, with Shift.
+    callback row-click(int, bool, bool);
     callback row-play(int);
     callback row-menu(int, length, length);
     callback track-click(int);
@@ -157,9 +203,31 @@ export global Ui {
     // ---- Search -----------------------------------------------------------------------------
     in property <bool> searching;
     in-out property <string> query;
+    in property <[FindLine]> found;
+    in property <length> found-height;
+    in property <int> found-cursor;
+    in property <string> found-nothing;
     callback open-search();
     callback close-search();
     callback query-edited(string);
+    callback found-move(int);
+    callback found-hover(int);
+    // Line, and whether to play instead of opening it.
+    callback found-pick(int, bool);
+
+    // ---- Settings ---------------------------------------------------------------------------
+    in property <[SettingLine]> settings;
+    in property <length> settings-height;
+    // Scrolls the page so that this is at the top, each time the number changes.
+    in property <length> settings-target;
+    in property <int> settings-serial;
+    in-out property <string> setting-query;
+    in property <string> version;
+    callback setting-edited(string);
+    callback setting-choose(string, int);
+    callback setting-switch(string);
+    callback setting-slide(string, float);
+    callback setting-act(string);
 
     // ---- Dragging to the Stage --------------------------------------------------------------
     in-out property <string> drag-title;
@@ -184,9 +252,10 @@ export global Ui {
     callback main-menu(length, length);
     callback menu-pick(int);
     callback menu-close();
-    in property <bool> about-open;
-    callback about-close();
     in property <string> notice;
+    // What the button beside the message does, or empty.
+    in property <string> notice-action;
+    callback notice-act();
 
     callback key(string, bool, bool, bool) -> bool;
     callback compact(bool);

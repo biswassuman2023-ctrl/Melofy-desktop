@@ -1,19 +1,42 @@
 //! Small questions and orders for one window, given by its handle.
 
 use std::ffi::c_void;
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWINDOWATTRIBUTE, DwmGetWindowAttribute,
 };
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GW_HWNDPREV, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, IsWindowVisible,
-    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ShowWindow, WS_EX_LAYERED,
+    GW_HWNDPREV, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST, ICON_BIG, ICON_SMALL,
+    IMAGE_ICON, IsIconic, IsWindowVisible, LR_SHARED, LoadImageW, SM_CXICON, SM_CXSMICON, SW_SHOWNOACTIVATE,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SendMessageW, SetWindowPos, ShowWindow, WM_SETICON, WS_EX_LAYERED,
     WS_EX_NOREDIRECTIONBITMAP, WS_EX_TRANSPARENT,
 };
+use windows::core::PCWSTR;
 
 /// A desktop has a few hundred top-level windows, most of them hidden. The limit also
 /// ends the walk if the order changes while we follow it.
 const MAX_WINDOWS: usize = 1000;
+
+/// Shows the icon of the program file in the title, the taskbar and Alt+Tab. Without an icon in the
+/// file, for example in tests, nothing changes.
+pub fn use_program_icon(hwnd: isize) {
+    // Resources are named by a number in the place of a pointer.
+    const FIRST: PCWSTR = PCWSTR(std::ptr::without_provenance(1));
+    // SAFETY: loads a picture of this program. Shared icons are never freed, so the window may
+    // keep them as long as it lives.
+    unsafe {
+        let Ok(program) = GetModuleHandleW(None) else { return };
+        let dpi = GetDpiForWindow(handle(hwnd));
+        for (kind, size) in [(ICON_SMALL, SM_CXSMICON), (ICON_BIG, SM_CXICON)] {
+            let side = GetSystemMetricsForDpi(size, dpi);
+            if let Ok(icon) = LoadImageW(Some(program.into()), FIRST, IMAGE_ICON, side, side, LR_SHARED) {
+                SendMessageW(handle(hwnd), WM_SETICON, Some(WPARAM(kind as usize)), Some(LPARAM(icon.0 as isize)));
+            }
+        }
+    }
+}
 
 pub(crate) fn handle(hwnd: isize) -> HWND {
     HWND(hwnd as *mut c_void)

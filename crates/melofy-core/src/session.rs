@@ -216,6 +216,11 @@ impl Worker {
                 self.start_list(&songs, Origin::Playlist(playlist), None);
             }
             Command::PlaySong(song) => self.start_list(&[song], Origin::User, Some(0)),
+            Command::PlaySongs(songs) => self.start_list(&songs, Origin::User, None),
+            Command::QueueSongs { songs, next } => {
+                self.queue.insert_all(&songs, next);
+                self.plan_next();
+            }
             Command::PlayNext(song) | Command::AddToQueue(song) => {
                 if matches!(command, Command::PlayNext(_)) {
                     self.queue.play_next(song);
@@ -230,6 +235,10 @@ impl Worker {
             }
             Command::ClearUpcoming => {
                 self.queue.clear_upcoming();
+                self.plan_next();
+            }
+            Command::UndoQueue => {
+                self.queue.undo();
                 self.plan_next();
             }
             Command::JumpTo(id) => {

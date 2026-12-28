@@ -32,7 +32,7 @@ component VolumePanel inherits Rectangle {
     background: Tokens.raised;
     drop-shadow-blur: 24px;
     drop-shadow-offset-y: 6px;
-    drop-shadow-color: #00000080;
+    drop-shadow-color: Tokens.shadow;
     property <length> run: 128px;
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -308,8 +308,8 @@ export component Stage inherits Rectangle {
             y: root.bar-y + 26px;
             width: root.bar-w;
             height: 18px;
-            Text { x: 0; text: Ui.time; font-size: 13px; color: Tokens.muted; }
-            Text { x: parent.width - self.width; text: Ui.length-text; font-size: 13px; color: Tokens.muted; }
+            Text { x: 0; text: Ui.time; font-size: Tokens.detail; color: Tokens.muted; }
+            Text { x: parent.width - self.width; text: Ui.length-text; font-size: Tokens.detail; color: Tokens.muted; }
         }
 
         controls := Rectangle {
@@ -384,8 +384,8 @@ export component Stage inherits Rectangle {
                 y: 0;
                 height: 32px;
                 alignment: start;
-                sung := Text { text: Ui.hum-sung; vertical-alignment: center; font-size: 19px; color: Tokens.white; overflow: elide; }
-                Text { text: Ui.hum-rest; vertical-alignment: center; font-size: 19px; color: Tokens.muted; overflow: elide; }
+                sung := Text { text: Ui.hum-sung; vertical-alignment: center; font-size: Tokens.lead; color: Tokens.white; overflow: elide; }
+                Text { text: Ui.hum-rest; vertical-alignment: center; font-size: Tokens.lead; color: Tokens.muted; overflow: elide; }
             }
             if hum-area.roomy: Text {
                 x: 0;
@@ -394,7 +394,7 @@ export component Stage inherits Rectangle {
                 y: 38px - 4.5px;
                 width: 100%;
                 text: Ui.hum-next;
-                font-size: 15px;
+                font-size: Tokens.body;
                 color: Tokens.muted;
                 overflow: elide;
             }

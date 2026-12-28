@@ -47,10 +47,22 @@ Then:
 
 | Tool | Purpose |
 |---|---|
-| `tools/pictures.ps1` | A picture of every screen, silent and without taking the focus |
+| `node tools/pictures.js` | A picture of every screen in both appearances, compared with the approved ones in `tests/pictures` |
+| `node tools/brand.js` | Makes the Windows icons from the logo in `assets/brand` |
 | `tools/uia-check.ps1`, `uia-tree.ps1`, `accessibility.ps1` | What screen readers see |
 | `tools/measure.ps1`, `gate.ps1`, `compare.ps1` | Measurements; only for Phase 9 or a concrete suspicion |
 | `node tools/licences.js` | Rewrites `reports/dependencies.md`. Run after every change of dependencies |
+
+Pictures, about a minute and a half. They are compared on the development computer only, because each graphics card draws letters a little differently:
+
+```powershell
+.\dev.cmd build --release --workspace --example preview
+node tools\pictures.js target\release\examples\preview.exe target\pictures
+```
+
+`preview.exe --walk` goes through the program with keys only and checks 24 steps, without taking the focus.
+
+`--only albums,settings` takes some of them; `--approve` makes the new pictures the approved ones, after the owner has agreed.
 
 ## Workflow
 

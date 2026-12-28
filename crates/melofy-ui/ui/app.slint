@@ -4,20 +4,22 @@ import { Press } from "components.slint";
 import { Ui } from "types.slint";
 import { Stage } from "stage.slint";
 import { Collection } from "collection.slint";
-import { QueuePanel, MenuLayer, AboutLayer, Notice } from "overlay.slint";
+import { QueuePanel, MenuLayer, Notice } from "overlay.slint";
 import { CompactWindow } from "compact.slint";
+import { SheetWindow } from "sheet.slint";
 
-export { Tokens, Ui, CompactWindow }
+export { Tokens, Ui, CompactWindow, SheetWindow }
 
 component FrameButton inherits Press {
     in property <string> glyph;
     in property <int> number;
+    p: Ui.full ? Tokens.night : Tokens.room;
     property <bool> under: Ui.frame-hover == root.number;
     width: 44px;
     height: 36px;
     clicked => { Ui.frame-press(root.number); }
-    Rectangle { background: root.under ? (root.number == 3 ? Tokens.plum : Tokens.raised2) : transparent; }
-    Icon { glyph: root.glyph; side: 18px; line: 1.4; ink: root.under ? Tokens.white : Tokens.muted; }
+    Rectangle { background: root.under ? (root.number == 3 ? root.p.select : root.p.raised2) : transparent; }
+    Icon { glyph: root.glyph; side: 18px; line: 1.4; ink: !root.under ? root.p.muted : root.number == 3 ? root.p.on-select : root.p.ink; }
 }
 
 export component AppWindow inherits Window {
@@ -26,9 +28,9 @@ export component AppWindow inherits Window {
     preferred-height: 800px;
     min-width: 480px;
     min-height: 560px;
-    background: Tokens.deep;
+    background: Tokens.room.ground;
     default-font-family: Tokens.text-face;
-    default-font-size: 15px;
+    default-font-size: Tokens.body;
     forward-focus: scope;
 
     // Strip below 900 wide, otherwise a column of 36 % that the user can drag.
@@ -37,7 +39,7 @@ export component AppWindow inherits Window {
     // The place of the cover of album panels, for the slide into the Stage.
     out property <length> list-x: collection.x + (collection.width < 640px ? 24px : 32px);
     out property <length> progress-width: stage.bar-w;
-    out property <length> list-y: collection.y + 104px;
+    out property <length> list-y: collection.y + (Ui.place == 1 ? 136px : 104px);
 
     // For the frame: left edge of the buttons, and the free part of the header.
     out property <length> frame-x: root.width - 132px - (collection.width < 640px ? 24px : 32px) + 13px;
@@ -48,6 +50,7 @@ export component AppWindow inherits Window {
     changed drag-x => { Ui.frame-layout(); }
 
     public function focus-search(bytes: int) { collection.focus-search(bytes); }
+    public function focus-setting() { collection.focus-setting(); }
     public function focus-list() { collection.focus-list(); }
     public function focus-window() { scope.focus(); }
 
@@ -65,11 +68,6 @@ export component AppWindow inherits Window {
             height: root.height - (root.strip ? 88px : 0px);
             visible: !Ui.full || Ui.morphing;
         }
-        if Ui.notice != "" && !Ui.full: Notice {
-            x: collection.x + (collection.width - self.width) / 2;
-            y: collection.height - self.height - 20px;
-            parent-width: collection.width;
-        }
         stage := Stage {
             width: root.width;
             height: root.height;
@@ -82,11 +80,12 @@ export component AppWindow inherits Window {
             width: 8px;
             mouse-cursor: ew-resize;
             moved => { Ui.resize-column(clamp(self.x + self.mouse-x + 0px, 340px, 560px)); }
-            double-clicked => { Ui.resize-column(0px); }
+            double-clicked => { Ui.resize-column(0px); Ui.column-done(); }
+            pointer-event(event) => { if (event.kind == PointerEventKind.up) { Ui.column-done(); } }
             Rectangle {
                 x: 3px;
                 width: 2px;
-                background: parent.has-hover || parent.pressed ? Tokens.white : transparent;
+                background: parent.has-hover || parent.pressed ? Tokens.room.ink : transparent;
             }
         }
         // Seen above every size of the Stage.
@@ -111,10 +110,13 @@ export component AppWindow inherits Window {
             width: min(380px, root.width);
             height: root.height - 60px - (root.strip && !Ui.full ? 88px : 0px);
         }
-        if Ui.notice != "" && Ui.full: Notice {
-            x: (root.width - self.width) / 2;
-            y: 20px;
-            parent-width: root.width;
+        if Ui.notice != "": Notice {
+            // Beside the queue where there is room, over everything where there is none.
+            property <length> left: Ui.full ? 0px : collection.x;
+            property <length> free: root.width - self.left - (Ui.queue-open && !root.strip ? 380px : 0px);
+            x: self.left + (self.free - self.width) / 2;
+            y: Ui.full ? 20px : collection.height - self.height - 20px;
+            parent-width: self.free;
         }
         // What is being dragged to the Stage.
         if Ui.drag-title != "": Rectangle {
@@ -123,19 +125,18 @@ export component AppWindow inherits Window {
             y: Ui.drag-y + 8px;
             width: min(320px, tag.preferred-width + 32px);
             height: 36px;
-            background: self.over ? Tokens.white : Tokens.raised2;
+            background: self.over ? Tokens.room.ink : Tokens.room.raised2;
             tag := Text {
                 x: 16px;
                 width: parent.width - 32px;
                 height: 100%;
                 vertical-alignment: center;
                 text: parent.over ? "Play next: " + Ui.drag-title : Ui.drag-title;
-                font-size: 14px;
-                color: parent.over ? Tokens.deep : Tokens.white;
+                font-size: Tokens.label;
+                color: parent.over ? Tokens.room.ground : Tokens.room.ink;
                 overflow: elide;
             }
         }
         if Ui.menu-open: MenuLayer { width: root.width; height: root.height; }
-        if Ui.about-open: AboutLayer { width: root.width; height: root.height; }
     }
 }

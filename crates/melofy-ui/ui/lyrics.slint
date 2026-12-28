@@ -179,6 +179,6 @@ export component LyricsView inherits Rectangle {
         width: back.width + 32px;
         height: 40px;
         background: Tokens.raised;
-        back := Word { label: "Back to now"; ink: Tokens.white; size: 15px; clicked => { Ui.lyric-follow(); } }
+        back := Word { label: "Back to now"; ink: Tokens.white; size: Tokens.body; clicked => { Ui.lyric-follow(); } }
     }
 }

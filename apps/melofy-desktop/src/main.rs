@@ -9,8 +9,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use melofy_api::{Command, Library, LibraryCommand, Player, Sort};
-use melofy_core::Session;
+use melofy_api::{Command, Library, LibraryCommand, Player, Preferences, Settings, Sort};
+use melofy_core::{Session, SettingsService};
 use melofy_engine::CpalOutput;
 use melofy_library::LocalLibrary;
 
@@ -19,7 +19,6 @@ const HELP: &str = "\
   --folder FOLDER          add this music folder
   --volume 0-100           instead of the last one
   --play                   start with the newest album";
-const START_VOLUME: f32 = 0.6;
 
 #[derive(Default)]
 struct Start {
@@ -63,16 +62,19 @@ fn run() -> melofy_ui::Result<()> {
     }
     let lists: Arc<dyn Library> = library.clone();
     let session = Arc::new(Session::new(lists.clone(), Box::new(CpalOutput::default()))?);
-    session.send(Command::SetVolume(start.volume.or(library.volume()).unwrap_or(START_VOLUME)));
+    let settings = Arc::new(SettingsService::new(library.clone()));
+    let last = settings.get();
+    let usual = if last.keep_volume { last.volume } else { last.start_volume };
+    session.send(Command::SetVolume(start.volume.unwrap_or(usual)));
     if start.play
         && let Some(album) = library.albums("", Sort::RecentlyAdded).first()
     {
         session.send(Command::PlayAlbum { album: *album, from: None });
     }
-    melofy_ui::run(session.clone(), lists, options)?;
+    melofy_ui::run(session.clone(), lists, settings.clone(), options)?;
     // A volume for one start only is not remembered.
     if start.volume.is_none() {
-        library.keep_volume(session.player().volume);
+        settings.set(Settings { volume: session.player().volume, ..settings.get() });
     }
     Ok(())
 }

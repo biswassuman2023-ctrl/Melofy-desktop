@@ -22,10 +22,8 @@ impl App {
         ui.on_key(move |text, control, shift, alt| key((text, control, shift, alt)));
         let list = self.on(|app, (text, shift, repeat): (SharedString, bool, bool)| app.list_key(&text, shift, repeat));
         ui.on_list_key(move |text, shift, repeat| list((text, shift, repeat)));
-        let open = self.on(|app, ()| app.open_search(None));
-        ui.on_open_search(move || open(()));
-        let close = self.on(|app, ()| app.close_search());
-        ui.on_close_search(move || close(()));
+        let all = self.on(|app, ()| app.select_all());
+        ui.on_select_all(move || all(()));
         ui.on_clock(|seconds| text::clock(std::time::Duration::from_secs_f32(seconds.max(0.0))).into());
     }
 
@@ -40,6 +38,8 @@ impl App {
             return self.control_key(text, shift, compact);
         } else if is(text, Key::Escape) {
             return self.escape(compact);
+        } else if alt && !compact && is(text, Key::LeftArrow) {
+            return self.step_back();
         } else if text == " " {
             self.send(Command::TogglePlay);
         } else if compact || alt || is(text, Key::Tab) || is(text, Key::Backtab) {
@@ -84,6 +84,10 @@ impl App {
             '2' => self.go_and_leave_full(Page::Songs),
             '3' => self.go_and_leave_full(Page::Artists),
             '4' => self.go_and_leave_full(Page::Playlists),
+            ',' => self.go_and_leave_full(Page::Settings),
+            'f' if !self.ui().get_full() && self.collection.borrow().page == Page::Settings => {
+                self.window.invoke_focus_setting();
+            }
             'k' | 'f' => {
                 self.set_full(false);
                 self.open_search(None);
@@ -110,43 +114,12 @@ impl App {
             self.set_full(false);
         } else if ui.get_searching() {
             self.close_search();
+        } else if ui.get_chosen() > 0 {
+            self.clear_selection();
         } else {
-            return self.go_back();
+            return self.leave_page();
         }
         true
-    }
-
-    /// Opens the search for the visible list. A first letter comes from typing in the Collection.
-    pub fn open_search(self: &Rc<Self>, first: Option<&str>) {
-        // An artist's page is short; there the search means the place it belongs to.
-        let page = self.collection.borrow().page;
-        if matches!(page, Page::Artist(_) | Page::Playlist(_)) {
-            self.go_back();
-        }
-        let ui = self.ui();
-        ui.set_list_focused(false);
-        self.collection.borrow_mut().searching = true;
-        ui.set_searching(true);
-        if let Some(first) = first {
-            ui.set_query(first.into());
-            self.collection.borrow_mut().filter = first.trim().to_string();
-            self.load_list(false);
-        }
-        self.window.invoke_focus_search(first.map_or(-1, |text| text.len() as i32));
-    }
-
-    pub fn close_search(self: &Rc<Self>) {
-        let ui = self.ui();
-        ui.set_searching(false);
-        ui.set_query(SharedString::new());
-        let mut state = self.collection.borrow_mut();
-        state.searching = false;
-        let filtered = !std::mem::take(&mut state.filter).is_empty();
-        drop(state);
-        if filtered {
-            self.load_list(true);
-        }
-        self.window.invoke_focus_list();
     }
 
     /// Keys while a row has the focus. An empty text only makes sure that there is a cursor.
@@ -169,19 +142,23 @@ impl App {
             return starts;
         };
         let tracks = self.tracks_at_cursor();
+        let grid = g.columns > 1;
         let last = count - 1;
         let page = self.page_rows();
         let (to, to_track) = if is(text, Key::DownArrow) {
             match (tracks, track) {
                 (Some(songs), None) if songs > 0 => (index, Some(0)),
                 (Some(songs), Some(at)) if at + 1 < songs => (index, Some(at + 1)),
-                _ => ((index + 1).min(last), None),
+                // From a row that is not full, the last tile is the nearest one below.
+                _ if g.row_of(index) < g.row_of(last) => ((index + g.columns).min(last), None),
+                _ => (index, None),
             }
         } else if is(text, Key::UpArrow) {
             match track {
                 Some(0) => (index, None),
                 Some(at) => (index, Some(at - 1)),
-                None => (index.saturating_sub(1), None),
+                None if index >= g.columns => (index - g.columns, None),
+                None => (index, None),
             }
         } else if is(text, Key::PageDown) {
             ((index + page).min(last), None)
@@ -193,10 +170,15 @@ impl App {
             (last, None)
         } else if is(text, Key::Return) {
             match track {
+                None if shift && grid => self.toggle_album(index),
                 Some(track) => self.track_play(track),
                 None => self.enter(index),
             }
             return true;
+        } else if grid && track.is_none() && is(text, Key::RightArrow) {
+            ((index + 1).min(last), None)
+        } else if grid && track.is_none() && is(text, Key::LeftArrow) {
+            (index.saturating_sub(1), None)
         } else if is(text, Key::RightArrow) {
             if tracks.is_none() {
                 self.open_album(index);
@@ -212,7 +194,9 @@ impl App {
             return false;
         };
         self.set_cursor(Some(to), to_track, true);
-        self.move_selection(to);
+        if to_track.is_none() {
+            self.move_selection(index, to, shift);
+        }
         true
     }
 
@@ -220,7 +204,7 @@ impl App {
     fn enter(self: &Rc<Self>, index: usize) {
         let page = self.collection.borrow().page;
         match page {
-            Page::Artists | Page::Playlists => self.row_click(index),
+            Page::Artists | Page::Playlists => self.row_click(index, false, false),
             _ => self.row_play(index),
         }
     }

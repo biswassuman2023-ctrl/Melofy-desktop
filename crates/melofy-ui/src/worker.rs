@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use melofy_api::{AlbumId, ArtistId, Library, Lyrics, PlaylistId, Rgb, SongId, Sort};
+use melofy_api::{AlbumId, ArtistId, Cover, Library, Lyrics, PlaylistId, Rgb, SongId, Sort};
 use slint::{Rgb8Pixel, SharedPixelBuffer};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,9 +13,23 @@ pub enum CoverUse {
 }
 
 pub enum Job {
-    Cover { album: AlbumId, side: u32, use_for: CoverUse },
+    Cover {
+        album: AlbumId,
+        side: u32,
+        use_for: CoverUse,
+    },
     Lyrics(SongId),
-    List { serial: u64, kind: ListKind, filter: String, sort: Sort },
+    List {
+        serial: u64,
+        kind: ListKind,
+        filter: String,
+        sort: Sort,
+    },
+    /// Everything with this name, for the search.
+    Find {
+        serial: u64,
+        query: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,6 +76,15 @@ impl Ids {
     }
 }
 
+/// What a search found. Names that begin with the query come first, then those with a word that does.
+#[derive(Clone, Debug, Default)]
+pub struct Found {
+    pub albums: Arc<[AlbumId]>,
+    pub songs: Arc<[SongId]>,
+    pub artists: Arc<[ArtistId]>,
+    pub playlists: Arc<[PlaylistId]>,
+}
+
 pub enum Done {
     /// Three bytes per pixel: covers have no transparency, and a large one saves 1 MB.
     Cover {
@@ -73,6 +96,11 @@ pub enum Done {
     List {
         serial: u64,
         ids: Ids,
+    },
+    Found {
+        serial: u64,
+        query: String,
+        found: Found,
     },
 }
 
@@ -108,30 +136,64 @@ fn work(library: &dyn Library, jobs: &Receiver<Job>, deliver: &dyn Fn(Done)) {
 fn replaces(later: &Job, earlier: &Job) -> bool {
     match (later, earlier) {
         (Job::Cover { use_for: a, .. }, Job::Cover { use_for: b, .. }) => a == b,
-        (Job::Lyrics(_), Job::Lyrics(_)) | (Job::List { .. }, Job::List { .. }) => true,
+        (Job::Lyrics(_), Job::Lyrics(_))
+        | (Job::List { .. }, Job::List { .. })
+        | (Job::Find { .. }, Job::Find { .. }) => true,
         _ => false,
     }
+}
+
+/// Three bytes per pixel, or nothing if the size is not what it says.
+pub fn picture(cover: &Cover) -> Option<SharedPixelBuffer<Rgb8Pixel>> {
+    let side = cover.side;
+    if side == 0 || cover.rgba.len() != side as usize * side as usize * 4 {
+        return None;
+    }
+    let mut buffer = SharedPixelBuffer::<Rgb8Pixel>::new(side, side);
+    for (to, from) in buffer.make_mut_slice().iter_mut().zip(cover.rgba.chunks_exact(4)) {
+        *to = Rgb8Pixel::new(from[0], from[1], from[2]);
+    }
+    Some(buffer)
+}
+
+fn find(library: &dyn Library, query: &str) -> Found {
+    let sort = Sort::RecentlyAdded;
+    Found {
+        albums: ranked(&library.albums(query, sort), query, |id| library.album(id).map(|album| album.title)),
+        songs: ranked(&library.songs(query, sort), query, |id| library.song(id).map(|song| song.title)),
+        artists: ranked(&library.artists(query), query, |id| library.artist(id).map(|artist| artist.name)),
+        playlists: ranked(&library.playlists(query), query, |id| library.playlist(id).map(|list| list.title)),
+    }
+}
+
+/// Looks at the first thousand only: a single letter finds half of a large library.
+fn ranked<T: Copy>(ids: &[T], query: &str, name: impl Fn(T) -> Option<Arc<str>>) -> Arc<[T]> {
+    const LOOK: usize = 1000;
+    let query = query.to_lowercase();
+    let rank = |id: &T| {
+        let name = name(*id).map(|name| name.to_lowercase()).unwrap_or_default();
+        let word = || name.split(|c: char| !c.is_alphanumeric()).any(|word| word.starts_with(&query));
+        if name.starts_with(&query) { 0 } else { 2 - u8::from(word()) }
+    };
+    let (looked, rest) = ids.split_at(ids.len().min(LOOK));
+    let mut looked = looked.to_vec();
+    looked.sort_by_cached_key(rank);
+    looked.extend_from_slice(rest);
+    looked.into()
 }
 
 fn run(library: &dyn Library, job: &Job) -> Done {
     match job {
         Job::Cover { album, side, use_for } => {
-            let picture = library.cover(*album, *side).and_then(|cover| {
-                let side = cover.side;
-                if side == 0 || cover.rgba.len() != side as usize * side as usize * 4 {
-                    return None;
-                }
-                let mut buffer = SharedPixelBuffer::<Rgb8Pixel>::new(side, side);
-                for (to, from) in buffer.make_mut_slice().iter_mut().zip(cover.rgba.chunks_exact(4)) {
-                    *to = Rgb8Pixel::new(from[0], from[1], from[2]);
-                }
-                Some((buffer, cover.fields))
-            });
+            let picture = library.cover(*album, *side).and_then(|cover| Some((picture(&cover)?, cover.fields)));
             Done::Cover { album: *album, use_for: *use_for, picture }
         }
         Job::Lyrics(song) => {
             let lyrics = library.lyrics(*song).filter(|lyrics| !lyrics.lines.is_empty());
             Done::Lyrics(*song, lyrics.map(|lyrics| Arc::new(crate::timeline::prepare(&lyrics))))
+        }
+        Job::Find { serial, query } => {
+            Done::Found { serial: *serial, query: query.clone(), found: find(library, query) }
         }
         Job::List { serial, kind, filter, sort } => {
             Done::List { serial: *serial, ids: list(library, *kind, filter, *sort) }

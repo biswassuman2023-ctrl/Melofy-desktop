@@ -1,21 +1,27 @@
 //! The Collection: which list is shown, the opened album, and the cursor.
 
-use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use melofy_api::{AlbumId, ArtistId, Command, PlaylistId, SongId, Sort};
-use slint::{SharedString, TimerMode};
+use melofy_api::{AlbumId, AlbumView, ArtistId, Command, PlaylistId, Settings, SongId, Sort};
+use slint::{ComponentHandle, TimerMode};
 
 use crate::app::App;
 use crate::geometry::Geometry;
 use crate::panel::Opened;
 use crate::rows::Rows;
+use crate::selection::Selection;
+use crate::sheet::contrast;
+use crate::visits::Visits;
 use crate::worker::{self, Ids, Job, ListKind};
-use crate::{ArtistLine, BandSpine, SongLine, Spine, Ui, music, text};
+use crate::{ArtistLine, BandSpine, SongLine, Spine, Tile, Ui, music, text};
 
 /// Songs of an opened album above the list of its songs, and air below it.
+/// Smallest side of a cover in the grid, the space around it, and the two lines below it.
+const TILE: f32 = 148.0;
+const TILE_GAP: f32 = 16.0;
+const TILE_TEXT: f32 = 46.0;
 const PANEL_HEAD: f32 = 74.0;
 const PANEL_FOOT: f32 = 10.0;
 const TRACK: f32 = 32.0;
@@ -34,6 +40,7 @@ pub enum Page {
     Playlists,
     Artist(ArtistId),
     Playlist(PlaylistId),
+    Settings,
 }
 
 impl Page {
@@ -45,12 +52,13 @@ impl Page {
             Page::Playlists => 3,
             Page::Artist(_) => 4,
             Page::Playlist(_) => 5,
+            Page::Settings => 6,
         }
     }
 
     fn kind(self) -> ListKind {
         match self {
-            Page::Albums | Page::Artist(_) => ListKind::Albums,
+            Page::Albums | Page::Artist(_) | Page::Settings => ListKind::Albums,
             Page::Songs | Page::Playlist(_) => ListKind::Songs,
             Page::Artists => ListKind::Artists,
             Page::Playlists => ListKind::Playlists,
@@ -62,22 +70,25 @@ pub struct CollectionState {
     pub page: Page,
     pub ids: Ids,
     pub filter: String,
-    pub searching: bool,
+    /// Albums are shown by their covers.
+    pub covers: bool,
     album_sort: Sort,
     song_sort: Sort,
     serial: u64,
     /// The list that was asked for replaces the same list, only newer.
     renewed: bool,
-    /// Scroll position and cursor of the places that are not shown.
-    kept: HashMap<Page, (f32, Option<usize>)>,
+    pub visits: Visits,
     pub geometry: Geometry,
     pub scroll: f32,
+    /// Where the list was when it was left, until the height of this page is known.
+    returning: Option<f32>,
     pub view: (f32, f32),
     pub cursor: Option<usize>,
     pub track: Option<usize>,
-    selected: Option<usize>,
+    pub selection: Selection,
     pub opened: Option<Opened>,
     spines: Rows<Spine>,
+    tiles: Rows<Tile>,
     songs: Rows<SongLine>,
     artists: Rows<ArtistLine>,
     playlists: Rows<BandSpine>,
@@ -89,20 +100,22 @@ impl Default for CollectionState {
             page: Page::default(),
             ids: Ids::Albums(Arc::new([])),
             filter: String::new(),
-            searching: false,
+            covers: false,
             album_sort: Sort::default(),
             song_sort: Sort::default(),
             serial: 0,
             renewed: false,
-            kept: HashMap::new(),
+            visits: Visits::default(),
             geometry: Geometry::default(),
             scroll: 0.0,
+            returning: None,
             view: (0.0, 0.0),
             cursor: None,
             track: None,
-            selected: None,
+            selection: Selection::default(),
             opened: None,
             spines: Rows::new(),
+            tiles: Rows::new(),
             songs: Rows::new(),
             artists: Rows::new(),
             playlists: Rows::new(),
@@ -111,6 +124,28 @@ impl Default for CollectionState {
 }
 
 impl CollectionState {
+    pub fn follow(&mut self, settings: &Settings) {
+        self.album_sort = settings.album_sort;
+        self.song_sort = settings.song_sort;
+        self.covers = settings.album_view == AlbumView::Covers;
+    }
+
+    fn tiled(&self) -> bool {
+        self.covers && self.page.kind() == ListKind::Albums
+    }
+
+    /// Side of a cover in the grid, so that a row fills the width.
+    pub fn tile_side(&self) -> f32 {
+        let columns = self.geometry.columns as f32;
+        ((self.view.0 - (columns - 1.0) * TILE_GAP) / columns).floor().max(1.0)
+    }
+
+    /// Top of the opened album: its own place among spines, below its row among covers.
+    pub fn panel_top(&self, index: usize) -> f32 {
+        let below = if self.tiled() { self.geometry.row + TILE_GAP / 2.0 } else { 0.0 };
+        self.geometry.y(index) + below
+    }
+
     pub fn sort(&self) -> Sort {
         match self.page {
             Page::Songs => self.song_sort,
@@ -138,18 +173,23 @@ impl CollectionState {
 
     pub fn panel_extra(&self, songs: usize) -> f32 {
         let tracks = PANEL_HEAD + songs.min(MAX_TRACKS) as f32 * TRACK + PANEL_FOOT;
-        tracks.max(self.cover_side()) - SPINE
+        let height = tracks.max(self.cover_side());
+        if self.tiled() { height + TILE_GAP } else { height - SPINE }
     }
 
     pub fn layout(&mut self) {
         let head = if matches!(self.page, Page::Artist(_) | Page::Playlist(_)) { PAGE_HEAD } else { 0.0 };
+        let columns =
+            if self.tiled() { (((self.view.0 + TILE_GAP) / (TILE + TILE_GAP)).floor() as usize).max(2) } else { 1 };
+        self.geometry.columns = columns;
         let (row, gap) = match self.page.kind() {
+            ListKind::Albums if self.covers => (self.tile_side() + TILE_TEXT, TILE_GAP),
             ListKind::Albums | ListKind::Playlists => (SPINE, 3.0),
             ListKind::Songs => (36.0, 0.0),
             ListKind::Artists => (44.0, 0.0),
         };
-        let open = self.opened.as_ref().map(|opened| (opened.index, self.panel_extra(opened.songs.len())));
-        self.geometry = Geometry { head, row, gap, count: self.ids.len(), open };
+        let open = self.opened.as_ref().map(|opened| (opened.index / columns, self.panel_extra(opened.songs.len())));
+        self.geometry = Geometry { head, row, gap, count: self.ids.len(), columns, open };
     }
 }
 
@@ -157,6 +197,7 @@ impl App {
     pub fn wire_collection(self: &Rc<Self>, ui: &Ui) {
         let state = self.collection.borrow();
         ui.set_spines(state.spines.model());
+        ui.set_tiles(state.tiles.model());
         ui.set_songs(state.songs.model());
         ui.set_artists(state.artists.model());
         ui.set_playlists(state.playlists.model());
@@ -165,23 +206,42 @@ impl App {
                 1 => Page::Songs,
                 2 => Page::Artists,
                 3 => Page::Playlists,
+                6 => Page::Settings,
                 _ => Page::Albums,
             })
         }));
-        let back = self.on(|app, ()| app.go_back());
+        let back = self.on(|app, ()| app.step_back());
         ui.on_go_back(move || {
             back(());
         });
-        let sort = self.on(|app, ()| app.cycle_sort());
-        ui.on_cycle_sort(move || sort(()));
+        let everything = self.on(|app, ()| app.show_everything());
+        ui.on_show_everything(move || everything(()));
+        ui.on_sort_by(self.on(|app, order: i32| {
+            app.sort_by(match order {
+                2 => Sort::Artist,
+                3 => Sort::Year,
+                _ => Sort::Title,
+            })
+        }));
+        let view = self.on(|app, ()| app.switch_view());
+        ui.on_switch_view(move || view(()));
+        ui.on_selection_act(self.on(|app, what| app.selection_act(what)));
         let viewport = self.on(|app, view: (f32, f32)| app.list_resized(view));
         ui.on_list_viewport(move |width, height| viewport((width, height)));
         ui.on_list_scrolled(self.on(|app, y: f32| {
-            app.collection.borrow_mut().scroll = -y;
+            {
+                let mut state = app.collection.borrow_mut();
+                if (state.scroll + y).abs() > 1.0 {
+                    state.returning = None;
+                }
+                state.scroll = -y;
+            }
             app.show_rows(false);
         }));
         ui.on_rail_to(self.on(|app, at: f32| app.rail_to(at)));
-        ui.on_row_click(self.on(|app, index: i32| app.row_click(index as usize)));
+        let click =
+            self.on(|app, (index, control, shift): (i32, bool, bool)| app.row_click(index as usize, control, shift));
+        ui.on_row_click(move |index, control, shift| click((index, control, shift)));
         ui.on_row_play(self.on(|app, index: i32| app.row_play(index as usize)));
         ui.on_track_click(self.on(|app, track: i32| {
             let index = app.collection.borrow().opened.as_ref().map(|opened| opened.index);
@@ -192,61 +252,43 @@ impl App {
         ui.on_panel_close(move || close(()));
         let queue = self.on(|app, ()| {
             let songs = app.collection.borrow().opened.as_ref().map(|opened| opened.songs.clone());
-            app.add_to_queue(&songs.unwrap_or_default());
+            app.add_to_queue(songs.unwrap_or_default());
         });
         ui.on_panel_queue(move || queue(()));
         let play = self.on(|app, ()| app.play_page());
         ui.on_play_page(move || play(()));
-        ui.on_query_edited(self.on(|app, query: SharedString| {
-            app.collection.borrow_mut().filter = query.trim().to_string();
-            app.load_list(false);
-        }));
     }
 
     // ---- Which list ----------------------------------------------------------------------------
 
-    pub fn go(self: &Rc<Self>, page: Page) {
-        {
-            let mut state = self.collection.borrow_mut();
-            if state.page != page && state.filter.is_empty() {
-                let (old, kept) = (state.page, (state.scroll, state.cursor));
-                state.kept.insert(old, kept);
-            }
-            state.page = page;
-            state.filter.clear();
-            state.searching = false;
-            state.selected = None;
-        }
+    pub fn sort_by(self: &Rc<Self>, sort: Sort) {
+        let songs = self.collection.borrow().page == Page::Songs;
+        self.change(|s| if songs { s.song_sort = sort } else { s.album_sort = sort });
+    }
+
+    pub fn switch_view(self: &Rc<Self>) {
+        self.change(|s| {
+            s.album_view = if s.album_view == AlbumView::Covers { AlbumView::Spines } else { AlbumView::Covers };
+        });
+    }
+
+    /// Spines became covers or the other way round. What was at the top stays there.
+    pub fn view_changed(self: &Rc<Self>) {
         self.drop_panels();
-        self.ui().set_searching(false);
-        self.ui().set_query(SharedString::new());
-        self.load_list(true);
-    }
-
-    pub fn go_back(self: &Rc<Self>) -> bool {
-        let page = self.collection.borrow().page;
-        match page {
-            Page::Artist(_) => self.go(Page::Artists),
-            Page::Playlist(_) => self.go(Page::Playlists),
-            _ => return false,
-        }
-        true
-    }
-
-    fn cycle_sort(self: &Rc<Self>) {
-        let mut state = self.collection.borrow_mut();
-        let next = match state.sort() {
-            Sort::RecentlyAdded => Sort::Title,
-            Sort::Title => Sort::Artist,
-            Sort::Artist => Sort::Year,
-            Sort::Year => Sort::RecentlyAdded,
+        let scroll = {
+            let mut state = self.collection.borrow_mut();
+            let g = state.geometry;
+            let first = (((state.scroll - g.head) / g.pitch().max(1.0)).round().max(0.0) as usize) * g.columns;
+            state.track = None;
+            state.layout();
+            let g = state.geometry;
+            let top = if state.scroll > g.head && first < g.count { g.y(first) } else { state.scroll.min(g.head) };
+            top.min(g.max_scroll(state.view.1))
         };
-        match state.page {
-            Page::Songs => state.song_sort = next,
-            _ => state.album_sort = next,
-        }
-        drop(state);
-        self.load_list(false);
+        self.describe();
+        self.scroll_to(scroll, false);
+        self.show_rows(true);
+        self.show_rail();
     }
 
     /// Asks for the list of the current place. Filtering runs on the worker, because it looks at
@@ -255,9 +297,12 @@ impl App {
         let mut state = self.collection.borrow_mut();
         state.serial += 1;
         state.renewed = false;
+        if !keep_place {
+            state.visits.next = None;
+        }
         let (serial, page, sort, filter) = (state.serial, state.page, state.sort(), state.filter.clone());
         drop(state);
-        if !filter.is_empty() && !matches!(page, Page::Artist(_) | Page::Playlist(_)) {
+        if !filter.is_empty() && !matches!(page, Page::Artist(_) | Page::Playlist(_) | Page::Settings) {
             return self.work(Job::List { serial, kind: page.kind(), filter, sort });
         }
         self.show_list(self.whole_list(page, sort), keep_place);
@@ -268,7 +313,7 @@ impl App {
             if self.collection.borrow().renewed {
                 self.renew_list(ids);
             } else {
-                self.show_list(ids, false);
+                self.show_list(ids, true);
             }
         }
     }
@@ -277,7 +322,7 @@ impl App {
     pub fn reload_list(self: &Rc<Self>) {
         let mut state = self.collection.borrow_mut();
         let (page, sort, filter) = (state.page, state.sort(), state.filter.clone());
-        if !filter.is_empty() && !matches!(page, Page::Artist(_) | Page::Playlist(_)) {
+        if !filter.is_empty() && !matches!(page, Page::Artist(_) | Page::Playlist(_) | Page::Settings) {
             state.serial += 1;
             state.renewed = true;
             let serial = state.serial;
@@ -293,7 +338,6 @@ impl App {
             let mut state = self.collection.borrow_mut();
             let old = std::mem::replace(&mut state.ids, ids);
             state.cursor = state.cursor.and_then(|at| old.find_in(at, &state.ids));
-            state.selected = state.selected.and_then(|at| old.find_in(at, &state.ids));
             let open = state.opened.as_ref().map(|opened| old.find_in(opened.index, &state.ids));
             if let (Some(Some(index)), Some(opened)) = (open, state.opened.as_mut()) {
                 opened.index = index;
@@ -319,28 +363,42 @@ impl App {
         match page {
             Page::Artist(artist) => Ids::Albums(self.library.artist_albums(artist)),
             Page::Playlist(playlist) => Ids::Songs(self.library.playlist_songs(playlist)),
+            Page::Settings => Ids::Albums(Arc::new([])),
             _ => worker::list(&*self.library, page.kind(), "", sort),
         }
     }
 
     fn show_list(self: &Rc<Self>, ids: Ids, keep_place: bool) {
         self.drop_panels();
-        let scroll = {
+        let (scroll, visit) = {
             let mut state = self.collection.borrow_mut();
             state.ids = ids;
-            state.selected = None;
-            let kept = state.kept.get(&state.page).copied().filter(|_| keep_place).unwrap_or_default();
-            state.cursor = kept.1.filter(|cursor| *cursor < state.ids.len());
+            let visit = state.visits.next.take().filter(|_| keep_place).unwrap_or_default();
+            state.cursor = visit.cursor.filter(|cursor| *cursor < state.ids.len());
             state.track = None;
             state.layout();
-            state.scroll = kept.0.min(state.geometry.max_scroll(state.view.1));
-            state.scroll
+            state.scroll = visit.scroll.min(state.geometry.max_scroll(state.view.1));
+            state.returning = Some(visit.scroll).filter(|wish| *wish > state.scroll);
+            (state.scroll, visit)
         };
         self.describe();
         self.scroll_to(scroll, false);
         self.show_rows(true);
         self.show_cursor();
         self.show_rail();
+        self.show_settings();
+        // The album that was open is open again, and the list stands where it stood.
+        if let Some(album) = visit.opened {
+            let index = match &self.collection.borrow().ids {
+                Ids::Albums(ids) => ids.iter().position(|id| *id == album),
+                _ => None,
+            };
+            if let Some(index) = index {
+                self.open_album(index);
+                let last = self.collection.borrow().geometry.max_scroll(self.collection.borrow().view.1);
+                self.scroll_to(visit.scroll.min(last), false);
+            }
+        }
     }
 
     /// For the driver: the first start without any music.
@@ -352,7 +410,7 @@ impl App {
     pub fn describe(&self) {
         let state = self.collection.borrow();
         let page = state.page;
-        let status = self.library.status();
+        let status = self.status();
         let status = status.as_ref();
         let ui = self.ui();
         let number = state.ids.len();
@@ -362,27 +420,49 @@ impl App {
             Ids::Artists(_) => music::counted(number, "artist", "artists", status),
             Ids::Playlists(_) => text::count(number, "playlist", "playlists"),
         };
-        let (title, back) = match page {
-            Page::Artist(id) => (self.library.artist(id).map(|artist| artist.name), "All artists"),
-            Page::Playlist(id) => (self.library.playlist(id).map(|list| list.title), "All playlists"),
-            _ => (None, ""),
+        let title = match page {
+            Page::Artist(id) => self.library.artist(id).map(|artist| artist.name),
+            Page::Playlist(id) => self.library.playlist(id).map(|list| list.title),
+            _ => None,
         };
         let title = title.unwrap_or_default();
         ui.set_place(page.number());
-        ui.set_back_text(back.into());
+        ui.set_back_text(self.back_text().into());
         ui.set_page_note(if title.is_empty() { "".into() } else { count.as_str().into() });
-        ui.set_count_text(count.into());
+        // The head of a page says it already.
+        ui.set_count_text(if title.is_empty() { count.into() } else { "".into() });
         ui.set_page_title(title.as_ref().into());
         ui.set_sort_text(if matches!(page, Page::Albums | Page::Songs) {
             text::sort(state.sort()).into()
         } else {
             "".into()
         });
+        ui.set_filter_text(if state.filter.is_empty() {
+            "".into()
+        } else {
+            slint::format!("with “{}”", state.filter)
+        });
+        ui.set_song_order(match state.song_sort {
+            Sort::Title => 1,
+            Sort::Artist => 2,
+            Sort::Year => 3,
+            Sort::RecentlyAdded => 0,
+        });
+        ui.set_album_view(i32::from(state.covers));
+        ui.set_can_view(page == Page::Albums);
+        ui.set_can_columns(page == Page::Songs);
+        ui.set_scan(match status.and_then(|status| status.scan) {
+            None => 2.0,
+            Some(scan) if scan.total == 0 => -1.0,
+            Some(scan) => (scan.done as f32 / scan.total as f32).min(1.0),
+        });
+        let no_folder = status.is_none_or(|status| status.folders.is_empty());
+        ui.set_first_start(number == 0 && no_folder && matches!(page, Page::Albums | Page::Songs | Page::Artists));
         ui.set_head_height(state.geometry.head);
         ui.set_list_height(state.geometry.total());
         ui.set_row_count(number as i32);
         let (empty, hint, action): (String, String, &str) = match (number, page, state.filter.as_str()) {
-            (1.., _, _) => Default::default(),
+            (1.., _, _) | (_, Page::Settings, _) => Default::default(),
             (_, _, filter) if !filter.is_empty() => {
                 (format!("Nothing called {filter}"), "Try fewer letters, or look in another place.".into(), "")
             }
@@ -408,11 +488,18 @@ impl App {
         state.view = view;
         state.layout();
         let total = state.geometry.total();
+        // Pages differ a little in height, so the end of a list may be reached only now.
+        let back = state.returning.take().map(|wish| wish.min(state.geometry.max_scroll(view.1)));
         drop(state);
         self.ui().set_list_height(total);
+        if let Some(scroll) = back {
+            self.scroll_to(scroll, false);
+        }
         self.refresh_panel();
-        self.show_rows(false);
+        self.show_columns();
+        self.show_rows(true);
         self.show_rail();
+        self.show_settings();
     }
 
     pub fn show_rows(&self, fresh: bool) {
@@ -422,16 +509,54 @@ impl App {
         let playing = (self.playing_song(), self.playing_album());
         let kind = state.page.kind();
         let on_artist = matches!(state.page, Page::Artist(_));
+        let years = self.settings.borrow().song_columns.year;
         let unless = |wanted: ListKind, clear: &dyn Fn()| {
             if kind != wanted {
                 clear()
             }
         };
-        unless(ListKind::Albums, &|| state.spines.clear());
+        let tiled = state.tiled();
+        if kind != ListKind::Albums || tiled {
+            state.spines.clear();
+        }
+        if !tiled {
+            state.tiles.clear();
+        }
         unless(ListKind::Songs, &|| state.songs.clear());
         unless(ListKind::Artists, &|| state.artists.clear());
         unless(ListKind::Playlists, &|| state.playlists.clear());
         match &state.ids {
+            Ids::Albums(ids) if tiled => {
+                let side = state.tile_side();
+                let ui = self.ui();
+                ui.set_tile_side(side);
+                let mut covers = self.tiles.borrow_mut();
+                covers.set_side(self.tile_pixels(side));
+                state.tiles.show(range.clone(), fresh, |index| {
+                    let album = self.library.album(ids[index])?;
+                    let cover = covers.get(album.id).flatten();
+                    Some(Tile {
+                        index: index as i32,
+                        row: g.row_of(index) as i32,
+                        x: (index % g.columns) as f32 * (side + TILE_GAP),
+                        y: g.base_y(index),
+                        title: album.title.as_ref().into(),
+                        by: match (on_artist, album.year) {
+                            (true, 0) => text::count(album.songs as usize, "song", "songs").into(),
+                            (true, year) => text::number(year),
+                            _ => album.artist.as_ref().into(),
+                        },
+                        fill: colour(album.spine),
+                        ink: colour(album.on_spine),
+                        has_cover: cover.is_some(),
+                        cover: cover.unwrap_or_default(),
+                        playing: playing.1 == Some(album.id),
+                        selected: state.selection.has(album.id.0),
+                    })
+                });
+                let missing = ids[range].iter().copied().filter(|id| covers.get(*id).is_none()).collect();
+                covers.ask(missing);
+            }
             Ids::Albums(ids) => state.spines.show(range, fresh, |index| {
                 let album = self.library.album(ids[index])?;
                 Some(Spine {
@@ -447,6 +572,7 @@ impl App {
                     fill: colour(album.spine),
                     ink: colour(album.on_spine),
                     playing: playing.1 == Some(album.id),
+                    selected: state.selection.has(album.id.0),
                 })
             }),
             Ids::Songs(ids) => state.songs.show(range, fresh, |index| {
@@ -458,9 +584,15 @@ impl App {
                     title: song.title.as_ref().into(),
                     artist: song.artist.as_ref().into(),
                     album: song.album_title.as_ref().into(),
+                    year: if years {
+                        self.library.album(song.album).map_or_else(Default::default, |album| text::number(album.year))
+                    } else {
+                        "".into()
+                    },
                     time: text::clock(song.length).into(),
                     playing: playing.0 == Some(song.id),
                     silent: !song.playable,
+                    selected: state.selection.has(song.id.0),
                 })
             }),
             Ids::Artists(ids) => state.artists.show(range, fresh, |index| {
@@ -474,6 +606,7 @@ impl App {
             }),
             Ids::Playlists(ids) => state.playlists.show(range, fresh, |index| {
                 let list = self.library.playlist(ids[index])?;
+                let (first, ink) = plate(list.bands.first());
                 let band = |number: usize| {
                     list.bands.get(number).map_or(slint::Color::from_rgb_u8(0x42, 0x1C, 0x37), |c| colour(*c))
                 };
@@ -483,13 +616,29 @@ impl App {
                     title: list.title.as_ref().into(),
                     note: text::count(list.songs as usize, "song", "songs").into(),
                     bands: list.bands.len().clamp(1, 4) as i32,
-                    c1: band(0),
+                    c1: first,
                     c2: band(1),
                     c3: band(2),
                     c4: band(3),
-                    ink: ink_on(band(0)),
+                    ink,
                 })
             }),
+        }
+    }
+
+    /// Covers are asked for in steps of 32 pixels, so that a window being resized does not ask anew
+    /// with each pixel.
+    fn tile_pixels(&self, side: f32) -> u32 {
+        ((side * self.window.window().scale_factor()).ceil() as u32).next_multiple_of(32)
+    }
+
+    pub fn tile_changed(&self, album: AlbumId) {
+        let state = self.collection.borrow();
+        let Ids::Albums(ids) = &state.ids else { return };
+        let range = state.geometry.visible(state.scroll, state.view.1);
+        let Some(index) = range.into_iter().find(|index| ids[*index] == album) else { return };
+        if let Some(Some(cover)) = self.tiles.borrow_mut().get(album) {
+            state.tiles.change(index, |tile| (tile.cover, tile.has_cover) = (cover, true));
         }
     }
 
@@ -518,15 +667,16 @@ impl App {
 
     // ---- Clicks --------------------------------------------------------------------------------
 
-    pub fn row_click(self: &Rc<Self>, index: usize) {
+    pub fn row_click(self: &Rc<Self>, index: usize, control: bool, shift: bool) {
         let page = self.collection.borrow().page;
         self.set_cursor(Some(index), None, false);
+        if (control || shift) && self.choose(index, shift) {
+            return;
+        }
+        self.choose_one(index);
         match page.kind() {
             ListKind::Albums => self.toggle_album(index),
-            ListKind::Songs => {
-                self.collection.borrow_mut().selected = Some(index);
-                self.ui().set_selected(index as i32);
-            }
+            ListKind::Songs => {}
             ListKind::Artists => self.open_page(index),
             ListKind::Playlists => self.open_page(index),
         }
@@ -591,10 +741,18 @@ impl App {
     fn play_album(&self, index: usize, album: AlbumId, from: Option<SongId>) {
         let state = self.collection.borrow();
         let open = state.opened.as_ref().is_some_and(|opened| opened.album == album);
-        let side = if open { state.cover_side() } else { SPINE };
-        let y = self.window.get_list_y() + state.geometry.y(index) - state.scroll;
+        let (tiled, columns) = (state.tiled(), state.geometry.columns);
+        let (x, side, top) = match (tiled, open) {
+            (true, _) => {
+                let side = state.tile_side();
+                ((index % columns) as f32 * (side + TILE_GAP), side, state.geometry.y(index))
+            }
+            (false, true) => (0.0, state.cover_side(), state.geometry.y(index)),
+            (false, false) => (0.0, SPINE, state.geometry.y(index)),
+        };
+        let y = self.window.get_list_y() + top - state.scroll;
         drop(state);
-        self.fly_from(album, [self.window.get_list_x(), y, side]);
+        self.fly_from(album, [self.window.get_list_x() + x, y, side]);
         self.send(Command::PlayAlbum { album, from });
     }
 
@@ -603,15 +761,6 @@ impl App {
         match page {
             Page::Playlist(playlist) => self.send(Command::PlayPlaylist { playlist }),
             _ => self.row_play(0),
-        }
-    }
-
-    pub fn add_to_queue(self: &Rc<Self>, songs: &[SongId]) {
-        for song in songs {
-            self.send(Command::AddToQueue(*song));
-        }
-        if !songs.is_empty() {
-            self.say(format!("{} added to the queue.", text::count(songs.len(), "song", "songs")));
         }
     }
 
@@ -629,7 +778,7 @@ impl App {
                 .cursor
                 .map(|index| {
                     let (top, height) = match state.track {
-                        Some(track) => (g.y(index) + PANEL_HEAD + track as f32 * TRACK, TRACK),
+                        Some(track) => (state.panel_top(index) + PANEL_HEAD + track as f32 * TRACK, TRACK),
                         // The head of an opened album stays in view together with its first songs.
                         None => (g.y(index), g.row),
                     };
@@ -648,15 +797,6 @@ impl App {
         let ui = self.ui();
         ui.set_cursor(state.cursor.map_or(-1, |index| index as i32));
         ui.set_track_cursor(state.track.map_or(-1, |track| track as i32));
-        ui.set_selected(state.selected.map_or(-1, |index| index as i32));
-    }
-
-    pub fn move_selection(&self, index: usize) {
-        let mut state = self.collection.borrow_mut();
-        if matches!(state.ids, Ids::Songs(_)) {
-            state.selected = Some(index);
-            self.ui().set_selected(index as i32);
-        }
     }
 
     /// Number of songs of the opened album, if the cursor is on it.
@@ -668,12 +808,22 @@ impl App {
 
     pub fn page_rows(&self) -> usize {
         let state = self.collection.borrow();
-        ((state.view.1 / state.geometry.pitch().max(1.0)) as usize).saturating_sub(1).max(1)
+        ((state.view.1 / state.geometry.pitch().max(1.0)) as usize).saturating_sub(1).max(1) * state.geometry.columns
     }
 }
 
-fn colour(rgb: melofy_api::Rgb) -> slint::Color {
+pub fn colour(rgb: melofy_api::Rgb) -> slint::Color {
     slint::Color::from_rgb_u8(rgb.0, rgb.1, rgb.2)
+}
+
+/// The first colour of a playlist with letters that can be read on it. Between light and dark lies a
+/// narrow range in which neither ink reaches 4.5; such a colour becomes a little darker.
+pub fn plate(rgb: Option<&melofy_api::Rgb>) -> (slint::Color, slint::Color) {
+    let mut fill = rgb.map_or(slint::Color::from_rgb_u8(0x42, 0x1C, 0x37), |rgb| colour(*rgb));
+    while contrast(fill, ink_on(fill)) < 4.5 {
+        fill = fill.darker(0.04);
+    }
+    (fill, ink_on(fill))
 }
 
 /// Off-white or plum, whichever can be read better. The limit is the luminance at which both
@@ -696,4 +846,4 @@ macro_rules! row_data {
         }
     )*};
 }
-row_data!(Spine, SongLine, ArtistLine, BandSpine);
+row_data!(Spine, Tile, SongLine, ArtistLine, BandSpine);

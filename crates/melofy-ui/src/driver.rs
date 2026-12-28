@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use melofy_api::{AlbumId, Command, SongId, Timing};
+use melofy_api::{AlbumId, AlbumView, Command, LibraryStatus, MusicFolder, ScanProgress, SongId, Timing};
 use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::app::App;
@@ -27,10 +27,14 @@ pub fn start(app: &Rc<App>) {
     let options = app.options.clone();
     let test = options.test.clone();
     if let Some(factor) = test.scale_factor {
+        let (width, height) = start_size(&options);
+        let size = ((width * factor).round() as u32, (height * factor).round() as u32);
         let window = app.window.window();
         window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: factor });
-        let (width, height) = start_size(&options);
-        app.resize((width * factor).round() as u32, (height * factor).round() as u32);
+        // The toolkit remembers the size it was given and applies it once more, with a caption that
+        // is not there; so it learns the new one, and the frame corrects it afterwards.
+        window.set_size(slint::PhysicalSize::new(size.0, size.1));
+        later(app, 60, move |app| app.resize(size.0, size.1));
     }
     if let Some(scene) = options.scene {
         // After the first layout, so that rows and places are known.
@@ -45,6 +49,9 @@ pub fn start(app: &Rc<App>) {
             quit();
         });
         return;
+    }
+    if test.walk {
+        return later(app, 1000, |app| crate::walk::start(app, quit));
     }
     if let Some(times) = test.cycles {
         later(app, 1500, move |app| cycle(app, times));
@@ -111,7 +118,7 @@ fn show(app: &Rc<App>, scene: Scene) {
         Scene::AlbumOpen | Scene::Strip | Scene::Large => app.open_album(1),
         Scene::Songs => {
             app.go(Page::Songs);
-            app.row_click(4);
+            app.row_click(4, false, false);
         }
         Scene::Artists => app.go(Page::Artists),
         Scene::Artist => {
@@ -148,9 +155,37 @@ fn show(app: &Rc<App>, scene: Scene) {
             app.set_cursor(Some(3), None, true);
             app.row_menu(3, app.window.get_list_x() + 160.0, app.window.get_list_y() + 150.0);
         }
-        Scene::About => ui.set_about_open(true),
-        Scene::Search => {
-            app.open_search(Some("low"));
+        Scene::Covers => show_covers(app),
+        Scene::CoversOpen => {
+            show_covers(app);
+            app.open_album(1);
+        }
+        Scene::Chosen => {
+            app.change(|s| s.song_columns.year = true);
+            app.go(Page::Songs);
+            app.row_click(2, false, false);
+            app.row_click(5, false, true);
+            app.row_click(8, true, false);
+        }
+        Scene::Sort => {
+            app.go(Page::Songs);
+            ui.invoke_sort_menu(app.window.get_list_x() + 100.0, 98.0);
+        }
+        Scene::Settings => {
+            pretend(app, None, true);
+            app.go(Page::Settings);
+        }
+        Scene::About => app.open_setting("About"),
+        Scene::Search => app.open_search(Some("low")),
+        Scene::Filtered => app.go_filtered(Page::Songs, "low"),
+        Scene::Undo => app.say_undo("Lantern Street left the queue.", crate::app::Undo::Queue),
+        Scene::Scanning => {
+            pretend(app, Some(ScanProgress { done: 420, total: 1000 }), true);
+            app.describe();
+        }
+        Scene::Away => {
+            pretend(app, None, false);
+            app.show_empty();
         }
         Scene::Names => {
             let songs = |text: &str| {
@@ -162,7 +197,7 @@ fn show(app: &Rc<App>, scene: Scene) {
             for text in ["নদীর", "மழையின்", "صوت", "海"] {
                 app.send(songs(text).map_or(Command::Play, Command::AddToQueue));
             }
-            app.open_search(Some("बारिश"));
+            app.go_filtered(Page::Albums, "बारिश");
             later(app, 500, |app| {
                 app.open_album(0);
                 app.toggle_queue();
@@ -182,6 +217,17 @@ fn show(app: &Rc<App>, scene: Scene) {
         Scene::Compact => app.set_compact(true),
         Scene::Empty => app.show_empty(),
     }
+}
+
+fn show_covers(app: &Rc<App>) {
+    app.change(|s| s.album_view = AlbumView::Covers);
+}
+
+/// Shows music folders although the generated library has none.
+fn pretend(app: &App, scan: Option<ScanProgress>, available: bool) {
+    let folder = |path: &str, available| MusicFolder { path: path.into(), available };
+    let folders = vec![folder(r"D:\Music", available), folder(r"E:\Recordings\Concerts", false)];
+    app.shown_status.replace(Some(LibraryStatus { folders, scan, ..LibraryStatus::default() }));
 }
 
 fn first_song(app: &App, album: AlbumId) -> Option<SongId> {
@@ -230,6 +276,10 @@ fn lyrics(app: &Rc<App>, fits: impl Fn(Timing, &str) -> bool) {
 fn snapshot(app: &App, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let compact = app.compact.borrow();
     let window = compact.as_ref().map_or(app.window.window(), |compact| compact.window());
+    save_picture(window, path)
+}
+
+pub fn save_picture(window: &slint::Window, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let picture = window.take_snapshot()?;
     let mut encoder = png::Encoder::new(std::fs::File::create(path)?, picture.width(), picture.height());
     encoder.set_color(png::ColorType::Rgba);
@@ -370,7 +420,7 @@ fn cycle(app: &Rc<App>, times: u32) {
         |app| app.close_album(false),
         |app| app.go(Page::Songs),
         |app| app.go(Page::Artists),
-        |app| app.row_click(0),
+        |app| app.row_click(0, false, false),
         |app| app.go(Page::Playlists),
         |app| app.toggle_queue(),
         |app| app.toggle_queue(),

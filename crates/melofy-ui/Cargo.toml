@@ -24,6 +24,7 @@ png = "0.18" # only for the pictures of the test driver
 slint-build = "=1.19.1"
 
 [dev-dependencies]
+melofy-core = { path = "../melofy-core" }
 melofy-demo = { path = "../melofy-demo" }
 
 [lints]

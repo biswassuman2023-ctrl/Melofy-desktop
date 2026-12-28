@@ -41,7 +41,8 @@ impl App {
             state.opened = Some(Opened { index, album, songs, tracks: Rc::default(), at: Instant::now(), in_b });
             state.layout();
             // An album that closes above would pull the clicked spine away from the pointer.
-            let pulled = closing.filter(|(old, _, _)| *old < index).map_or(0.0, |(_, extra, _)| extra);
+            let row = |index| state.geometry.row_of(index);
+            let pulled = closing.filter(|(old, _, _)| row(*old) < row(index)).map_or(0.0, |(_, extra, _)| extra);
             let g = state.geometry;
             g.reveal(state.scroll - pulled, state.view.1, g.y(index), g.height_of(index))
         };
@@ -120,10 +121,15 @@ impl App {
             silent: !song.playable,
         });
         opened.tracks.set_vec(tracks.collect::<Vec<_>>());
+        let g = state.geometry;
+        let tiled = g.columns > 1;
         let cover = cached_panel(&self.covers.borrow(), album.id);
         let panel = Panel {
             index: opened.index as i32,
-            y: state.geometry.base_y(opened.index),
+            row: g.row_of(opened.index) as i32,
+            y: g.base_y(opened.index) + state.panel_top(opened.index) - g.y(opened.index),
+            base: if tiled { 0.0 } else { g.row },
+            foot: if tiled { g.gap } else { 0.0 },
             extra: state.panel_extra(opened.songs.len()),
             title: album.title.as_ref().into(),
             by: match album.year {

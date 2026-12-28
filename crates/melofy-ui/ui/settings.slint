@@ -1,0 +1,178 @@
+import { AboutSlint, Palette } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import { Ui, SettingLine } from "types.slint";
+import { Word, Scrubber, FlexTitle } from "components.slint";
+import { Switch, Choice, Field, FolderRow, Logo } from "forms.slint";
+import { Wordmark } from "brand.slint";
+
+component SettingRow inherits Rectangle {
+    in property <SettingLine> line;
+    // In a narrow window the control stands below its name.
+    in property <bool> narrow;
+    height: line.height;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: line.title;
+    if line.kind == 0: Text {
+        x: 0;
+        y: 30px;
+        text: line.title;
+        font-family: Tokens.title-face;
+        font-weight: Tokens.title-weight;
+        font-size: Tokens.heading;
+        color: Tokens.room.ink;
+        accessible-role: none;
+    }
+    if line.kind != 0 && line.kind != 4 && line.kind != 6: Rectangle {
+        property <length> name-w: root.narrow && line.kind != 2 ? root.width : root.width * 0.5;
+        Text {
+            x: 0;
+            y: line.note == "" ? 11px : 6px;
+            width: parent.name-w;
+            height: 26px;
+            vertical-alignment: center;
+            horizontal-alignment: left;
+            text: line.title;
+            font-size: Tokens.body;
+            color: Tokens.room.ink;
+            overflow: elide;
+            accessible-role: none;
+        }
+        if line.note != "": Text {
+            x: 0;
+            y: 32px;
+            width: line.kind == 7 ? root.width : parent.name-w - 16px;
+            text: line.note;
+            wrap: word-wrap;
+            font-size: Tokens.detail;
+            color: Tokens.room.muted;
+        }
+        Rectangle {
+            property <bool> below: root.narrow && line.kind != 2 && line.kind != 7;
+            x: self.below ? 0px : root.width * 0.5;
+            y: self.below ? line.height - 44px : 8px;
+            width: self.below ? root.width : root.width * 0.5;
+            height: 32px;
+            if line.kind == 1: Choice {
+                x: root.narrow ? 0px : parent.width - self.width;
+                label: line.title;
+                options: line.options;
+                chosen: line.chosen;
+                picked(at) => { Ui.setting-choose(root.line.id, at); }
+            }
+            if line.kind == 2: Switch {
+                x: parent.width - self.width;
+                label: line.title;
+                checked: line.on;
+                clicked => { Ui.setting-switch(root.line.id); }
+            }
+            if line.kind == 3: Scrubber {
+                p: Tokens.room;
+                x: root.narrow ? 0px : parent.width - self.width;
+                width: min(260px, parent.width) - 52px;
+                label: line.title;
+                value: line.value;
+                value-text: line.value-text;
+                step: 0.05;
+                moved-to(at) => { Ui.setting-slide(root.line.id, at); }
+                Text {
+                    x: -56px + (root.narrow ? parent.width + 64px : 0px);
+                    width: 44px;
+                    height: 100%;
+                    vertical-alignment: center;
+                    horizontal-alignment: right;
+                    text: line.value-text;
+                    font-size: Tokens.detail;
+                    color: Tokens.room.muted;
+                    accessible-role: none;
+                }
+            }
+            if line.kind == 5: Word {
+                p: Tokens.room;
+                x: root.narrow ? 0px : parent.width - self.width;
+                label: line.action;
+                size: Tokens.body;
+                ink: Tokens.room.soft;
+                clicked => { Ui.setting-act(root.line.id); }
+            }
+        }
+    }
+    if line.kind == 4: FolderRow {
+        name: line.title;
+        path: line.note;
+        away: !line.on;
+        action: line.action;
+        act => { Ui.setting-act(root.line.id); }
+    }
+    if line.kind == 6: Rectangle {
+        Logo { x: 0; y: 8px; side: 72px; }
+        Wordmark { x: 92px; y: 14px; height: 44px; }
+        Text { x: 92px; y: 62px; text: "Version " + Ui.version; font-size: Tokens.detail; color: Tokens.room.muted; }
+        Text {
+            x: 0;
+            y: 96px;
+            width: min(460px, parent.width);
+            wrap: word-wrap;
+            text: "Plays the music you own. Reads your folders and changes nothing in them.";
+            font-size: Tokens.body;
+            color: Tokens.room.muted;
+        }
+        // Asked for by the royalty-free licence of Slint.
+        AboutSlint { x: 0; y: 146px; width: 200px; height: 130px; }
+    }
+}
+
+// A place like the others: one page, with a field that finds a setting.
+export component SettingsPage inherits Rectangle {
+    in property <bool> narrow;
+    in property <length> margin: 32px;
+    background: Tokens.room.ground;
+    init => { Palette.color-scheme = Tokens.light ? ColorScheme.light : ColorScheme.dark; }
+    property <bool> light: Tokens.light;
+    changed light => { Palette.color-scheme = Tokens.light ? ColorScheme.light : ColorScheme.dark; }
+    property <length> w: min(760px, root.width - 2 * root.margin);
+    public function focus-field() { find.focus-field(); }
+    Flickable {
+        width: 100%;
+        height: 100%;
+        content-width: self.width;
+        content-height: max(self.height, Ui.settings-height + 148px);
+        mouse-drag-pan-enabled: false;
+        property <int> serial: Ui.settings-serial;
+        changed serial => { self.content-y = -min(Ui.settings-target, self.content-height - self.height); }
+        Word { p: Tokens.room; x: root.margin; y: 0; label: Ui.back-text; clicked => { Ui.go-back(); } }
+        FlexTitle {
+            p: Tokens.room;
+            x: root.margin;
+            y: 34px;
+            width: root.w;
+            height: 72px;
+            text: "Settings";
+            largest: root.narrow ? 52px : Tokens.page;
+            smallest: 30px;
+            accessible-role: AccessibleRole.text;
+            accessible-label: "Settings";
+        }
+        find := Field {
+            x: root.margin + (root.narrow ? 0px : root.w - self.width);
+            y: root.narrow ? 108px : 52px;
+            width: root.narrow ? root.w : 260px;
+            hint: "Find a setting";
+            text <=> Ui.setting-query;
+            edited(text) => { Ui.setting-edited(text); }
+        }
+        for line in Ui.settings: SettingRow {
+            x: root.margin;
+            y: (root.narrow ? 148px : 112px) + line.y;
+            width: root.w;
+            line: line;
+            narrow: root.narrow;
+        }
+        if Ui.settings.length == 0: Text {
+            x: root.margin;
+            y: 172px;
+            text: "No setting has such a name.";
+            font-size: Tokens.body;
+            color: Tokens.room.muted;
+        }
+    }
+}

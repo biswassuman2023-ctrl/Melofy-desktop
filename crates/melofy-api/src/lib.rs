@@ -3,6 +3,10 @@
 //! Clients send [`Command`]s and read immutable, versioned snapshots. They hold no truth of their
 //! own. Position is not a stream of events: see [`PositionRef`].
 
+mod settings;
+
+pub use settings::*;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -205,10 +209,19 @@ pub enum Command {
     PlayNext(SongId),
     /// Appends after everything the user added before.
     AddToQueue(SongId),
+    /// Replaces the queue with these songs, in this order.
+    PlaySongs(Arc<[SongId]>),
+    /// Many songs in one step: directly after the current one, or behind what the user added.
+    QueueSongs {
+        songs: Arc<[SongId]>,
+        next: bool,
+    },
     RemoveFromQueue(EntryId),
     JumpTo(EntryId),
     /// Removes everything after the current song.
     ClearUpcoming,
+    /// Brings back what the last `RemoveFromQueue` or `ClearUpcoming` took away.
+    UndoQueue,
     TogglePlay,
     Play,
     Pause,

@@ -1,6 +1,6 @@
 # Melofy Desktop roadmap
 
-**Status: approved by the owner on 28 December 2026.** Phase 2 is in progress. This is the primary roadmap; it replaces every earlier list of phases and milestones, including the one in [architecture-plan.md](architecture-plan.md).
+**Status: approved by the owner on 28 December 2026.** Phase 2 is built and waits for the owner's review. This is the primary roadmap; it replaces every earlier list of phases and milestones, including the one in [architecture-plan.md](architecture-plan.md).
 
 Melofy Desktop is a light, polished Windows player for music that people own or host themselves. This roadmap leads from the working program of today to a public version 1.0.
 

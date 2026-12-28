@@ -10,6 +10,7 @@ mod scan;
 mod store;
 mod worker;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
@@ -102,7 +103,7 @@ pub struct LocalLibrary {
     inbox: Sender<Message>,
     thread: Option<JoinHandle<()>>,
     /// Read once at the start; later changes go to the database only.
-    volume: Option<f32>,
+    settings: HashMap<String, String>,
 }
 
 impl LocalLibrary {
@@ -111,7 +112,7 @@ impl LocalLibrary {
     pub fn open(folder: &Path) -> Result<Self, Error> {
         fs::create_dir_all(folder)?;
         let mut store = Store::open(&folder.join(DATABASE))?;
-        let volume = store.setting("volume")?.and_then(|text| text.parse().ok()).filter(|v| (0.0..=1.0).contains(v));
+        let settings = store.settings()?;
         let shared = Arc::new(Shared::default());
         shared.publish(Index::load(&mut store)?);
         let folders = store.folders()?;
@@ -122,21 +123,23 @@ impl LocalLibrary {
         let (inbox, messages) = channel();
         let worker = Worker::new(store, shared.clone());
         let thread = std::thread::Builder::new().name("melofy-library".into()).spawn(move || worker.run(&messages))?;
-        Ok(Self { shared, inbox, thread: Some(thread), volume })
-    }
-
-    pub fn volume(&self) -> Option<f32> {
-        self.volume
-    }
-
-    pub fn keep_volume(&self, volume: f32) {
-        self.post(Message::Setting("volume", volume.to_string()));
+        Ok(Self { shared, inbox, thread: Some(thread), settings })
     }
 
     fn post(&self, message: Message) {
         self.shared.waiting.fetch_add(1, Ordering::AcqRel);
         // Fails only if the thread is gone; then nothing can be kept any more.
         let _ = self.inbox.send(message);
+    }
+}
+
+impl SettingStorage for LocalLibrary {
+    fn load(&self, name: &str) -> Option<String> {
+        self.settings.get(name).cloned()
+    }
+
+    fn save(&self, name: &'static str, value: String) {
+        self.post(Message::Setting(name, value));
     }
 }
 

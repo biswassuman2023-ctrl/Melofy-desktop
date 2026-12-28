@@ -42,6 +42,7 @@ Arrows mean "depends on". `engine`, `platform`, `net`, `provider-api` and `api` 
 |---|---|---|
 | Main | Window | Never waits for disk or network |
 | `melofy-ui-work` | Search, covers, lyrics for the window | |
+| `melofy-ui-tiles` | Covers of the grid, newest wish first; 32 MB are kept | |
 | `melofy-clock` | Gives the rhythm of the display while lyrics move | Asleep otherwise |
 | `melofy-session` | Queue and playback state | Short tasks only |
 | `melofy-control` | Joins, converts, fills the ring buffer | Never waits |
@@ -78,3 +79,15 @@ Two decks decode ahead. The control thread joins them to the sample, converts th
 | Async runtime for the network | Blocking `ureq` on own threads | Few requests; open until Phase 8 |
 | `melofy-model` | Part of `melofy-api` | Not needed as a package yet |
 | Cache service | None | Phase 3 |
+
+## Settings
+
+- `melofy-api::Settings` is one typed value. `SettingsService` in `melofy-core` knows the default, the limits and the version of each entry; `melofy-library` stores them as texts in the table `setting`.
+- The window gets them as `Preferences` (get, set) and applies a change at once. Unreadable or newer entries fall back to the default and are not overwritten until the user changes them.
+- A later phase adds its fields, its entry in the service and its lines in `melofy-ui/src/preferences.rs`.
+
+## Window
+
+- **Places:** every page is a `Visit` (page, filter, scroll position, cursor, opened album). *Back* returns to the last one (`visits.rs`).
+- **Rows and tiles** share one arithmetic (`geometry.rs`); only what can be seen exists as an element.
+- **Component sheet:** `melofy-window.exe --sheet controls`. It uses the same components as the product; the designs of later versions are in `ui/designs.slint` and are never opened by `melofy.exe`.
