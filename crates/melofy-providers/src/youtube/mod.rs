@@ -116,6 +116,14 @@ impl YouTubeMusic {
         Ok(Suggestions { words: read::suggestions(&answer), items: read::items(&answer) })
     }
 
+    /// The text that YouTube Music shows for a song, without times, and who wrote it down.
+    pub fn lyrics(&self, song: &ItemId) -> Result<Option<(String, String)>, ProviderError> {
+        let ("song", video) = part(song.as_str())? else { return Err(ProviderError::NotFound) };
+        let about = self.api.call("next", json!({ "videoId": video }))?;
+        let Some(page) = read::lyrics_page(&about).filter(|page| is_plain(page)) else { return Ok(None) };
+        Ok(read::lyrics(&self.browse(page)?))
+    }
+
     /// Leaves YouTube's player alone for ten minutes, for when a file server has kept something back.
     pub fn pause(&self) {
         self.rest.begin();

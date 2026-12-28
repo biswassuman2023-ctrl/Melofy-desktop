@@ -86,6 +86,9 @@ pub const BANDS: usize = 10;
 pub const BAND_RANGE: f32 = 12.0;
 pub const SPEEDS: std::ops::RangeInclusive<f32> = 0.5..=2.0;
 pub const BLENDS: std::ops::RangeInclusive<f32> = 1.0..=12.0;
+/// Size of the lyrics, and seconds by which they can come later or earlier.
+pub const LYRIC_SIZES: std::ops::RangeInclusive<f32> = 0.8..=1.25;
+pub const LYRIC_SHIFTS: std::ops::RangeInclusive<f32> = -15.0..=15.0;
 /// Size of everything in the window.
 pub const ZOOMS: std::ops::RangeInclusive<f32> = 0.8..=1.5;
 
@@ -127,6 +130,15 @@ pub struct Settings {
     pub resume: bool,
     pub hide_explicit: bool,
 
+    /// Looks on the internet for lyrics that the files do not have.
+    pub online_lyrics: bool,
+    /// 1.0 is the usual size.
+    pub lyric_size: f32,
+    /// Seconds by which all lyrics come later.
+    pub lyric_shift: f32,
+    /// The same in milliseconds for single songs, with their lasting names. The newest is last.
+    pub lyric_shifts: Vec<(String, i32)>,
+
     /// Closing the window leaves the music playing.
     pub tray: bool,
     /// Starts with Windows.
@@ -162,6 +174,10 @@ impl Default for Settings {
             autoplay: true,
             resume: true,
             hide_explicit: false,
+            online_lyrics: true,
+            lyric_size: 1.0,
+            lyric_shift: 0.0,
+            lyric_shifts: Vec::new(),
             tray: false,
             autostart: false,
             start_page: StartPage::default(),

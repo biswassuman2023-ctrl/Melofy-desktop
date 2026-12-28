@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use melofy_api::{AlbumId, ArtistId, Library, Lyrics, PlaylistId, SongId, Sort};
+use melofy_api::{AlbumId, ArtistId, Library, Lyrics, PlaylistId, Problem, SongId, Sort};
 use slint::{Rgb8Pixel, SharedPixelBuffer};
 
 use crate::art::{self, Art, Picture};
@@ -110,12 +110,28 @@ pub struct Found {
 }
 
 pub enum Done {
-    Song { album: AlbumId, small: Option<Picture>, backdrop: SharedPixelBuffer<Rgb8Pixel> },
-    Cover { art: Art, use_for: CoverUse, picture: Option<Picture> },
+    Song {
+        album: AlbumId,
+        small: Option<Picture>,
+        backdrop: SharedPixelBuffer<Rgb8Pixel>,
+    },
+    Cover {
+        art: Art,
+        use_for: CoverUse,
+        picture: Option<Picture>,
+    },
     Card(AlbumId, Vec<u8>),
-    Lyrics(SongId, Option<Arc<Lyrics>>),
-    List { serial: u64, ids: Ids },
-    Found { serial: u64, query: String, found: Found },
+    /// `Err` if nobody could be asked.
+    Lyrics(SongId, Result<Option<Arc<Lyrics>>, Problem>),
+    List {
+        serial: u64,
+        ids: Ids,
+    },
+    Found {
+        serial: u64,
+        query: String,
+        found: Found,
+    },
 }
 
 pub fn list(library: &dyn Library, kind: ListKind, filter: &str, sort: Sort) -> Ids {
@@ -127,9 +143,11 @@ pub fn list(library: &dyn Library, kind: ListKind, filter: &str, sort: Sort) -> 
     }
 }
 
-/// Covers have a thread of their own: an online one may take its time, and the search must not wait.
+/// Covers and lyrics have threads of their own: online ones may take their time, and the search must
+/// not wait.
 pub struct Workers {
     covers: Sender<Job>,
+    lyrics: Sender<Job>,
     others: Sender<Job>,
 }
 
@@ -142,14 +160,18 @@ impl Workers {
             std::thread::Builder::new().name(name.into()).spawn(move || work(&*library, &jobs, &deliver))?;
             std::io::Result::Ok(sender)
         };
-        Ok(Self { covers: thread("melofy-ui-covers")?, others: thread("melofy-ui-work")? })
+        Ok(Self {
+            covers: thread("melofy-ui-covers")?,
+            lyrics: thread("melofy-ui-lyrics")?,
+            others: thread("melofy-ui-work")?,
+        })
     }
 
     pub fn send(&self, job: Job) {
-        let to = if matches!(job, Job::Song { .. } | Job::Cover { .. } | Job::Card(_)) {
-            &self.covers
-        } else {
-            &self.others
+        let to = match job {
+            Job::Song { .. } | Job::Cover { .. } | Job::Card(_) => &self.covers,
+            Job::Lyrics(_) => &self.lyrics,
+            Job::Find { .. } | Job::List { .. } => &self.others,
         };
         // Fails only if the thread is gone, and then nobody waits for the answer.
         let _ = to.send(job);
@@ -227,7 +249,14 @@ fn run(library: &dyn Library, job: &Job) -> Done {
         }
         Job::Lyrics(song) => {
             let lyrics = library.lyrics(*song).filter(|lyrics| !lyrics.lines.is_empty());
-            Done::Lyrics(*song, lyrics.map(|lyrics| Arc::new(crate::timeline::prepare(&lyrics))))
+            let problem = || library.online().and_then(|online| online.lyrics_problem(*song));
+            Done::Lyrics(
+                *song,
+                match lyrics {
+                    Some(lyrics) => Ok(Some(Arc::new(crate::timeline::prepare(&lyrics)))),
+                    None => problem().map_or(Ok(None), Err),
+                },
+            )
         }
         Job::Find { serial, query } => {
             Done::Found { serial: *serial, query: query.clone(), found: find(library, query) }

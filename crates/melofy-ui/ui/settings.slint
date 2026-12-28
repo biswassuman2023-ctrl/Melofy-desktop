@@ -183,7 +183,7 @@ export component SettingsPage inherits Rectangle {
             y: root.tabs-y;
             x: 0;
             width: root.w;
-            columns: self.width < 700px ? 4 : 8;
+            columns: self.width < 440px ? 3 : self.width < 740px ? 5 : 9;
             label: "Parts of the settings";
             options: Ui.setting-groups;
             chosen: Ui.setting-group;

@@ -43,7 +43,7 @@ Arrows mean "depends on". `engine`, `platform`, `net`, `provider-api` and `api` 
 | Thread | Work | Rule |
 |---|---|---|
 | Main | Window | Never waits for disk or network |
-| `melofy-ui-work` | Search, covers, lyrics for the window | |
+| `melofy-ui-work`, `melofy-ui-covers`, `melofy-ui-lyrics` | Search, covers and lyrics for the window. Lyrics can wait for the internet, so they hold up nothing else | |
 | `melofy-ui-tiles` | Covers of the grid, newest wish first; 32 MB are kept | |
 | `melofy-clock` | Gives the rhythm of the display while lyrics move | Asleep otherwise |
 | `melofy-session` | Queue and playback state | Short tasks only |

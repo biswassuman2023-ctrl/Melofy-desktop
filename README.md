@@ -6,7 +6,7 @@ A light, polished Windows player for online music and for the music on this comp
 
 *The running program with invented albums. More pictures: [tests/pictures](tests/pictures).*
 
-**State:** in development, not released. Melofy searches and plays YouTube Music without an account, within [clear limits](docs/STREAMING.md). It also reads music folders and plays MP3, AAC and ALAC (M4A), FLAC, WAV, Ogg Vorbis and Opus. It has crossfade, an equaliser, equal loudness, speed, a sleep timer, media keys and a tray icon. What comes next is in the [roadmap](docs/ROADMAP.md); what is missing is in [known issues](docs/KNOWN_ISSUES.md).
+**State:** in development, not released. Melofy searches and plays YouTube Music without an account, within [clear limits](docs/STREAMING.md). It also reads music folders and plays MP3, AAC and ALAC (M4A), FLAC, WAV, Ogg Vorbis and Opus. It shows lyrics that go along with the song, [from the internet or from your files](docs/LYRICS.md). It has crossfade, an equaliser, equal loudness, speed, a sleep timer, media keys and a tray icon. What comes next is in the [roadmap](docs/ROADMAP.md); what is missing is in [known issues](docs/KNOWN_ISSUES.md).
 
 ## Build and run
 

@@ -208,7 +208,7 @@ export component FullPlayer inherits Rectangle {
     in-out property <bool> volume-open;
     // Fades in while the cover grows out of the bar.
     in property <float> open;
-    property <bool> words: Ui.lyric-timing > 0;
+    property <bool> words: Ui.lyric-room;
     property <bool> tall: root.width < 900px;
     // Cover small in a corner, to leave the room to the words.
     property <bool> corner: root.tall && root.words;
@@ -257,13 +257,13 @@ export component FullPlayer inherits Rectangle {
     TimerButton { x: root.under-x; y: root.under-y + 59px; visible: root.under-w > 380px; }
     VolumeButton { x: root.under-x + root.under-w - 38px; y: root.under-y + 59px; side: 20px; visible: root.under-w > 380px; clicked => { root.volume-open = !root.volume-open; } }
     // Only one place at a time shows the words, so that their lines are measured there.
-    if root.words && Ui.full: LyricsView {
+    if root.words && Ui.lyric-timing > 0 && Ui.full: LyricsView {
         property <length> from: root.corner ? root.pad : max(root.width * 0.5, root.left-x + root.left-w + 56px);
         x: self.from;
         y: root.corner ? 170px : 56px;
         width: root.width - self.from - root.pad;
         height: root.corner ? root.height - 170px - 160px : root.height - 56px;
-        size: root.corner ? 24px : clamp(root.width * 0.0265, 28px, 44px);
+        usual: root.corner ? 24px : clamp(root.width * 0.0265, 28px, 44px);
     }
 }
 

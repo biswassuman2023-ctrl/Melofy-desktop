@@ -27,12 +27,12 @@ const MAX_OFFSET: i64 = 600_000;
 const OPEN_WORD: i64 = 1_000;
 const OPEN_LINE: i64 = 5_000;
 
-struct RawLine {
+pub(crate) struct RawLine {
     /// Milliseconds.
-    start: i64,
+    pub start: i64,
     /// Text pieces, each from its time to the next one.
-    pieces: Vec<(i64, String)>,
-    timed_words: bool,
+    pub pieces: Vec<(i64, String)>,
+    pub timed_words: bool,
 }
 
 /// `None` if there is nothing to show or the file is too large to be lyrics.
@@ -40,7 +40,8 @@ pub fn parse(bytes: &[u8]) -> Option<Lyrics> {
     if bytes.len() > MAX_BYTES {
         return None;
     }
-    let text = String::from_utf8_lossy(bytes);
+    // Files of Windows end a line with two signs, which must not count as an empty line between.
+    let text = String::from_utf8_lossy(bytes).replace("\r\n", "\n");
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
 
     let mut offset = 0;
@@ -83,11 +84,11 @@ fn plain_text(lines: &[&str]) -> Option<Lyrics> {
         text: clean(line),
         words: Vec::new(),
     });
-    Some(Lyrics { timing: Timing::None, lines: lines.collect() })
+    Some(Lyrics { timing: Timing::None, lines: lines.collect(), source: String::new() })
 }
 
 /// Sorts, applies the offset and gives every line and word an end.
-fn finish(mut raw: Vec<RawLine>, offset: i64) -> Option<Lyrics> {
+pub(crate) fn finish(mut raw: Vec<RawLine>, offset: i64) -> Option<Lyrics> {
     raw.sort_by_key(|line| line.start);
     let mut timing = Timing::Line;
     let mut lines = Vec::with_capacity(raw.len());
@@ -114,7 +115,7 @@ fn finish(mut raw: Vec<RawLine>, offset: i64) -> Option<Lyrics> {
         let text = words.iter().map(|w| w.text.as_str()).collect();
         lines.push(LyricLine { start: time(start), end: time(end), text, words });
     }
-    (!lines.is_empty()).then_some(Lyrics { timing, lines })
+    (!lines.is_empty()).then_some(Lyrics { timing, lines, source: String::new() })
 }
 
 /// Start, end and text of each word. Times never run backwards and stay inside the line.
@@ -216,6 +217,6 @@ fn tag(line: &str) -> Option<(&str, &str)> {
     (known || key == "#").then_some((key, value))
 }
 
-fn clean(line: &str) -> String {
+pub(crate) fn clean(line: &str) -> String {
     line.chars().filter(|c| !c.is_control()).take(MAX_LINE_CHARS).collect()
 }

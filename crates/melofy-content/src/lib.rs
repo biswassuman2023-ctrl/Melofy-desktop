@@ -3,6 +3,7 @@
 
 pub mod color;
 pub mod lyrics;
+pub mod lyricsfile;
 pub mod names;
 pub mod tags;
 pub mod text;

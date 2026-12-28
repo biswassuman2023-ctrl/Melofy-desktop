@@ -91,13 +91,13 @@ export component SidePanel inherits Rectangle {
         y: 68px;
         width: root.width - 48px;
         height: root.height - 69px;
-        size: 23px;
+        usual: 23px;
     }
     if Ui.lyrics-open && Ui.lyric-timing == 0: Text {
         x: 26px;
         y: 84px;
         width: root.width - 52px;
-        text: Ui.has-song ? "There are no lyrics for this song." : "The words appear here while a song plays.";
+        text: Ui.lyric-note;
         wrap: word-wrap;
         font-size: Tokens.body;
         color: Tokens.room.muted;

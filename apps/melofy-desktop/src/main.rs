@@ -87,6 +87,7 @@ fn run() -> melofy_ui::Result<()> {
     let last = settings.get();
     let usual = if last.keep_volume { last.volume } else { last.start_volume };
     lists.manage(LibraryCommand::HideExplicit(last.hide_explicit));
+    lists.manage(LibraryCommand::OnlineLyrics(last.online_lyrics));
     session.send(Command::Configure(Box::new(last)));
     session.send(Command::SetVolume(start.volume.unwrap_or(usual)));
     session.remember(library.clone());

@@ -89,6 +89,7 @@ impl App {
         ui.set_lyrics_open(side == Side::Lyrics);
         ui.set_queue_open(side == Side::Queue);
         self.show_queue(true);
+        self.retry_lyrics();
         self.lyrics_tick();
         self.keep_time();
     }

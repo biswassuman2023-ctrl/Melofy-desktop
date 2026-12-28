@@ -105,6 +105,12 @@ What was decided during the work, and why. The 18 basic decisions about language
 - **Pictures are compared on the development computer,** not on GitHub, whose machines have no graphics card.
 - **Actions instead of questions:** what can be undone happens at once, and a message offers to take it back.
 
+## Lyrics from the internet (Phase 5)
+- **Only LRCLIB, although Aeri uses many services.** It is open to every program, needs no key, and had lyrics for all songs we tried. Not used: the server of Aeri, which is private; Better Lyrics, which asks for a check against robots; NetEase, which is not open to other programs; Unison, whose licence excludes programs that are sold and are not open source, and which had nothing that LRCLIB lacked in eleven songs.
+- **Another length is another recording.** Times are taken only from an entry whose length differs by 3 seconds at most. Otherwise the text is shown without times: right words at a wrong moment are worse than none.
+- **An own small reader for Lyricsfile,** the form of LRCLIB with word times. It understands the plain YAML that programs write and gives up on anything else; then the times of the lines are used. A complete YAML library would be larger than everything else about lyrics.
+- **Aeri's lyrics code was read** for its services and its order of asking. No code was copied; the remark about Aeri under "Sources" applies here as well.
+
 ## Known faults of others
 - `flacenc` 0.5.1 writes a wrong smallest block size into the FLAC header. The lab corrects it in our test files.
 - Windows' AAC and ALAC encoder states no padding. Songs encoded with it keep 5 to 51 ms of silence at the end, in every player that has only the file to go by.

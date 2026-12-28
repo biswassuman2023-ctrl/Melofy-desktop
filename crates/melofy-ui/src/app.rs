@@ -86,6 +86,7 @@ pub enum Undo {
 pub struct Timers {
     pub progress: Timer,
     pub lyrics: Timer,
+    pub looking: Timer,
     pub clock: Timer,
     pub art: Timer,
     pub art_sides: Timer,

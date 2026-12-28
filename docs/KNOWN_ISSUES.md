@@ -17,7 +17,8 @@
 | **YouTube gives some visits only the first minute of every song:** 6 of 16 on 28 December 2026. Melofy stops and says so. It does not get around this, see [STREAMING.md](STREAMING.md#when-youtube-refuses) | stays |
 | YouTube Music works through an undocumented interface that can change on any day, and its terms do not allow it | stays |
 | Some songs need an account or are blocked. They are passed over with a message | new 4 |
-| Online songs have no lyrics | new 5 |
+| Lyrics have no translation: no open service offers one | new 5 |
+| Lyrics are looked up again after a restart; they are kept in memory only, for the last 16 songs | new 5 |
 | YouTube Music: podcasts, moods and "show all" of an artist are left out | new 3 |
 | New files are found at the start or with "Look for new songs" | 3 |
 | A renamed or moved file counts as a new song | 3 |

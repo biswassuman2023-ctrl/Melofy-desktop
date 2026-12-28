@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use melofy_api::{Command, Lyrics, PositionRef, SongId, Timing};
+use melofy_api::{Command, LYRIC_SHIFTS, Lyrics, PlayState, PositionRef, Problem, SongId, Timing};
 use slint::{ComponentHandle, Model, TimerMode, VecModel};
 
 use crate::app::App;
@@ -17,6 +17,10 @@ use crate::{LyricLine, LyricWord, Ui, text};
 const GAP: f32 = 22.0;
 /// The current line stands a little above the middle, because more follows than came before.
 const ANCHOR: f32 = 0.34;
+/// One press on "earlier" or "later", in milliseconds. Less is hard to hear.
+const SHIFT: i32 = 200;
+/// Files answer within this time, and a word about waiting would only flash.
+const PATIENCE: Duration = Duration::from_millis(400);
 
 #[derive(Default)]
 pub struct LyricState {
@@ -34,6 +38,25 @@ pub struct LyricState {
     look: Seldom,
     /// When the current line last changed.
     changed: Option<Instant>,
+    /// Milliseconds by which these lyrics come later than written.
+    shift: i64,
+    /// Nobody has looked for them yet, because the song neither plays nor are lyrics in view.
+    open: bool,
+    /// The last look for them failed.
+    failed: bool,
+}
+
+/// The place in the written lyrics that belongs to a place in the song.
+fn written(heard: Duration, shift: i64) -> Duration {
+    let by = Duration::from_millis(shift.unsigned_abs());
+    if shift < 0 { heard + by } else { heard.saturating_sub(by) }
+}
+
+fn shift_text(ms: i32) -> String {
+    match ms {
+        0 => "On time".into(),
+        _ => format!("{}{:.1} s", if ms < 0 { "−" } else { "+" }, ms.unsigned_abs() as f32 / 1000.0),
+    }
 }
 
 impl LyricState {
@@ -114,9 +137,12 @@ impl App {
         });
         ui.on_lyric_viewport(move |width, height| viewport((width, height)));
         ui.on_lyric_jump(self.on(|app, index: i32| {
-            let start = app.lyrics.borrow().lyrics.as_ref().and_then(|l| Some(l.lines.get(index as usize)?.start));
+            let state = app.lyrics.borrow();
+            let start = state.lyrics.as_ref().and_then(|l| Some(l.lines.get(index as usize)?.start));
+            let shift = state.shift;
+            drop(state);
             if let Some(start) = start {
-                app.send(Command::SeekTo(start));
+                app.send(Command::SeekTo(written(start, -shift)));
                 app.follow_lyrics();
             }
         }));
@@ -130,6 +156,44 @@ impl App {
         }));
         let follow = self.on(|app, ()| app.follow_lyrics());
         ui.on_lyric_follow(move || follow(()));
+        ui.on_lyric_shifted(self.on(|app, steps: i32| app.shift_lyrics(steps)));
+    }
+
+    /// The name under which the time of this song's lyrics is kept. Lists differ in what else they
+    /// say about a song, so only the first part counts.
+    fn shift_name(&self) -> Option<String> {
+        let name = self.library.lasting_name(self.lyrics.borrow().song?)?;
+        name.split('\t').next().map(String::from)
+    }
+
+    fn song_shift(&self) -> i32 {
+        let Some(name) = self.shift_name() else { return 0 };
+        self.settings.borrow().lyric_shifts.iter().find(|(known, _)| *known == name).map_or(0, |(_, ms)| *ms)
+    }
+
+    fn shift_lyrics(self: &Rc<Self>, steps: i32) {
+        let Some(name) = self.shift_name() else { return };
+        let most = (LYRIC_SHIFTS.end() * 1000.0) as i32;
+        let ms = (self.song_shift() + steps * SHIFT).clamp(-most, most);
+        self.change(|s| {
+            s.lyric_shifts.retain(|(known, _)| *known != name);
+            if ms != 0 {
+                s.lyric_shifts.push((name, ms));
+            }
+        });
+    }
+
+    /// The settings of the lyrics have changed, or another song has come.
+    pub fn show_lyric_settings(self: &Rc<Self>) {
+        let own = self.song_shift();
+        let (all, size) = (self.settings.borrow().lyric_shift, self.settings.borrow().lyric_size);
+        let ui = self.ui();
+        ui.set_lyric_shift(shift_text(own).into());
+        ui.set_lyric_scale(size);
+        let shift = i64::from(own) + (all * 1000.0).round() as i64;
+        if std::mem::replace(&mut self.lyrics.borrow_mut().shift, shift) != shift {
+            self.lyrics_tick();
+        }
     }
 
     fn follow_lyrics(self: &Rc<Self>) {
@@ -160,16 +224,69 @@ impl App {
             }
             state.song = song;
         }
-        match song {
-            Some(song) => self.work(Job::Lyrics(song)),
-            None => self.show_lyrics(None),
-        }
+        self.look_for_lyrics();
     }
 
-    pub fn lyrics_arrived(self: &Rc<Self>, song: SongId, lyrics: Option<Arc<Lyrics>>) {
-        if self.lyrics.borrow().song == Some(song) {
-            self.show_lyrics(lyrics);
+    /// Asks again, for example after a failure.
+    pub fn look_for_lyrics(self: &Rc<Self>) {
+        self.timers.looking.stop();
+        self.lyrics.borrow_mut().failed = false;
+        // Those of the last song must not go on under this one.
+        self.show_lyrics(None);
+        self.show_lyric_settings();
+        let ui = self.ui();
+        if self.lyrics.borrow().song.is_none() {
+            ui.set_lyric_room(false);
+            ui.set_lyric_note("The words appear here while a song plays.".into());
+            return;
         }
+        ui.set_lyric_note("".into());
+        self.lyrics.borrow_mut().open = true;
+        self.ask_for_lyrics();
+    }
+
+    /// The song of last time is there from the start, but looking for its lyrics can mean a
+    /// connection and the memory for it. So this waits until the song plays or somebody looks.
+    pub fn ask_for_lyrics(self: &Rc<Self>) {
+        let plays = matches!(self.snapshot.borrow().state, PlayState::Playing | PlayState::Buffering);
+        let mut state = self.lyrics.borrow_mut();
+        let Some(song) = state.song.filter(|_| state.open && (plays || self.lyrics_shown())) else { return };
+        state.open = false;
+        drop(state);
+        self.work(Job::Lyrics(song));
+        let still = self.on(|app, ()| app.ui().set_lyric_note("Looking for the words…".into()));
+        self.timers.looking.start(TimerMode::SingleShot, PATIENCE, move || still(()));
+    }
+
+    pub fn lyrics_arrived(self: &Rc<Self>, song: SongId, found: Result<Option<Arc<Lyrics>>, Problem>) {
+        if self.lyrics.borrow().song != Some(song) {
+            return;
+        }
+        self.timers.looking.stop();
+        self.lyrics.borrow_mut().failed = found.is_err();
+        let note = match &found {
+            Err(Problem::Busy) => "The lyrics service wants a break. Open this panel again in a few minutes.",
+            Err(_) => "The lyrics could not be loaded. Open this panel again to try once more.",
+            Ok(_) if !self.settings.borrow().online_lyrics && self.library.online().is_some() => {
+                "There are no lyrics for this song. Looking for them on the internet is off in the settings."
+            }
+            Ok(_) => "There are no lyrics for this song.",
+        };
+        let ui = self.ui();
+        ui.set_lyric_note(note.into());
+        let lyrics = found.ok().flatten();
+        // Until now the full player has kept the arrangement of the last song.
+        ui.set_lyric_room(lyrics.is_some());
+        self.show_lyrics(lyrics);
+    }
+
+    /// The lyrics have come into view.
+    pub fn retry_lyrics(self: &Rc<Self>) {
+        let failed = self.lyrics.borrow().failed;
+        if failed && self.lyrics_shown() {
+            self.look_for_lyrics();
+        }
+        self.ask_for_lyrics();
     }
 
     fn show_lyrics(self: &Rc<Self>, lyrics: Option<Arc<Lyrics>>) {
@@ -179,6 +296,8 @@ impl App {
             Timing::Line => 2,
             Timing::Word => 3,
         });
+        let source = lyrics.as_ref().map_or("", |lyrics| lyrics.source.as_str());
+        ui.set_lyric_credit(if source.is_empty() { "".into() } else { slint::format!("Lyrics from {source}") });
         let mut state = self.lyrics.borrow_mut();
         let lines: Vec<LyricLine> = lyrics
             .iter()
@@ -214,7 +333,7 @@ impl App {
             return;
         }
         let position: PositionRef = self.snapshot.borrow().position;
-        let now = position.now();
+        let now = written(position.now(), self.lyrics.borrow().shift);
         let (new, line_changed, moved) = {
             let mut state = self.lyrics.borrow_mut();
             let Some(lyrics) = state.lyrics.clone().filter(|l| l.timing != Timing::None) else { return };
@@ -327,5 +446,20 @@ impl App {
         if self.lyrics.borrow().due.part.is_some() {
             self.lyrics_tick();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shift_moves_the_lyrics_and_a_jump_moves_back() {
+        let at = Duration::from_millis;
+        assert_eq!(written(at(5000), 400), at(4600));
+        assert_eq!(written(at(5000), -400), at(5400));
+        assert_eq!(written(at(100), 400), at(0));
+        assert_eq!(written(written(at(5000), 400), -400), at(5000));
+        assert_eq!([0, 200, -1400].map(shift_text), ["On time", "+0.2 s", "−1.4 s"]);
     }
 }

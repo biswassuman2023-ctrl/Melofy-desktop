@@ -239,12 +239,32 @@ fn online_steps(folder: PathBuf) -> VecDeque<Step> {
     {
         all.push(with(CONTROL, "k"));
         all.extend(text.chars().map(|c| with(&[], c.to_string())));
-        all.extend([until("the search finds online songs", results), picture(name), key(Key::Return)]);
+        all.extend([until("the search finds online songs", results), picture(name)]);
+        // For this one the service names an album first, which Enter would open.
+        all.push(if name == "7-search.png" {
+            Step::Do(|app| {
+                let song = slint::Model::iter(&app.ui().get_found()).position(|line| line.kind == 4);
+                app.found_pick(song.map_or(-1, |at| at as i32), false);
+            })
+        } else {
+            key(Key::Return)
+        });
         all.extend([
-            until("Enter plays the first one", started),
+            until("the chosen song plays", |app| {
+                app.snapshot.borrow().position.now() < Duration::from_secs(20) && playing(app)
+            }),
             until("a mix follows it", |app| app.queue.borrow().upcoming.len() >= 10),
             until("its cover arrives", |app| app.ui().get_small_cover().size().width > 0),
             until("sound runs", |app| app.snapshot.borrow().position.now() > Duration::from_secs(2)),
+            Step::Do(|app| app.show_side(Side::Lyrics)),
+            until("its lyrics arrive, with times", |app| app.ui().get_lyric_timing() >= 2),
+            Step::Do(|app| app.send(Command::SeekTo(Duration::from_secs(70)))),
+            until("and go along with the song", |app| app.ui().get_lyric_current() > 0),
+            picture(match name {
+                "3-search.png" => "4-lyrics.png",
+                "5-search.png" => "6-lyrics.png",
+                _ => "7a-lyrics.png",
+            }),
         ]);
     }
     all.extend([

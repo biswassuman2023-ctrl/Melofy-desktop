@@ -260,6 +260,26 @@ fn picture(value: &Value) -> Option<ItemId> {
     Some(ItemId::new(format!("cover:{}", largest["url"].as_str()?)))
 }
 
+/// Where the lyrics of a playing song stand, if it has any.
+pub fn lyrics_page(about: &Value) -> Option<&str> {
+    let mut page = None;
+    visit(about, &["tabRenderer"], &mut |_, tab| {
+        let id = tab["endpoint"]["browseEndpoint"]["browseId"].as_str();
+        page = page.or(id.filter(|id| id.starts_with("MPLY")));
+    });
+    page
+}
+
+/// The lines, and "YouTube Music, Musixmatch" for the line below them.
+pub fn lyrics(page: &Value) -> Option<(String, String)> {
+    let shelf = first(page, "musicDescriptionShelfRenderer")?;
+    let lines: String =
+        shelf["description"]["runs"].as_array()?.iter().filter_map(|run| run["text"].as_str()).collect();
+    let by = text(&shelf["footer"]).map(|footer| footer.trim_start_matches("Source: ").to_owned());
+    let source = by.map_or("YouTube Music".into(), |by| format!("YouTube Music, {by}"));
+    (!lines.trim().is_empty()).then_some((lines, source))
+}
+
 fn text(value: &Value) -> Option<String> {
     let runs = value["runs"].as_array()?;
     clean(&runs.iter().filter_map(|run| run["text"].as_str()).collect::<String>())

@@ -101,6 +101,7 @@ impl App {
             self.lyrics_for_song();
             self.mark_playing();
         }
+        self.ask_for_lyrics();
         if let Some(notice) = &new.notice
             && notice.serial != self.notice_seen.replace(notice.serial)
         {

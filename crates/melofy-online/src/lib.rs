@@ -6,6 +6,7 @@
 
 mod known;
 mod load;
+mod lyrics;
 
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::PathBuf;
@@ -23,22 +24,51 @@ use melofy_providers::youtube::Filter;
 
 use known::Content;
 use load::Shared;
+pub use lyrics::Lrclib;
+use lyrics::Remembered;
 
 pub struct OnlineLibrary {
     local: Arc<dyn Library>,
     client: HttpClient,
     shared: Arc<Shared>,
+    lrclib: Lrclib,
+    lyrics: Remembered,
 }
 
 impl OnlineLibrary {
     /// Does not connect.
     pub fn new(local: Arc<dyn Library>, client: HttpClient) -> io::Result<Self> {
         let music = YouTubeMusic::new(client.clone());
-        Self::with(local, client, music)
+        let lrclib = Lrclib::new(client.clone());
+        Self::with(local, client, music, lrclib)
     }
 
-    pub fn with(local: Arc<dyn Library>, client: HttpClient, music: YouTubeMusic) -> io::Result<Self> {
-        Ok(Self { local, client, shared: Shared::start(music)? })
+    pub fn with(local: Arc<dyn Library>, client: HttpClient, music: YouTubeMusic, lrclib: Lrclib) -> io::Result<Self> {
+        Ok(Self { local, client, shared: Shared::start(music)?, lrclib, lyrics: Remembered::default() })
+    }
+
+    /// Lyrics with times first, then the plain text that YouTube Music itself shows.
+    fn look_for_lyrics(&self, id: SongId) -> Result<Option<Lyrics>, Problem> {
+        let Some(mut song) = self.song(id) else { return Ok(None) };
+        let item = id.is_online().then(|| self.shared.known().song_item(id)).flatten();
+        // Shelves of the front page name no length, and without it nothing tells two recordings apart.
+        if song.length.is_zero()
+            && let Some(item) = &item
+            && let Some(Ok(found)) = self.shared.music.look_up(std::slice::from_ref(item)).into_iter().next()
+        {
+            song.length = found.duration.unwrap_or_default();
+            self.shared.known().song_number(found);
+        }
+        let found = self.lrclib.find(&song.title, &song.artist, song.length);
+        if let (Ok(None) | Err(_), Some(item)) = (&found, &item) {
+            let text = self.shared.music.lyrics(item);
+            if let Ok(Some((text, source))) = text
+                && let Some(lyrics) = melofy_content::lyrics::parse(text.as_bytes())
+            {
+                return Ok(Some(Lyrics { source, ..lyrics }));
+            }
+        }
+        found
     }
 
     /// Finds the audio of local and online songs. The service is asked on the thread of the song.
@@ -218,7 +248,9 @@ impl Library for OnlineLibrary {
     }
 
     fn lyrics(&self, id: SongId) -> Option<Arc<Lyrics>> {
-        if id.is_online() { None } else { self.local.lyrics(id) }
+        // What the user has beside the song counts more than what others wrote.
+        let own = if id.is_online() { None } else { self.local.lyrics(id) };
+        own.or_else(|| self.lyrics.of(id, || self.look_for_lyrics(id)))
     }
 
     fn file(&self, id: SongId) -> Option<PathBuf> {
@@ -250,6 +282,7 @@ impl Library for OnlineLibrary {
                     self.shared.changed();
                 }
             }
+            LibraryCommand::OnlineLyrics(on) => self.lyrics.on.store(on, Ordering::Release),
             command => self.local.manage(command),
         }
     }
@@ -308,5 +341,9 @@ impl Online for OnlineLibrary {
 
     fn problem(&self, song: SongId) -> Option<Problem> {
         self.shared.known().problem(song)
+    }
+
+    fn lyrics_problem(&self, song: SongId) -> Option<Problem> {
+        self.lyrics.problem(song)
     }
 }

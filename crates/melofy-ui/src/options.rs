@@ -50,13 +50,15 @@ pub enum Scene {
     Playback,
     Sound,
     Equaliser,
+    /// The settings of the lyrics.
+    Words,
     Outside,
     Keyboard,
     Timer,
 }
 
 impl Scene {
-    pub const ALL: [(&'static str, Scene); 38] = [
+    pub const ALL: [(&'static str, Scene); 39] = [
         ("albums", Scene::Albums),
         ("album-open", Scene::AlbumOpen),
         ("home", Scene::Home),
@@ -92,6 +94,7 @@ impl Scene {
         ("playback", Scene::Playback),
         ("sound", Scene::Sound),
         ("equaliser", Scene::Equaliser),
+        ("words", Scene::Words),
         ("outside", Scene::Outside),
         ("keyboard", Scene::Keyboard),
         ("timer", Scene::Timer),
@@ -178,7 +181,7 @@ impl Options {
                            playlist queue menu sort settings about search filtered undo
                            scanning away names strip lyrics lyrics-side lyrics-line
                            lyrics-long lyrics-scripts lyrics-none compact large empty
-                           playback sound equaliser outside keyboard timer
+                           playback words sound equaliser outside keyboard timer
   --menu left|floating     instead of the settings
   --appearance light|dark  instead of the settings
   --reduced-motion on|off  instead of the settings

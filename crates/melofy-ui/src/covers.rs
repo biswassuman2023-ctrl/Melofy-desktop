@@ -83,6 +83,7 @@ impl App {
         }
         let done = self.on(|app, ()| app.drop_large());
         self.timers.morph.start(TimerMode::SingleShot, Duration::from_millis(400), move || done(()));
+        self.retry_lyrics();
         self.lyrics_tick();
         self.keep_time();
         self.frame_regions();

@@ -112,6 +112,7 @@ pub trait Library: Send + Sync {
     fn artist_albums(&self, id: ArtistId) -> Arc<[AlbumId]>;
     /// Takes some milliseconds: call it from a worker, not from the interface thread.
     fn cover(&self, id: AlbumId, side: u32) -> Option<Cover>;
+    /// Can ask a service on the internet: call it from a worker that may wait for seconds.
     fn lyrics(&self, id: SongId) -> Option<Arc<Lyrics>>;
     /// Where the song can be read, for the entries that are playable.
     fn file(&self, id: SongId) -> Option<PathBuf>;
@@ -147,6 +148,8 @@ pub enum LibraryCommand {
     Rescan,
     /// Leaves songs with explicit words out of every online list.
     HideExplicit(bool),
+    /// Looks on the internet for lyrics that the files do not have. Off until this is said.
+    OnlineLyrics(bool),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -174,18 +177,21 @@ pub struct ScanProgress {
 
 // ---- Lyrics ----------------------------------------------------------------------------------
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Timing {
     /// Text without times.
+    #[default]
     None,
     Line,
     Word,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Lyrics {
     pub timing: Timing,
     pub lines: Vec<LyricLine>,
+    /// The service they come from, for the line below them. Empty for the user's own files.
+    pub source: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]

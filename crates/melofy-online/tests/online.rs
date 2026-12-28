@@ -13,7 +13,7 @@ use melofy_core::Session;
 use melofy_demo::DemoLibrary;
 use melofy_engine::{Config, MemoryOutput, MemoryProbe};
 use melofy_net::HttpClient;
-use melofy_online::OnlineLibrary;
+use melofy_online::{Lrclib, OnlineLibrary};
 use melofy_providers::YouTubeMusic;
 use serde_json::{Value, json};
 
@@ -60,6 +60,17 @@ fn answer(method: &str, document: &Value, address: &str, count: usize) -> Value 
         ("browse", "MPREblue") => rows(&["one", "blue", "two"]),
         ("browse", "MPREpart") => rows(&["part", "one", "two"]),
         ("browse", "MPREbot") => rows(&["bot", "one", "two"]),
+        ("next", "timed" | "untimed" | "unknown") => {
+            let tab = |id: &str| json!({ "tabRenderer": { "endpoint": { "browseEndpoint": { "browseId": id } } } });
+            let mut row = row(video);
+            row["musicResponsiveListItemRenderer"]["fixedColumns"] =
+                json!([{ "musicResponsiveListItemFixedColumnRenderer": { "text": { "runs": [{ "text": "3:20" }] } } }]);
+            let page = if video == "untimed" { "MPLYuntimed" } else { "FEother" };
+            json!({ "musicShelfRenderer": { "contents": [row] }, "tabs": [tab("UPnext"), tab(page)] })
+        }
+        ("browse", "MPLYuntimed") => json!({ "musicDescriptionShelfRenderer": {
+            "description": { "runs": [{ "text": "low tide\r\n\r\nhigh tide" }] },
+            "footer": { "runs": [{ "text": "Source: Somebody" }] } } }),
         // The mix takes its time; the song itself must not wait for it.
         ("next", "slow") => {
             thread::sleep(Duration::from_millis(300));
@@ -112,7 +123,19 @@ fn serve_one(mut stream: TcpStream, address: &str, asked: &Asked) -> Option<()> 
             *count += 1;
             *count
         };
-        let (head, body) = if let Some(video) = method.strip_prefix("/audio/") {
+        let (head, body) = if method == "/lrclib/search" {
+            let title = path.split("track_name=").nth(1)?.split('&').next()?;
+            let times = count(format!("lyrics {title}"));
+            let hits = if title == "timed" {
+                json!([{ "trackName": "Timed", "artistName": "Somebody", "duration": 201.0, "plainLyrics": "low tide",
+                    "syncedLyrics": "[00:01.00] low tide\n[00:03.00] high tide", "hasWordSync": false }])
+            } else {
+                json!([])
+            };
+            let busy = title == "unknown" && times == 1;
+            let head = if busy { "HTTP/1.1 503 X\r\nRetry-After: 0" } else { "HTTP/1.1 200 X" };
+            (head.to_owned(), hits.to_string().into_bytes())
+        } else if let Some(video) = method.strip_prefix("/audio/") {
             count(format!("audio {video}"));
             let long = video == "part";
             let far = range.is_some_and(|(from, _)| from > 2_000_000);
@@ -158,7 +181,9 @@ impl Bench {
         let client = HttpClient::new();
         let service = format!("{address}/v1");
         let music = YouTubeMusic::at(client.clone(), &service, &format!("{service}/player"));
-        let library = Arc::new(OnlineLibrary::with(Arc::new(DemoLibrary::new(None)), client, music).unwrap());
+        let lrclib = Lrclib::at(client.clone(), &format!("{address}/lrclib"));
+        let demo = Arc::new(DemoLibrary::new(None));
+        let library = Arc::new(OnlineLibrary::with(demo, client, music, lrclib).unwrap());
         let (output, probe) = MemoryOutput::new(RATE);
         let session =
             Session::with(library.clone(), library.resolve(), Box::new(output), Config::default(), 1.0).unwrap();
@@ -345,6 +370,35 @@ fn explicit_songs_can_be_hidden_and_come_back() {
 }
 
 #[test]
+fn lyrics_come_from_the_open_collection_first() {
+    let b = Bench::new();
+    let named = |name: &str| b.library.song_named(&format!("song:{name}\t{name}\tSomebody\t\t\t\t")).unwrap();
+    let timed = named("timed");
+    assert_eq!(b.library.lyrics(timed), None, "nobody has allowed it yet");
+    assert_eq!(b.count("lyrics timed"), 0);
+    b.library.manage(LibraryCommand::OnlineLyrics(true));
+    let lyrics = b.library.lyrics(timed).unwrap();
+    assert_eq!((lyrics.timing, lyrics.lines.len(), &*lyrics.source), (Timing::Line, 2, "LRCLIB"));
+    // The row named no length, so the service was asked for it once.
+    assert_eq!((b.library.song(timed).unwrap().length, b.count("next timed")), (Duration::from_secs(200), 1));
+    b.library.lyrics(timed).unwrap();
+    assert_eq!(b.count("lyrics timed"), 1, "remembered");
+
+    let lyrics = b.library.lyrics(named("untimed")).unwrap();
+    assert_eq!((lyrics.timing, &*lyrics.source), (Timing::None, "YouTube Music, Somebody"));
+    assert_eq!(lyrics.lines.iter().map(|line| &*line.text).collect::<Vec<_>>(), ["low tide", "", "high tide"]);
+
+    // Refused once, then nobody knows any.
+    let unknown = named("unknown");
+    assert_eq!((b.library.lyrics(unknown), b.library.lyrics_problem(unknown)), (None, Some(Problem::Busy)));
+    assert_eq!((b.library.lyrics(unknown), b.library.lyrics_problem(unknown)), (None, None));
+    // A local song has its own.
+    let local = b.library.songs("", Sort::Title);
+    let own = local.iter().find_map(|id| b.library.lyrics(*id)).unwrap();
+    assert!(own.source.is_empty());
+}
+
+#[test]
 fn an_online_song_is_known_again_after_a_restart() {
     let (first, second) = (Bench::new(), Bench::new());
     let list = first.album("MPREblue");
@@ -370,7 +424,8 @@ fn a_service_out_of_reach_says_so() {
     let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let service = format!("http://127.0.0.1:{port}/v1");
     let music = YouTubeMusic::at(client.clone(), &service, &service);
-    let library = OnlineLibrary::with(Arc::new(DemoLibrary::new(None)), client, music).unwrap();
+    let lrclib = Lrclib::at(client.clone(), &service);
+    let library = OnlineLibrary::with(Arc::new(DemoLibrary::new(None)), client, music, lrclib).unwrap();
     let home = library.home();
     let begin = Instant::now();
     library.lists(home);
@@ -378,4 +433,7 @@ fn a_service_out_of_reach_says_so() {
         thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(library.state(home), ListState::Failed(Problem::Offline));
+    library.manage(LibraryCommand::OnlineLyrics(true));
+    let song = library.song_named("song:x\tLow Tide\tAnn\t\t200\t\t").unwrap();
+    assert_eq!((library.lyrics(song), library.lyrics_problem(song)), (None, Some(Problem::Offline)));
 }

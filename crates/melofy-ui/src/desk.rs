@@ -186,6 +186,10 @@ impl App {
             self.library.manage(melofy_api::LibraryCommand::HideExplicit(new.hide_explicit));
             self.load_list(true);
         }
+        if old.online_lyrics != new.online_lyrics {
+            self.library.manage(melofy_api::LibraryCommand::OnlineLyrics(new.online_lyrics));
+            self.look_for_lyrics();
+        }
         if old.zoom != new.zoom {
             self.apply_zoom();
         }

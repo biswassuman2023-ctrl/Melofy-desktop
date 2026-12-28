@@ -69,7 +69,8 @@ Names are 600 heavy, headings 700. A title that does not fit becomes smaller in 
 - **Menu, floating:** a pill at the top with names. Library opens a panel below it. Settings, Appearance, Main menu changes the place.
 - **Page:** search field on top, then the parts of the library, then the list.
 - **Side panel:** lyrics or what plays next. From 1080 px of width on it stands beside the page and is remembered; below that it lies over the page and is closed at first.
-- **Settings:** eight parts as tabs, one of which is open. While something is searched, all parts are searched and show their names.
+- **Lyrics from the internet** have a quiet line below them: the source, and "−" and "+" for their timing. Lyrics from the user's own files have none. While they are looked for, nothing moves; words about waiting appear only after 0.4 s.
+- **Settings:** nine parts as tabs, one of which is open. While something is searched, all parts are searched and show their names.
 - **Player:** always at the foot. Its cover opens the full player with the lyrics.
 - Smallest window 480×560. Below 900 px the spaces are 10 instead of 16 and the rail is 58 wide; below 820 the player has two lines.
 - Rows: songs 56 high, artists 60. Covers at least 148 wide with 20 between them. Corners: panels 28, menus 22, rows 15, covers 12 % of their side, small ones 22 %.

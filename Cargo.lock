@@ -3028,6 +3028,7 @@ dependencies = [
  "melofy-provider-api",
  "melofy-providers",
  "serde_json",
+ "url",
 ]
 
 [[package]]

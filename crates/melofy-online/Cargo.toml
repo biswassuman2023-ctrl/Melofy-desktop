@@ -14,10 +14,11 @@ melofy-library = { path = "../melofy-library" }
 melofy-net = { path = "../melofy-net" }
 melofy-provider-api = { path = "../melofy-provider-api" }
 melofy-providers = { path = "../melofy-providers" }
+serde_json = "1.0.157"
+url = "2.5.9"
 
 [dev-dependencies]
 melofy-demo = { path = "../melofy-demo" }
-serde_json = "1"
 
 [lints]
 workspace = true

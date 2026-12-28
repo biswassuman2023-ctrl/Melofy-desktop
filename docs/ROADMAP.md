@@ -10,7 +10,7 @@ Melofy is a player for **online music and for the music on this computer**.
 | **2. Settings and playback** | **Built.** Playback, sound and equaliser, crossfade, sleep timer, media keys, tray, start with Windows, size of the window's contents |
 | **3. New interface** | **Built.** Light glass, chosen by the owner from pictures; main menu at the left or floating |
 | **4. Account and library** | Sign-in, liked songs, the user's playlists, history |
-| **5. Lyrics** | Synced lyrics from the internet, word by word, translation, size and timing |
+| **5. Lyrics (built)** | Lyrics from the internet with times, word by word where they exist, size and timing. Open: translation |
 | **6. Extras** | Chosen by the owner: Discord, Last.fm, listen together, Spotify transfer, statistics, smart shuffle |
 | **7. Windows and release** | Installer, updates, messages at a new song, final tests |
 
@@ -49,6 +49,15 @@ Fifteen functions chosen by the owner from a comparison with other players, and 
 Media keys, tray and starting with Windows were moved here from Phase 7. **After this** comes a round of polish for the interface, at the owner's wish.
 
 **Done when** the owner has tried it.
+
+## Phase 5: state
+
+Built before Phase 4, at the owner's wish. Details in [LYRICS.md](LYRICS.md).
+
+- **Where from:** LRCLIB, an open collection that needs no key. If it has nothing, the plain text that YouTube Music itself shows. Local songs without lyrics are looked up as well; the user's own files come first.
+- **Checked with 48 songs** in Hindi, English, Japanese, Bengali and Arabic: 40 have lyrics, all with times, 12 of them for each word. The other 8 are mixes and background music.
+- **Timing and size:** "−" and "+" below the lyrics move them for one song, and Melofy remembers it. The settings move all of them, make them larger, or turn the internet off.
+- **Left out for now:** translation. No open service offers it.
 
 ## Phase 3: state
 

@@ -322,7 +322,10 @@ impl Library for Shop {
         self.demo.cover(id, side)
     }
     fn lyrics(&self, id: SongId) -> Option<Arc<Lyrics>> {
-        self.demo.lyrics(id)
+        // Those with word times look as if they came from the internet.
+        let lyrics = self.demo.lyrics(id)?;
+        let words = lyrics.timing == Timing::Word;
+        Some(if words { Lyrics { source: "LRCLIB".into(), ..(*lyrics).clone() }.into() } else { lyrics })
     }
     fn file(&self, id: SongId) -> Option<std::path::PathBuf> {
         self.demo.file(id)
@@ -375,6 +378,9 @@ impl Online for Shop {
     }
     fn reload(&self, _: PlaylistId) {}
     fn problem(&self, _: SongId) -> Option<Problem> {
+        None
+    }
+    fn lyrics_problem(&self, _: SongId) -> Option<Problem> {
         None
     }
 }

@@ -50,4 +50,6 @@ pub trait Online: Send + Sync {
     fn reload(&self, id: PlaylistId);
     /// Why the song could not be opened the last time.
     fn problem(&self, song: SongId) -> Option<Problem>;
+    /// Why nobody knows yet whether the song has lyrics, if the last look for them failed.
+    fn lyrics_problem(&self, song: SongId) -> Option<Problem>;
 }

@@ -110,7 +110,7 @@ impl Worker {
             }
             LibraryCommand::Rescan => {}
             // Files on this computer say nothing about it.
-            LibraryCommand::HideExplicit(_) => return Ok(()),
+            LibraryCommand::HideExplicit(_) | LibraryCommand::OnlineLyrics(_) => return Ok(()),
         }
         self.tell_folders()
     }

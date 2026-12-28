@@ -7,8 +7,8 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use melofy_api::{
-    Appearance, BAND_RANGE, BLENDS, Between, MenuPlace, Motion, OutputDevice, Preferences, SPEEDS, SettingStorage,
-    Settings, Side, SongColumns, Sort, StartPage, ZOOMS,
+    Appearance, BAND_RANGE, BLENDS, Between, LYRIC_SHIFTS, LYRIC_SIZES, MenuPlace, Motion, OutputDevice, Preferences,
+    SPEEDS, SettingStorage, Settings, Side, SongColumns, Sort, StartPage, ZOOMS,
 };
 
 struct Entry {
@@ -42,7 +42,7 @@ macro_rules! amount {
     };
 }
 
-const ENTRIES: [Entry; 28] = [
+const ENTRIES: [Entry; 32] = [
     Entry {
         name: "appearance",
         version: 1,
@@ -129,6 +129,19 @@ const ENTRIES: [Entry; 28] = [
     switch!("autoplay", autoplay),
     switch!("resume", resume),
     switch!("hide explicit", hide_explicit),
+    switch!("online lyrics", online_lyrics),
+    amount!("lyric size", lyric_size),
+    amount!("lyric shift", lyric_shift),
+    Entry {
+        name: "lyric shifts",
+        version: 1,
+        read: |s, text| {
+            let one = |line: &str| line.split_once(' ').and_then(|(ms, name)| Some((name.into(), ms.parse().ok()?)));
+            s.lyric_shifts = text.lines().filter_map(one).collect();
+            Some(())
+        },
+        write: |s| s.lyric_shifts.iter().map(|(name, ms)| format!("{ms} {name}")).collect::<Vec<_>>().join("\n"),
+    },
     switch!("tray", tray),
     switch!("start with windows", autostart),
     Entry {
@@ -186,6 +199,9 @@ fn columns(text: &str) -> Option<SongColumns> {
     Some(found)
 }
 
+/// Songs whose lyrics keep their own time. The oldest are forgotten first.
+const MOST_SHIFTS: usize = 300;
+
 fn limited(mut settings: Settings) -> Settings {
     let usual = Settings::default();
     let within = |value: &mut f32, limits: &std::ops::RangeInclusive<f32>, usual: f32| {
@@ -198,6 +214,12 @@ fn limited(mut settings: Settings) -> Settings {
     within(&mut settings.blend_seconds, &BLENDS, usual.blend_seconds);
     within(&mut settings.speed, &SPEEDS, usual.speed);
     within(&mut settings.zoom, &ZOOMS, usual.zoom);
+    within(&mut settings.lyric_size, &LYRIC_SIZES, usual.lyric_size);
+    within(&mut settings.lyric_shift, &LYRIC_SHIFTS, usual.lyric_shift);
+    let most = (LYRIC_SHIFTS.end() * 1000.0) as i32;
+    settings.lyric_shifts.iter_mut().for_each(|(_, ms)| *ms = (*ms).clamp(-most, most));
+    let old = settings.lyric_shifts.len().saturating_sub(MOST_SHIFTS);
+    settings.lyric_shifts.drain(..old);
     settings
 }
 
@@ -303,6 +325,10 @@ mod tests {
             autoplay: false,
             resume: false,
             hide_explicit: true,
+            online_lyrics: false,
+            lyric_size: 1.25,
+            lyric_shift: -0.3,
+            lyric_shifts: vec![("song:a b".into(), -400), ("17".into(), 1200)],
             tray: true,
             autostart: true,
             start_page: StartPage::Songs,
@@ -347,5 +373,9 @@ mod tests {
         let now = service.get();
         assert_eq!((now.volume, now.start_volume, now.speed, now.zoom), (1.0, 0.6, 0.5, 1.5));
         assert_eq!(now.bands, [BAND_RANGE; BANDS]);
+        let shifts = (0..MOST_SHIFTS as i32 + 5).map(|n| (n.to_string(), n * 1000)).collect();
+        service.set(Settings { lyric_shifts: shifts, ..now });
+        let shifts = service.get().lyric_shifts;
+        assert_eq!((shifts.len(), shifts[0].clone(), shifts[299].1), (MOST_SHIFTS, ("5".into(), 5000), 15_000));
     }
 }

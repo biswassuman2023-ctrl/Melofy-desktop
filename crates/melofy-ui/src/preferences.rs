@@ -17,7 +17,13 @@ const HEADING: f32 = 64.0;
 
 /// The parts of the settings, one of which is open. Each is also a heading while something is
 /// searched.
-const GROUPS: [&str; 8] = ["Appearance", "Playback", "Sound", "Equaliser", "Windows", "Folders", "Keyboard", "About"];
+const GROUPS: [&str; 9] =
+    ["Appearance", "Playback", "Lyrics", "Sound", "Equaliser", "Windows", "Folders", "Keyboard", "About"];
+
+/// Sizes of the lyrics.
+const LYRICS: [f32; 3] = [0.8, 1.0, 1.25];
+/// The slider for the time of all lyrics goes this many seconds to each side.
+const LATER: f32 = 2.0;
 
 /// Well-known shapes of the equaliser, in decibels from the deepest band to the highest.
 const SHAPES: [(&str, [f32; BANDS]); 10] = [
@@ -67,7 +73,9 @@ impl App {
         ui.set_setting_groups(names(&GROUPS));
         ui.set_bands(ModelRc::from(self.bands.clone()));
         ui.set_shapes(names(&SHAPES.map(|(name, _)| name)));
-        ui.on_setting_show(self.on(|app, at: i32| app.open_setting(GROUPS[at.clamp(0, 7) as usize])));
+        ui.on_setting_show(
+            self.on(|app, at: i32| app.open_setting(GROUPS[at.clamp(0, GROUPS.len() as i32 - 1) as usize])),
+        );
         let band = self.on(|app, (at, value): (i32, f32)| {
             // Whole decibels: the ear hears no less, and each step is stored.
             let value = (value * 2.0 * BAND_RANGE - BAND_RANGE).round();
@@ -90,6 +98,7 @@ impl App {
                 ("movement", at) => s.motion = [Motion::System, Motion::Full, Motion::Less][at as usize % 3],
                 ("volume", at) => s.keep_volume = at == 0,
                 ("size", at) => s.zoom = SIZES[at as usize % SIZES.len()],
+                ("lyric size", at) => s.lyric_size = LYRICS[at as usize % LYRICS.len()],
                 ("speed", at) => s.speed = RATES[at as usize % RATES.len()],
                 ("between", at) => s.between = [Between::Gapless, Between::Blend, Between::Pause][at as usize % 3],
                 ("start page", at) => s.start_page = PAGES[at as usize % PAGES.len()],
@@ -107,6 +116,7 @@ impl App {
         let slide = self.on(|app, (id, value): (SharedString, f32)| {
             app.change(|s| match &*id {
                 "start volume" => s.start_volume = value,
+                "lyric shift" => s.lyric_shift = ((value * 2.0 - 1.0) * LATER * 10.0).round() / 10.0,
                 "blend" => s.blend_seconds = (BLENDS.start() + value * (BLENDS.end() - BLENDS.start())).round(),
                 // A little beside the middle is meant to be the middle.
                 "balance" if (value - 0.5).abs() < 0.04 => s.balance = 0.0,
@@ -155,6 +165,7 @@ impl App {
     pub fn settings_changed(self: &Rc<Self>) {
         self.collection.borrow_mut().follow(&self.settings.borrow());
         self.apply_look();
+        self.show_lyric_settings();
     }
 
     /// Colours, movement and the place of the menu. Asks Windows where the user leaves it to Windows.
@@ -404,6 +415,28 @@ impl App {
                 "clean words children",
             ),
         ]);
+        lines.push((heading("Lyrics"), ""));
+        lines.push((
+            switch(
+                "online lyrics",
+                "Look for lyrics on the internet",
+                "Title and artist go to LRCLIB, an open collection of lyrics. Your own files come first.",
+                s.online_lyrics,
+            ),
+            "words text karaoke online lrclib",
+        ));
+        lines.push((
+            choice("lyric size", "Size of the words", "", &["Small", "Usual", "Large"], nearest(&LYRICS, s.lyric_size)),
+            "lyrics text larger smaller",
+        ));
+        let later = (s.lyric_shift * 10.0).round() / 10.0;
+        let text = match later {
+            0.0 => "On time".into(),
+            _ => format!("{:.1} s {}", later.abs(), if later < 0.0 { "earlier" } else { "later" }),
+        };
+        let place = ((later / LATER).clamp(-1.0, 1.0) + 1.0) / 2.0;
+        lines
+            .push((slider("lyric shift", "Time of all lyrics", place, 0.1 / (2.0 * LATER), text), "offset delay sync"));
         self.sound_lines(s, &mut lines);
         lines.push((heading("Windows"), ""));
         lines.push((
@@ -524,6 +557,7 @@ fn switch<'a>(s: &'a mut Settings, id: &str) -> Option<&'a mut bool> {
         "silence" => &mut s.skip_silence,
         "soft" => &mut s.soft_pause,
         "explicit" => &mut s.hide_explicit,
+        "online lyrics" => &mut s.online_lyrics,
         "loudness" => &mut s.same_loudness,
         "mono" => &mut s.mono,
         "equaliser" => &mut s.equaliser,

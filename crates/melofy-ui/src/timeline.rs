@@ -34,7 +34,7 @@ pub fn prepare(lyrics: &Lyrics) -> Lyrics {
         }
         line.words = join_letters(std::mem::take(&mut line.words));
     }
-    Lyrics { timing: lyrics.timing, lines }
+    Lyrics { timing: lyrics.timing, lines, source: lyrics.source.clone() }
 }
 
 /// Letters of a joined script change their shape at a cut, so parts of one word stay together.
@@ -102,6 +102,7 @@ mod tests {
             words,
         };
         Lyrics {
+            source: String::new(),
             timing: Timing::Word,
             lines: vec![
                 line(vec![word(1000, 1400, "low "), word(1500, 2000, "tide")]),

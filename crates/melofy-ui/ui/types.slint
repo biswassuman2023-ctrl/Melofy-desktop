@@ -131,6 +131,16 @@ export global Ui {
     callback lyric-jump(int);
     callback lyric-scrolled(length);
     callback lyric-follow();
+    // In place of the lyrics: why there are none.
+    in property <string> lyric-note: "The words appear here while a song plays.";
+    // The full player keeps room for them.
+    in property <bool> lyric-room;
+    // Whose they are, if they are not from a file of the user.
+    in property <string> lyric-credit;
+    in property <float> lyric-scale: 1;
+    // How much later this song's lyrics come. The callback moves them by steps.
+    in property <string> lyric-shift;
+    callback lyric-shifted(int);
 
     // ---- Collection -------------------------------------------------------------------------
     // 0 albums, 1 songs, 2 artists, 3 playlists, 4 one artist, 5 one playlist, 6 settings,

@@ -192,6 +192,7 @@ fn show(app: &Rc<App>, scene: Scene) {
             app.open_setting("Playback");
         }
         Scene::Sound => app.open_setting("Sound"),
+        Scene::Words => app.open_setting("Lyrics"),
         Scene::Equaliser => {
             app.open_setting("Equaliser");
             ui.invoke_shape_picked(5);

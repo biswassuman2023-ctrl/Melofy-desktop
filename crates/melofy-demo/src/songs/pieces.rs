@@ -181,7 +181,7 @@ fn sing(s: &mut Score, song_start: f64, word: &melofy_api::LyricWord, key: i32, 
 
 fn words(made: usize) -> std::sync::Arc<Lyrics> {
     // Embedded in the program and covered by tests; without them the song has no melody.
-    verses::lyrics(MADE[made].song).unwrap_or_else(|| Lyrics { timing: melofy_api::Timing::None, lines: vec![] }.into())
+    verses::lyrics(MADE[made].song).unwrap_or_else(|| Lyrics::default().into())
 }
 
 /// Sings a whole text with an invented melody. `chord_at` gives the chord for a time in seconds.

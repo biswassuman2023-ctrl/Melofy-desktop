@@ -196,3 +196,39 @@ fn many_songs_with_jumps_and_skips() {
     // One song of a list may be blocked or need an account; the list goes on without it.
     assert!(checks == 0 && messages.len() <= 2, "{messages:?}");
 }
+
+/// Prints for each song whether there are lyrics, but nothing of the words. Asks one song after the
+/// other, as the window does.
+#[test]
+#[ignore = "needs the internet and the real services"]
+fn lyrics_for_songs_of_many_languages() {
+    let room = Room::new();
+    room.library.manage(LibraryCommand::OnlineLyrics(true));
+    let mut count = [0; 5];
+    for text in
+        ["bollywood romantic hits", "pop hits 2024", "j-pop hits", "bengali hits", "arabic hits", "rock classics"]
+    {
+        let list = room.library.find_songs(text);
+        let begin = Instant::now();
+        while room.library.playlist_songs(list).is_empty() && begin.elapsed() < Duration::from_secs(15) {
+            thread::sleep(Duration::from_millis(10));
+        }
+        for song in room.library.playlist_songs(list).iter().take(8) {
+            let begin = Instant::now();
+            let lyrics = room.library.lyrics(*song);
+            let took = begin.elapsed().as_millis();
+            let kind = match (&lyrics, room.library.lyrics_problem(*song)) {
+                (Some(lyrics), _) if !lyrics.lines.is_empty() => lyrics.timing as usize + 1,
+                (_, Some(_)) => 4,
+                _ => 0,
+            };
+            count[kind] += 1;
+            let about = room.library.song(*song).unwrap();
+            let source = lyrics.map(|lyrics| lyrics.source.clone()).unwrap_or_default();
+            let name = ["-", "text", "LINES", "WORDS", "FAILED"][kind];
+            println!("{took:5} ms {name:6} {source:28} {} | {} | {:?}", about.title, about.artist, about.length);
+        }
+    }
+    println!("none {}, text {}, lines {}, words {}, failed {}", count[0], count[1], count[2], count[3], count[4]);
+    assert!(count[2] + count[3] >= 20 && count[4] == 0);
+}
