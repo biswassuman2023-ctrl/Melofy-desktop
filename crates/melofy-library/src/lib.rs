@@ -5,7 +5,7 @@
 //! changes; whoever reads takes the newest one and is never held up by a scan.
 
 mod index;
-mod picture;
+pub mod picture;
 mod scan;
 mod store;
 mod worker;
@@ -165,7 +165,7 @@ impl Library for LocalLibrary {
         self.shared.index().list_artists(filter)
     }
 
-    /// Playlists come with Phase 5 of the roadmap.
+    /// Playlists come with Phase 4 of the roadmap.
     fn playlists(&self, _: &str) -> Arc<[PlaylistId]> {
         Arc::from([])
     }

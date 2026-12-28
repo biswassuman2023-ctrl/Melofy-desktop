@@ -50,6 +50,9 @@ pub fn start(app: &Rc<App>) {
         });
         return;
     }
+    if let Some(folder) = test.walk_online {
+        return later(app, 1000, |app| crate::walk::start_online(app, folder, quit));
+    }
     if test.walk {
         return later(app, 1000, |app| crate::walk::start(app, quit));
     }

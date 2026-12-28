@@ -1,4 +1,4 @@
-//! One thread for everything that takes longer than a frame: covers, lyrics and filtered lists.
+//! Threads for everything that takes longer than a frame: covers, lyrics and filtered lists.
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -50,6 +50,15 @@ pub enum Ids {
 }
 
 impl Ids {
+    pub fn kind(&self) -> ListKind {
+        match self {
+            Ids::Albums(_) => ListKind::Albums,
+            Ids::Songs(_) => ListKind::Songs,
+            Ids::Artists(_) => ListKind::Artists,
+            Ids::Playlists(_) => ListKind::Playlists,
+        }
+    }
+
     pub fn len(&self) -> usize {
         match self {
             Ids::Albums(ids) => ids.len(),
@@ -113,11 +122,29 @@ pub fn list(library: &dyn Library, kind: ListKind, filter: &str, sort: Sort) -> 
     }
 }
 
-/// Starts the thread. It ends when the sender is dropped.
-pub fn start(library: Arc<dyn Library>, deliver: impl Fn(Done) + Send + 'static) -> std::io::Result<Sender<Job>> {
-    let (sender, jobs) = channel();
-    std::thread::Builder::new().name("melofy-ui-work".into()).spawn(move || work(&*library, &jobs, &deliver))?;
-    Ok(sender)
+/// Covers have a thread of their own: an online one may take its time, and the search must not wait.
+pub struct Workers {
+    covers: Sender<Job>,
+    others: Sender<Job>,
+}
+
+impl Workers {
+    /// The threads end together with this object.
+    pub fn start(library: &Arc<dyn Library>, deliver: impl Fn(Done) + Send + Clone + 'static) -> std::io::Result<Self> {
+        let thread = |name: &str| {
+            let (sender, jobs) = channel();
+            let (library, deliver) = (library.clone(), deliver.clone());
+            std::thread::Builder::new().name(name.into()).spawn(move || work(&*library, &jobs, &deliver))?;
+            std::io::Result::Ok(sender)
+        };
+        Ok(Self { covers: thread("melofy-ui-covers")?, others: thread("melofy-ui-work")? })
+    }
+
+    pub fn send(&self, job: Job) {
+        let to = if matches!(job, Job::Cover { .. }) { &self.covers } else { &self.others };
+        // Fails only if the thread is gone, and then nobody waits for the answer.
+        let _ = to.send(job);
+    }
 }
 
 fn work(library: &dyn Library, jobs: &Receiver<Job>, deliver: &dyn Fn(Done)) {

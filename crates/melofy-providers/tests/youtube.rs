@@ -51,7 +51,7 @@ fn serve(answer: impl Fn(&str, &Value) -> Option<Value> + Send + 'static) -> (Yo
             let _ = stream.write_all((head + &body).as_bytes());
         }
     });
-    (YouTubeMusic::at(HttpClient::new(), &address), asked)
+    (YouTubeMusic::at(HttpClient::new(), &address, &format!("{address}/player")), asked)
 }
 
 fn plain(text: &str) -> Value {

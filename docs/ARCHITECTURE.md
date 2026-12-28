@@ -8,7 +8,8 @@ Melofy is a player without a window, with a window attached. The window sends **
 
 ```mermaid
 flowchart TB
-  app[apps/melofy-desktop] --> ui & core & library & engine & platform
+  app[apps/melofy-desktop] --> ui & core & library & online & engine & platform
+  online[melofy-online: local library with YouTube Music] --> api & core & engine & library & providers & papi & net & content
   ui[melofy-ui: window] --> api & platform
   core[melofy-core: session, queue] --> api & engine & papi & net
   library[melofy-library: database, scan, covers] --> api & content
@@ -32,7 +33,8 @@ Arrows mean "depends on". `engine`, `platform`, `net`, `provider-api` and `api` 
 | `melofy-content` | Tags, lyrics files, search text, colours. Everything read from untrusted files |
 | `melofy-ui` | Slint files, view logic, keyboard, test driver |
 | `melofy-platform` | Window frame, folder window, display rhythm, system state |
-| `melofy-provider-api`, `-providers`, `-net` | Sources of music. **Tested, not yet connected to the window** |
+| `melofy-provider-api`, `-providers`, `-net` | Sources of music. YouTube Music is connected to the window; OpenSubsonic is tested but not connected |
+| `melofy-online` | The local library and YouTube Music as one `Library`. See [STREAMING.md](STREAMING.md) |
 | `melofy-demo` | An invented library of 50,000 songs. Never part of `melofy.exe` |
 | `tools/lab` | Makes and checks test audio. Never part of `melofy.exe` |
 
@@ -48,6 +50,7 @@ Arrows mean "depends on". `engine`, `platform`, `net`, `provider-api` and `api` 
 | `melofy-control` | Joins, converts, fills the ring buffer | Never waits |
 | `melofy-deck`, two | Open and decode one song each | May wait |
 | Audio callback | Copies samples, changes volume | **No allocation, no lock** (tested) |
+| `melofy-online`, four | Load lists of YouTube Music | May wait for the network |
 | `melofy-library` | The only writer of the database; scan | Stops for every command |
 
 ## Library
@@ -76,7 +79,7 @@ Two decks decode ahead. The control thread joins them to the sample, converts th
 | Search in SQLite (FTS5) | In memory | Faster and simpler at 50,000 songs |
 | Recordings with several references | One song is one file | Phase 3 |
 | One decode thread | One thread for each deck | A hanging file must not block skipping |
-| Async runtime for the network | Blocking `ureq` on own threads | Few requests; open until Phase 8 |
+| Async runtime for the network | Blocking `ureq` on own threads | Few requests; open until a phase needs more |
 | `melofy-model` | Part of `melofy-api` | Not needed as a package yet |
 | Cache service | None | Phase 3 |
 

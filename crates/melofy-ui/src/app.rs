@@ -6,7 +6,6 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
-use std::sync::mpsc::Sender;
 
 use melofy_api::{
     AlbumId, Command, Library, LibraryStatus, Player, PlayerSnapshot, Preferences, QueueSnapshot, Settings, SongId,
@@ -21,7 +20,7 @@ use crate::menus::MenuState;
 use crate::options::Options;
 use crate::search::SearchState;
 use crate::tiles::TileState;
-use crate::worker::{self, Done, Job};
+use crate::worker::{Done, Job, Workers};
 use crate::{AppWindow, CompactWindow, SettingLine, Ui};
 
 pub struct App {
@@ -39,7 +38,7 @@ pub struct App {
     pub reduced: Cell<bool>,
     /// A row had the focus when the full Stage opened.
     pub list_before_full: Cell<bool>,
-    pub jobs: Sender<Job>,
+    pub jobs: Workers,
     pub snapshot: RefCell<Arc<PlayerSnapshot>>,
     pub queue: RefCell<Arc<QueueSnapshot>>,
     pub covers: RefCell<CoverState>,
@@ -80,6 +79,7 @@ pub struct Timers {
     pub panel: Timer,
     pub glide: Timer,
     pub cover_size: Timer,
+    pub online: Timer,
 }
 
 thread_local! {
@@ -105,7 +105,7 @@ impl App {
         preferences: Arc<dyn Preferences>,
         options: Options,
     ) -> std::io::Result<Rc<Self>> {
-        let jobs = worker::start(library.clone(), |done| post(move |app| app.delivered(done)))?;
+        let jobs = Workers::start(&library, |done| post(move |app| app.delivered(done)))?;
         let app = Rc::new(Self {
             snapshot: RefCell::new(player.player()),
             queue: RefCell::new(player.queue()),
@@ -159,8 +159,7 @@ impl App {
     }
 
     pub fn work(&self, job: Job) {
-        // The worker ends only together with this object.
-        let _ = self.jobs.send(job);
+        self.jobs.send(job);
     }
 
     fn delivered(self: &Rc<Self>, done: Done) {

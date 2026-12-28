@@ -1,6 +1,6 @@
 # Dependencies and licences
 
-Made by `node tools/licences.js` from `cargo metadata` for Windows. 409 outside packages in all: 57 in the engine, 127 in the console player, 346 in the window program. The rest is used only to build or test.
+Made by `node tools/licences.js` from `cargo metadata` for Windows. 410 outside packages in all: 58 in the engine, 128 in the console player, 355 in the window program. The rest is used only to build or test.
 
 - Packages outside the allowed list: **mp3lame-encoder 0.3.0** (LGPL-3.0, lab only), **mp3lame-sys 0.2.1** (LGPL-3.0, lab only)
 - Packages that do not come from crates.io: none
@@ -21,9 +21,9 @@ Unchanged files of the Archivo project. Source and checksums: [DECISIONS.md](../
 | MIT | 268 |
 | Apache-2.0 | 51 |
 | Unicode-3.0 | 27 |
+| MPL-2.0 | 14 |
 | BSD-3-Clause | 13 |
 | Slint royalty-free, with the "About Slint" element | 13 |
-| MPL-2.0 | 13 |
 | Zlib | 7 |
 | Unlicense | 4 |
 | BSD-2-Clause | 3 |
@@ -348,6 +348,7 @@ Unchanged files of the Archivo project. Source and checksums: [DECISIONS.md](../
 | symphonia-common | 0.6.1 | MPL-2.0 | engine |
 | symphonia-core | 0.6.1 | MPL-2.0 | engine |
 | symphonia-format-isomp4 | 0.6.1 | MPL-2.0 | engine |
+| symphonia-format-mkv | 0.6.1 | MPL-2.0 | engine |
 | symphonia-format-ogg | 0.6.1 | MPL-2.0 | engine |
 | symphonia-format-riff | 0.6.1 | MPL-2.0 | engine |
 | symphonia-metadata | 0.6.1 | MPL-2.0 | engine |

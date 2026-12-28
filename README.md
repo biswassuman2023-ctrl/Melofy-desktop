@@ -1,12 +1,12 @@
 # Melofy Desktop
 
-A light, polished Windows player for music that people own or host themselves. Written in Rust with [Slint](https://slint.dev), with an audio engine of its own.
+A light, polished Windows player for online music and for the music on this computer. Written in Rust with [Slint](https://slint.dev), with an audio engine of its own.
 
 ![Main window: the playing album on the left, album spines on the right](docs/concept/stage.png)
 
 *Concept picture with invented albums. Pictures of the running program: [reports/pictures](reports/pictures).*
 
-**State:** in development, not released. Melofy reads music folders and plays MP3, AAC and ALAC (M4A), FLAC, WAV, Ogg Vorbis and Opus. What comes next is in the [roadmap](docs/ROADMAP.md); what is missing is in [known issues](docs/KNOWN_ISSUES.md).
+**State:** in development, not released. Melofy searches and plays YouTube Music without an account, within [clear limits](docs/STREAMING.md). It also reads music folders and plays MP3, AAC and ALAC (M4A), FLAC, WAV, Ogg Vorbis and Opus. What comes next is in the [roadmap](docs/ROADMAP.md); what is missing is in [known issues](docs/KNOWN_ISSUES.md).
 
 ## Build and run
 
@@ -17,7 +17,7 @@ Needs Windows 10 or 11 (64-bit) and a Rust GNU tool chain with gcc and cmake: [s
 .\target\release\melofy.exe
 ```
 
-Then choose the folder with your music. Melofy only reads there. Its own data is in `%LOCALAPPDATA%\Melofy`.
+Press Ctrl+K to search, or open "YouTube Music". For your own files, choose the folder with your music. Melofy only reads there. Its own data is in `%LOCALAPPDATA%\Melofy`.
 
 Run the tests, after [making the test files](docs/DEVELOPMENT.md#tests) once:
 
@@ -44,6 +44,7 @@ Run the tests, after [making the test files](docs/DEVELOPMENT.md#tests) once:
 |---|---|
 | [ROADMAP](docs/ROADMAP.md) | Phases, scope and acceptance criteria |
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | How the program is built today |
+| [STREAMING](docs/STREAMING.md) | How online music works, and where Melofy stops |
 | [DESIGN](docs/DESIGN.md) | Colours, type, components and their rules |
 | [DEVELOPMENT](docs/DEVELOPMENT.md) | Setup, tests, workflow |
 | [DECISIONS](docs/DECISIONS.md) | What was decided, and why |

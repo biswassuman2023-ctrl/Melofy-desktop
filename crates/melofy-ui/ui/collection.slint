@@ -17,7 +17,7 @@ component PlaceWord inherits Press {
     ring-gap: 3px;
     accessible-role: tab;
     accessible-item-index: root.index;
-    accessible-item-count: 4;
+    accessible-item-count: Ui.online-name == "" ? 4 : 5;
     accessible-item-selectable: true;
     accessible-item-selected: root.here;
     clicked => { Ui.go(root.place); }
@@ -106,7 +106,7 @@ export component Collection inherits Rectangle {
     places := Rectangle {
         x: root.margin;
         y: 11px;
-        width: p4.x + p4.width;
+        width: (Ui.online-name == "" ? p4.x + p4.width : p5.x + p5.width);
         height: 40px;
         property <length> gap: root.narrow ? 20px : 28px;
         accessible-role: tab-list;
@@ -115,6 +115,7 @@ export component Collection inherits Rectangle {
         p2 := PlaceWord { x: p1.width + parent.gap; label: "Songs"; place: 1; index: 1; }
         p3 := PlaceWord { x: p2.x + p2.width + parent.gap; label: "Artists"; place: 2; index: 2; }
         p4 := PlaceWord { x: p3.x + p3.width + parent.gap; label: "Playlists"; place: 3; index: 3; }
+        p5 := PlaceWord { visible: Ui.online-name != ""; x: p4.x + p4.width + parent.gap; label: root.narrow ? "Online" : Ui.online-name; place: 7; index: 4; }
     }
     // Second line: count, order and view, or what can be done with the chosen rows.
     second := Rectangle {

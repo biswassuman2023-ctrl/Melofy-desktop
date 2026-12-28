@@ -33,6 +33,7 @@ pub enum Container {
     Flac,
     Wav,
     Ogg,
+    WebM,
 }
 
 impl Container {
@@ -45,6 +46,7 @@ impl Container {
             "flac" => Self::Flac,
             "wav" => Self::Wav,
             "ogg" | "oga" | "opus" => Self::Ogg,
+            "webm" | "weba" => Self::WebM,
             _ => return None,
         })
     }

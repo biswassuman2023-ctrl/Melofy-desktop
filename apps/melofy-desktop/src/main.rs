@@ -1,4 +1,4 @@
-//! Melofy Desktop: the music on this computer, in the window of Melofy.
+//! Melofy Desktop: YouTube Music and the music on this computer, in the window of Melofy.
 //!
 //!     melofy [--data FOLDER] [--folder FOLDER] [--volume 0-100] [--play] [switches of the window]
 
@@ -11,8 +11,10 @@ use std::sync::Arc;
 
 use melofy_api::{Command, Library, LibraryCommand, Player, Preferences, Settings, Sort};
 use melofy_core::{Session, SettingsService};
-use melofy_engine::CpalOutput;
+use melofy_engine::{Config, CpalOutput};
 use melofy_library::LocalLibrary;
+use melofy_net::HttpClient;
+use melofy_online::OnlineLibrary;
 
 const HELP: &str = "\
   --data FOLDER            where Melofy keeps its library, instead of the user's own
@@ -61,7 +63,12 @@ fn run() -> melofy_ui::Result<()> {
         library.manage(LibraryCommand::AddFolder(music));
     }
     let lists: Arc<dyn Library> = library.clone();
-    let session = Arc::new(Session::new(lists.clone(), Box::new(CpalOutput::default()))?);
+    let online = Arc::new(OnlineLibrary::new(lists, HttpClient::new())?);
+    let resolve = online.resolve();
+    let lists: Arc<dyn Library> = online;
+    let output = Box::new(CpalOutput::default());
+    // The volume follows from the settings below, before anything plays.
+    let session = Arc::new(Session::with(lists.clone(), resolve, output, Config::default(), 0.0)?);
     let settings = Arc::new(SettingsService::new(library.clone()));
     let last = settings.get();
     let usual = if last.keep_volume { last.volume } else { last.start_volume };

@@ -10,5 +10,8 @@ melofy-engine = { path = "../melofy-engine" }
 melofy-net = { path = "../melofy-net" }
 melofy-provider-api = { path = "../melofy-provider-api" }
 
+[dev-dependencies]
+melofy-providers = { path = "../melofy-providers" }
+
 [lints]
 workspace = true

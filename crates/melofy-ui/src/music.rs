@@ -68,11 +68,17 @@ impl App {
             }
         }));
         self.library_changed();
-        let act = self.on(|app, ()| match app.status() {
-            Some(status) if !status.folders.is_empty() && status.folders.iter().all(|f| !f.available) => {
-                app.library.manage(LibraryCommand::Rescan)
+        let act = self.on(|app, ()| {
+            let page = app.collection.borrow().page;
+            if app.online_list(page).is_some() {
+                return app.load_list(false);
             }
-            _ => app.choose_folder(),
+            match app.status() {
+                Some(status) if !status.folders.is_empty() && status.folders.iter().all(|f| !f.available) => {
+                    app.library.manage(LibraryCommand::Rescan)
+                }
+                _ => app.choose_folder(),
+            }
         });
         self.ui().on_empty_act(move || act(()));
     }
@@ -84,6 +90,7 @@ impl App {
         } else {
             self.tiles.borrow_mut().look_again();
             self.reload_list();
+            self.online_changed();
         }
         self.show_settings();
     }

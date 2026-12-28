@@ -1,0 +1,278 @@
+//! The library of this computer with YouTube Music beside it.
+//!
+//! The window and the session ask one [`Library`]. Questions about local music go straight through.
+//! For online music the answers come from memory ([`known`]); what is missing is loaded by threads
+//! of their own ([`load`]), and listeners hear when it is there.
+
+mod known;
+mod load;
+
+use std::io::{self, Read, Seek, SeekFrom};
+use std::path::PathBuf;
+use std::sync::{Arc, PoisonError};
+
+use melofy_api::*;
+use melofy_core::{Resolve, opener};
+use melofy_engine::{Cancel, OpenSource, Source, Track};
+use melofy_library::picture;
+use melofy_net::HttpClient;
+use melofy_provider_api::{Item, ItemId, ItemKind, Provider, ProviderError};
+use melofy_providers::YouTubeMusic;
+use melofy_providers::youtube::Filter;
+
+use known::Content;
+use load::Shared;
+
+pub struct OnlineLibrary {
+    local: Arc<dyn Library>,
+    client: HttpClient,
+    shared: Arc<Shared>,
+}
+
+impl OnlineLibrary {
+    /// Does not connect.
+    pub fn new(local: Arc<dyn Library>, client: HttpClient) -> io::Result<Self> {
+        let music = YouTubeMusic::new(client.clone());
+        Self::with(local, client, music)
+    }
+
+    pub fn with(local: Arc<dyn Library>, client: HttpClient, music: YouTubeMusic) -> io::Result<Self> {
+        Ok(Self { local, client, shared: Shared::start(music)? })
+    }
+
+    /// Finds the audio of local and online songs. The service is asked on the thread of the song.
+    pub fn resolve(&self) -> Arc<Resolve> {
+        let (local, client, shared) = (self.local.clone(), self.client.clone(), self.shared.clone());
+        Arc::new(move |song| {
+            if !song.is_online() {
+                return Some(Track::file(0, local.file(song)?).open);
+            }
+            let id = shared.known().song_item(song)?;
+            let (client, shared) = (client.clone(), shared.clone());
+            let open = move |cancel: &Cancel| -> io::Result<Box<dyn Source>> {
+                let media = shared.music.open(&id);
+                shared.known().set_problem(song, media.as_ref().err().map(|error| problem(*error)));
+                match media {
+                    Ok(media) => {
+                        let inner = opener(media, client.clone())(cancel);
+                        let inner = inner.map_err(|error| told(&shared, song, false, error))?;
+                        Ok(Box::new(Watched { inner, shared: shared.clone(), song, begun: false }))
+                    }
+                    // Asking again at once is exactly what the service does not want.
+                    Err(ProviderError::Busy { .. }) => Err(io::ErrorKind::PermissionDenied.into()),
+                    Err(error) => Err(error.into()),
+                }
+            };
+            Some(Arc::new(open) as Arc<OpenSource>)
+        })
+    }
+}
+
+/// Looks at what the file server answers, which the service itself knows nothing about.
+struct Watched {
+    inner: Box<dyn Source>,
+    shared: Arc<Shared>,
+    song: SongId,
+    /// Some of the song has arrived.
+    begun: bool,
+}
+
+/// A refusal of one song from its first byte is about that song. One after the beginning is about
+/// this visitor: YouTube then keeps back the rest of every song, and it is left alone for a while.
+fn told(shared: &Shared, song: SongId, begun: bool, error: io::Error) -> io::Error {
+    if error.kind() == io::ErrorKind::PermissionDenied {
+        if begun {
+            shared.music.pause();
+        }
+        let problem = if begun { Problem::Withheld } else { Problem::NotPermitted };
+        shared.known().set_problem(song, Some(problem));
+    }
+    error
+}
+
+impl Read for Watched {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let count = self.inner.read(buffer).map_err(|error| told(&self.shared, self.song, self.begun, error))?;
+        self.begun |= count > 0;
+        Ok(count)
+    }
+}
+
+impl Seek for Watched {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.inner.seek(to)
+    }
+}
+
+impl Source for Watched {
+    fn byte_len(&self) -> Option<u64> {
+        self.inner.byte_len()
+    }
+
+    fn is_seekable(&self) -> bool {
+        self.inner.is_seekable()
+    }
+}
+
+/// For tests: numbers without a search before.
+#[doc(hidden)]
+impl OnlineLibrary {
+    pub fn known_list(&self, item: &str, title: &str) -> PlaylistId {
+        self.shared.known().list(Content::Item(ItemId::new(item)), title, "")
+    }
+
+    pub fn known_song(&self, video: &str) -> SongId {
+        self.shared.known().song_number(Item {
+            id: ItemId::new(format!("song:{video}")),
+            kind: ItemKind::Track,
+            title: video.into(),
+            artist: None,
+            album: None,
+            track_number: None,
+            duration: None,
+            artwork: None,
+        })
+    }
+}
+
+fn problem(error: ProviderError) -> Problem {
+    match error {
+        ProviderError::NotFound => Problem::NotFound,
+        ProviderError::NeedsSignIn => Problem::NeedsSignIn,
+        ProviderError::NotPermitted => Problem::NotPermitted,
+        ProviderError::Offline => Problem::Offline,
+        ProviderError::Busy { .. } => Problem::Busy,
+        ProviderError::Unsupported => Problem::Unsupported,
+    }
+}
+
+impl Library for OnlineLibrary {
+    fn albums(&self, filter: &str, sort: Sort) -> Arc<[AlbumId]> {
+        self.local.albums(filter, sort)
+    }
+
+    fn songs(&self, filter: &str, sort: Sort) -> Arc<[SongId]> {
+        self.local.songs(filter, sort)
+    }
+
+    fn artists(&self, filter: &str) -> Arc<[ArtistId]> {
+        self.local.artists(filter)
+    }
+
+    fn playlists(&self, filter: &str) -> Arc<[PlaylistId]> {
+        self.local.playlists(filter)
+    }
+
+    /// For an online song: what its row says about the album, and the colour of its cover.
+    fn album(&self, id: AlbumId) -> Option<Album> {
+        if id.is_online() { self.shared.known().album(id) } else { self.local.album(id) }
+    }
+
+    fn song(&self, id: SongId) -> Option<Song> {
+        if id.is_online() { self.shared.known().song(id) } else { self.local.song(id) }
+    }
+
+    fn artist(&self, id: ArtistId) -> Option<Artist> {
+        self.local.artist(id)
+    }
+
+    fn playlist(&self, id: PlaylistId) -> Option<Playlist> {
+        if id.is_online() { self.shared.known().playlist(id) } else { self.local.playlist(id) }
+    }
+
+    fn album_songs(&self, id: AlbumId) -> Arc<[SongId]> {
+        if id.is_online() { Arc::from([]) } else { self.local.album_songs(id) }
+    }
+
+    fn playlist_songs(&self, id: PlaylistId) -> Arc<[SongId]> {
+        if id.is_online() { self.shared.wanted(id).songs } else { self.local.playlist_songs(id) }
+    }
+
+    fn artist_albums(&self, id: ArtistId) -> Arc<[AlbumId]> {
+        self.local.artist_albums(id)
+    }
+
+    fn cover(&self, id: AlbumId, side: u32) -> Option<Cover> {
+        if !id.is_online() {
+            return self.local.cover(id, side);
+        }
+        let artwork = self.shared.known().artwork(id)?;
+        let bytes = self.shared.music.artwork(&artwork, Some(side)).ok()?.bytes;
+        let cover = picture::cover(&picture::open(&bytes)?, side);
+        self.shared.known().set_colour(id, cover.fields[0]);
+        Some(cover)
+    }
+
+    fn lyrics(&self, id: SongId) -> Option<Arc<Lyrics>> {
+        if id.is_online() { None } else { self.local.lyrics(id) }
+    }
+
+    fn file(&self, id: SongId) -> Option<PathBuf> {
+        if id.is_online() { None } else { self.local.file(id) }
+    }
+
+    fn online(&self) -> Option<&dyn Online> {
+        Some(self)
+    }
+
+    fn status(&self) -> Option<LibraryStatus> {
+        let status = self.local.status()?;
+        Some(LibraryStatus { version: status.version + self.shared.version(), ..status })
+    }
+
+    fn manage(&self, command: LibraryCommand) {
+        self.local.manage(command);
+    }
+
+    fn on_change(&self, notify: Box<dyn Fn() + Send + Sync>) {
+        let notify: Arc<dyn Fn() + Send + Sync> = notify.into();
+        let same = notify.clone();
+        self.local.on_change(Box::new(move || same()));
+        self.shared.listeners.lock().unwrap_or_else(PoisonError::into_inner).push(notify);
+    }
+}
+
+impl Online for OnlineLibrary {
+    fn name(&self) -> &str {
+        &self.shared.music.info().name
+    }
+
+    fn home(&self) -> PlaylistId {
+        self.shared.known().list(Content::Home, "", "")
+    }
+
+    fn find(&self, text: &str) -> PlaylistId {
+        self.shared.known().list(Content::Search(text.into(), Filter::All), text, "")
+    }
+
+    fn find_songs(&self, text: &str) -> PlaylistId {
+        self.shared.known().list(Content::Search(text.into(), Filter::Songs), text, "")
+    }
+
+    fn radio(&self, song: SongId) -> Option<PlaylistId> {
+        let mut known = self.shared.known();
+        let radio = YouTubeMusic::radio(&known.song_item(song)?)?;
+        let title = format!("{} radio", known.song(song)?.title);
+        Some(known.list(Content::Item(radio), &title, ""))
+    }
+
+    fn lists(&self, id: PlaylistId) -> Arc<[PlaylistId]> {
+        self.shared.wanted(id).lists
+    }
+
+    fn state(&self, id: PlaylistId) -> ListState {
+        self.shared.known().state(id)
+    }
+
+    fn is_search(&self, id: PlaylistId) -> bool {
+        self.shared.known().is_search(id)
+    }
+
+    fn reload(&self, id: PlaylistId) {
+        self.shared.reload(id);
+    }
+
+    fn problem(&self, song: SongId) -> Option<Problem> {
+        self.shared.known().problem(song)
+    }
+}

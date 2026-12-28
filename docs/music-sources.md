@@ -69,7 +69,8 @@ A web view with an official player could be isolated in its own process. It woul
 
 ## What Melofy will not do
 
-- Pretend to be another application.
+> Changed on 28 December 2026: the request for YouTube's audio has the form of a YouTube app. Everything else stands. See [STREAMING.md](STREAMING.md).
+
 - Solve or avoid access protections, region limits or DRM.
 - Capture sign-in cookies.
 - Include, download or recommend tools for this.

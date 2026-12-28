@@ -27,6 +27,8 @@ pub enum Action {
     AddAlbum(AlbumId),
     AlbumNext(AlbumId),
     ArtistOf(AlbumId),
+    /// An online song, and what goes with it.
+    Radio(SongId),
     Full,
     Compact,
     Reduced,
@@ -188,16 +190,18 @@ impl App {
     }
 
     fn song_menu(&self, play: Action, song: SongId, album: AlbumId, x: f32, y: f32) {
-        self.open_menu(
-            x,
-            y,
-            vec![
-                (line("Play", "Enter"), play),
-                (line("Play next", ""), Action::PlayNext(song)),
-                (line("Add to queue", ""), Action::AddSong(song)),
-                (after_gap("All by this artist", ""), Action::ArtistOf(album)),
-            ],
-        );
+        let last = if song.is_online() {
+            (after_gap("Start radio", ""), Action::Radio(song))
+        } else {
+            (after_gap("All by this artist", ""), Action::ArtistOf(album))
+        };
+        let entries = vec![
+            (line("Play", "Enter"), play),
+            (line("Play next", ""), Action::PlayNext(song)),
+            (line("Add to queue", ""), Action::AddSong(song)),
+            last,
+        ];
+        self.open_menu(x, y, entries);
     }
 
     pub fn act(self: &Rc<Self>, action: Action) {
@@ -213,6 +217,7 @@ impl App {
                     self.go(Page::Artist(album.artist_id));
                 }
             }
+            Action::Radio(song) => self.send(Command::PlayRadio(song)),
             Action::Full => self.set_full(true),
             Action::Compact => self.set_compact(true),
             Action::Reduced => {

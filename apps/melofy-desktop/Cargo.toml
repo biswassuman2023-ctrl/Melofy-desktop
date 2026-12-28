@@ -13,6 +13,8 @@ melofy-api = { path = "../../crates/melofy-api" }
 melofy-core = { path = "../../crates/melofy-core" }
 melofy-engine = { path = "../../crates/melofy-engine" }
 melofy-library = { path = "../../crates/melofy-library" }
+melofy-net = { path = "../../crates/melofy-net" }
+melofy-online = { path = "../../crates/melofy-online" }
 melofy-platform = { path = "../../crates/melofy-platform" }
 melofy-ui = { path = "../../crates/melofy-ui" }
 

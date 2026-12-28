@@ -1,3 +1,5 @@
+use std::sync::{Mutex, PoisonError};
+
 use melofy_net::{Address, HttpClient};
 use melofy_provider_api::ProviderError;
 use serde_json::{Value, json};
@@ -17,6 +19,9 @@ const MAX_ANSWER: usize = 16 * 1024 * 1024;
 pub struct Api {
     pub client: HttpClient,
     service: String,
+    player: String,
+    /// The anonymous number that YouTube gives out with its first answer and expects back.
+    visitor: Mutex<Option<String>>,
 }
 
 /// Where a list goes on. The older kind travels in the address, the newer one in the document.
@@ -27,8 +32,26 @@ pub enum More {
 }
 
 impl Api {
-    pub fn new(client: HttpClient, service: &str) -> Self {
-        Self { client, service: service.trim_end_matches('/').to_owned() }
+    pub fn new(client: HttpClient, service: &str, player: &str) -> Self {
+        let service = service.trim_end_matches('/').to_owned();
+        Self { client, service, player: player.to_owned(), visitor: Mutex::default() }
+    }
+
+    pub fn visitor(&self) -> Result<String, ProviderError> {
+        let known = || self.visitor.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if let Some(visitor) = known() {
+            return Ok(visitor);
+        }
+        // Any answer brings one, and suggestions for nothing are the smallest.
+        self.call("music/get_search_suggestions", json!({ "input": "" }))?;
+        known().ok_or(ProviderError::Unsupported)
+    }
+
+    /// Asks where the audio of a song lies.
+    pub fn player(&self, document: &Value, headers: &[(&str, &str)]) -> Result<Value, ProviderError> {
+        let mut address = Address::new(format!("{}?prettyPrint=false", self.player));
+        address.headers = headers.iter().map(|(name, value)| ((*name).into(), (*value).into())).collect();
+        self.post(&address, document)
     }
 
     /// `document` must be an object.
@@ -56,8 +79,22 @@ impl Api {
         };
         let mut address = Address::new(url);
         address.headers = vec![("Origin".into(), "https://music.youtube.com".into())];
+        let answer = self.post(&address, document)?;
+        if let Some(visitor) = answer["responseContext"]["visitorData"].as_str().filter(|v| is_token(v)) {
+            // The first one stays, as in a browser.
+            self.visitor.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(|| visitor.into());
+        }
+        Ok(answer)
+    }
+
+    fn post(&self, address: &Address, document: &Value) -> Result<Value, ProviderError> {
         let json = document.to_string();
-        let answer = self.client.post_json(&address, json.as_bytes(), MAX_ANSWER).map_err(reason)?;
+        let answer = self.client.post_json(address, json.as_bytes(), MAX_ANSWER).map_err(reason)?;
         serde_json::from_slice(&answer.bytes).map_err(|_| ProviderError::Unsupported)
     }
+}
+
+/// Goes into a header, so nothing but plain signs is taken.
+fn is_token(text: &str) -> bool {
+    (1..=1024).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_=%.".contains(&b))
 }

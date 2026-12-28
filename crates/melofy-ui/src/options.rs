@@ -116,6 +116,8 @@ pub struct TestOptions {
     pub atmosphere_fps: u32,
     /// Goes through the program with the keyboard, says what worked, then quits.
     pub walk: bool,
+    /// The same with the online service, which must be reachable. Pictures go into this folder.
+    pub walk_online: Option<PathBuf>,
     /// Fixed side of the Stage cover, for memory measurements with a known picture.
     pub cover_side: Option<u32>,
     /// Test windows do not take the focus.
@@ -134,6 +136,7 @@ impl Default for TestOptions {
             cycles: None,
             atmosphere_fps: 15,
             walk: false,
+            walk_online: None,
             cover_side: None,
             passive: false,
         }
@@ -160,6 +163,7 @@ impl Options {
   --atmosphere-fps N       15 by default
   --cover-side N           fixed cover size, for memory measurements
   --walk                   test the keyboard, then quit
+  --walk-online FOLDER     play music from YouTube Music by keyboard, write pictures, then quit
   --passive                do not take the focus";
 
     /// Reads the switches above. Returns the ones it does not know, for the calling program.
@@ -200,6 +204,7 @@ impl Options {
                 "--atmosphere-fps" => test.atmosphere_fps = number::<u32>(&value()?)?.clamp(1, 60),
                 "--cover-side" => test.cover_side = Some(number::<u32>(&value()?)?.clamp(16, 2_000)),
                 "--walk" => (test.walk, test.passive) = (true, true),
+                "--walk-online" => (test.walk_online, test.passive) = (Some(value()?.into()), true),
                 "--passive" => test.passive = true,
                 _ => rest.push(arg),
             }

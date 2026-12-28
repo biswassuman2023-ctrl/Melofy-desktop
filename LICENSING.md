@@ -50,4 +50,4 @@ Run a licence listing over all dependencies and save it as `reports/dependencies
 
 ## Content rules
 
-YouTube Music is searched and browsed through its undocumented interface, which YouTube's terms do not allow. The owner decided this on 28 December 2026. The code is our own; none comes from other players. No bypassing of bot checks, of access protection, region limits or DRM.
+YouTube Music is searched, browsed and played through its undocumented interface, which YouTube's terms do not allow. The owner decided this on 28 December 2026. The code is our own; none was copied from other players. What was read: [DECISIONS.md](docs/DECISIONS.md#sources). No bypassing of bot checks, of access protection, region limits or DRM: [STREAMING.md](docs/STREAMING.md).

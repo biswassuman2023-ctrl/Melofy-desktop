@@ -2943,6 +2943,7 @@ dependencies = [
  "melofy-engine",
  "melofy-net",
  "melofy-provider-api",
+ "melofy-providers",
 ]
 
 [[package]]
@@ -2962,6 +2963,8 @@ dependencies = [
  "melofy-core",
  "melofy-engine",
  "melofy-library",
+ "melofy-net",
+ "melofy-online",
  "melofy-platform",
  "melofy-ui",
  "winresource",
@@ -3009,6 +3012,22 @@ version = "0.1.0"
 dependencies = [
  "ureq",
  "url",
+]
+
+[[package]]
+name = "melofy-online"
+version = "0.1.0"
+dependencies = [
+ "melofy-api",
+ "melofy-content",
+ "melofy-core",
+ "melofy-demo",
+ "melofy-engine",
+ "melofy-library",
+ "melofy-net",
+ "melofy-provider-api",
+ "melofy-providers",
+ "serde_json",
 ]
 
 [[package]]
@@ -5126,6 +5145,7 @@ dependencies = [
  "symphonia-codec-vorbis",
  "symphonia-core",
  "symphonia-format-isomp4",
+ "symphonia-format-mkv",
  "symphonia-format-ogg",
  "symphonia-format-riff",
  "symphonia-metadata",
@@ -5233,6 +5253,18 @@ dependencies = [
  "symphonia-common",
  "symphonia-core",
  "symphonia-metadata",
+]
+
+[[package]]
+name = "symphonia-format-mkv"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d015c5c0558864665894b3f4cbd95e10abb01b9c868e751c72670f326a56360e"
+dependencies = [
+ "lazy_static",
+ "log",
+ "symphonia-common",
+ "symphonia-core",
 ]
 
 [[package]]

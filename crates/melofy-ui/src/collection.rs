@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use melofy_api::{AlbumId, AlbumView, ArtistId, Command, PlaylistId, Settings, SongId, Sort};
+use melofy_api::{AlbumId, AlbumView, ArtistId, Command, ListState, PlaylistId, Settings, SongId, Sort};
 use slint::{ComponentHandle, TimerMode};
 
 use crate::app::App;
@@ -41,6 +41,8 @@ pub enum Page {
     Artist(ArtistId),
     Playlist(PlaylistId),
     Settings,
+    /// The front page of the online service.
+    Online,
 }
 
 impl Page {
@@ -51,18 +53,32 @@ impl Page {
             Page::Artists => 2,
             Page::Playlists => 3,
             Page::Artist(_) => 4,
-            Page::Playlist(_) => 5,
+            // The lists of the online service belong to its own place.
+            Page::Playlist(list) => {
+                if list.is_online() {
+                    9
+                } else {
+                    5
+                }
+            }
             Page::Settings => 6,
+            Page::Online => 7,
         }
     }
 
+    /// What a list narrowed by name holds here.
     fn kind(self) -> ListKind {
         match self {
             Page::Albums | Page::Artist(_) | Page::Settings => ListKind::Albums,
             Page::Songs | Page::Playlist(_) => ListKind::Songs,
             Page::Artists => ListKind::Artists,
-            Page::Playlists => ListKind::Playlists,
+            Page::Playlists | Page::Online => ListKind::Playlists,
         }
+    }
+
+    /// Only these four can be narrowed by name.
+    fn is_whole(self) -> bool {
+        matches!(self, Page::Albums | Page::Songs | Page::Artists | Page::Playlists)
     }
 }
 
@@ -131,7 +147,7 @@ impl CollectionState {
     }
 
     fn tiled(&self) -> bool {
-        self.covers && self.page.kind() == ListKind::Albums
+        self.covers && self.ids.kind() == ListKind::Albums
     }
 
     /// Side of a cover in the grid, so that a row fills the width.
@@ -182,7 +198,7 @@ impl CollectionState {
         let columns =
             if self.tiled() { (((self.view.0 + TILE_GAP) / (TILE + TILE_GAP)).floor() as usize).max(2) } else { 1 };
         self.geometry.columns = columns;
-        let (row, gap) = match self.page.kind() {
+        let (row, gap) = match self.ids.kind() {
             ListKind::Albums if self.covers => (self.tile_side() + TILE_TEXT, TILE_GAP),
             ListKind::Albums | ListKind::Playlists => (SPINE, 3.0),
             ListKind::Songs => (36.0, 0.0),
@@ -196,6 +212,7 @@ impl CollectionState {
 impl App {
     pub fn wire_collection(self: &Rc<Self>, ui: &Ui) {
         let state = self.collection.borrow();
+        ui.set_online_name(self.library.online().map_or("", |online| online.name()).into());
         ui.set_spines(state.spines.model());
         ui.set_tiles(state.tiles.model());
         ui.set_songs(state.songs.model());
@@ -207,6 +224,7 @@ impl App {
                 2 => Page::Artists,
                 3 => Page::Playlists,
                 6 => Page::Settings,
+                7 => Page::Online,
                 _ => Page::Albums,
             })
         }));
@@ -302,8 +320,12 @@ impl App {
         }
         let (serial, page, sort, filter) = (state.serial, state.page, state.sort(), state.filter.clone());
         drop(state);
-        if !filter.is_empty() && !matches!(page, Page::Artist(_) | Page::Playlist(_) | Page::Settings) {
+        if !filter.is_empty() && page.is_whole() {
             return self.work(Job::List { serial, kind: page.kind(), filter, sort });
+        }
+        // Coming here again is a wish to see it, so a list that failed gets another chance.
+        if let Some((list, ListState::Failed(_))) = self.online_list(page) {
+            self.library.online().inspect(|online| online.reload(list));
         }
         self.show_list(self.whole_list(page, sort), keep_place);
     }
@@ -322,7 +344,7 @@ impl App {
     pub fn reload_list(self: &Rc<Self>) {
         let mut state = self.collection.borrow_mut();
         let (page, sort, filter) = (state.page, state.sort(), state.filter.clone());
-        if !filter.is_empty() && !matches!(page, Page::Artist(_) | Page::Playlist(_) | Page::Settings) {
+        if !filter.is_empty() && page.is_whole() {
             state.serial += 1;
             state.renewed = true;
             let serial = state.serial;
@@ -359,11 +381,31 @@ impl App {
         self.show_rail();
     }
 
+    /// The online list that a place shows, and how far it is.
+    pub fn online_list(&self, page: Page) -> Option<(PlaylistId, ListState)> {
+        let online = self.library.online()?;
+        let list = match page {
+            Page::Online => online.home(),
+            Page::Playlist(list) if list.is_online() => list,
+            _ => return None,
+        };
+        Some((list, online.state(list)))
+    }
+
     fn whole_list(&self, page: Page, sort: Sort) -> Ids {
+        if let (Some(online), Some((list, _))) = (self.library.online(), self.online_list(page)) {
+            // One list shows one kind of row. Where the service mixes them, most of it is shown.
+            let (songs, lists) = (self.library.playlist_songs(list), online.lists(list));
+            return if songs.len() > lists.len() || page != Page::Online && lists.is_empty() {
+                Ids::Songs(songs)
+            } else {
+                Ids::Playlists(lists)
+            };
+        }
         match page {
             Page::Artist(artist) => Ids::Albums(self.library.artist_albums(artist)),
             Page::Playlist(playlist) => Ids::Songs(self.library.playlist_songs(playlist)),
-            Page::Settings => Ids::Albums(Arc::new([])),
+            Page::Settings | Page::Online => Ids::Albums(Arc::new([])),
             _ => worker::list(&*self.library, page.kind(), "", sort),
         }
     }
@@ -413,12 +455,23 @@ impl App {
         let status = self.status();
         let status = status.as_ref();
         let ui = self.ui();
-        let number = state.ids.len();
+        let (number, state_kind) = (state.ids.len(), state.ids.kind());
         let count = match state.ids {
             Ids::Albums(_) => music::counted(number, "album", "albums", status),
             Ids::Songs(_) => music::counted(number, "song", "songs", status),
             Ids::Artists(_) => music::counted(number, "artist", "artists", status),
             Ids::Playlists(_) => text::count(number, "playlist", "playlists"),
+        };
+        let online = self.online_list(page).map(|(_, state)| state);
+        let count = match online {
+            Some(ListState::Loading) if number == 0 => "Loading".into(),
+            Some(state) => {
+                let (one, many) =
+                    if matches!(state_kind, ListKind::Songs) { ("song", "songs") } else { ("list", "lists") };
+                let more = if state == ListState::Loading { ", more to come" } else { "" };
+                text::count(number, one, many) + more
+            }
+            None => count,
         };
         let title = match page {
             Page::Artist(id) => self.library.artist(id).map(|artist| artist.name),
@@ -466,6 +519,18 @@ impl App {
             (_, _, filter) if !filter.is_empty() => {
                 (format!("Nothing called {filter}"), "Try fewer letters, or look in another place.".into(), "")
             }
+            (_, Page::Online | Page::Playlist(_), _) if online.is_some() => {
+                let name = self.library.online().map_or("", |online| online.name());
+                match online {
+                    Some(ListState::Failed(problem)) => {
+                        ("Nothing came".into(), text::list_problem(problem, name), "Try again")
+                    }
+                    Some(ListState::Ready) => {
+                        ("Nothing here".into(), format!("{name} has nothing to show for this."), "")
+                    }
+                    _ => ("One moment".into(), format!("Asking {name}."), ""),
+                }
+            }
             (_, Page::Playlists, _) => ("No playlists yet".into(), "They come with a later version.".into(), ""),
             (_, Page::Playlist(_), _) => ("Room for songs".into(), "Nothing is in this playlist yet.".into(), ""),
             _ => {
@@ -507,7 +572,7 @@ impl App {
         let g = state.geometry;
         let range = g.visible(state.scroll, state.view.1);
         let playing = (self.playing_song(), self.playing_album());
-        let kind = state.page.kind();
+        let kind = state.ids.kind();
         let on_artist = matches!(state.page, Page::Artist(_));
         let years = self.settings.borrow().song_columns.year;
         let unless = |wanted: ListKind, clear: &dyn Fn()| {
@@ -614,7 +679,7 @@ impl App {
                     index: index as i32,
                     y: g.base_y(index),
                     title: list.title.as_ref().into(),
-                    note: text::count(list.songs as usize, "song", "songs").into(),
+                    note: list_note(&list).into(),
                     bands: list.bands.len().clamp(1, 4) as i32,
                     c1: first,
                     c2: band(1),
@@ -668,13 +733,13 @@ impl App {
     // ---- Clicks --------------------------------------------------------------------------------
 
     pub fn row_click(self: &Rc<Self>, index: usize, control: bool, shift: bool) {
-        let page = self.collection.borrow().page;
+        let kind = self.collection.borrow().ids.kind();
         self.set_cursor(Some(index), None, false);
         if (control || shift) && self.choose(index, shift) {
             return;
         }
         self.choose_one(index);
-        match page.kind() {
+        match kind {
             ListKind::Albums => self.toggle_album(index),
             ListKind::Songs => {}
             ListKind::Artists => self.open_page(index),
@@ -703,9 +768,10 @@ impl App {
         if let Some(song) = state.song_at(index) {
             drop(state);
             return match page {
-                Page::Playlist(playlist) if index == 0 => self.send(Command::PlayPlaylist { playlist }),
-                // Prototype: the command language has no "playlist from this song" yet.
-                Page::Playlist(_) => self.send(Command::PlaySong(song)),
+                Page::Playlist(playlist) if self.library.online().is_some_and(|online| online.is_search(playlist)) => {
+                    self.send(Command::PlayRadio(song))
+                }
+                Page::Playlist(playlist) => self.send(Command::PlayPlaylist { playlist, from: Some(index) }),
                 _ => match self.library.song(song) {
                     // From the table, music goes on with the rest of the album.
                     Some(details) => self.send(Command::PlayAlbum { album: details.album, from: Some(song) }),
@@ -716,7 +782,7 @@ impl App {
         match &state.ids {
             Ids::Playlists(ids) => {
                 if let Some(playlist) = ids.get(index).copied() {
-                    self.send(Command::PlayPlaylist { playlist });
+                    self.send(Command::PlayPlaylist { playlist, from: None });
                 }
             }
             Ids::Artists(ids) => {
@@ -759,7 +825,9 @@ impl App {
     fn play_page(self: &Rc<Self>) {
         let page = self.collection.borrow().page;
         match page {
-            Page::Playlist(playlist) => self.send(Command::PlayPlaylist { playlist }),
+            Page::Playlist(playlist) if self.collection.borrow().ids.kind() == ListKind::Songs => {
+                self.send(Command::PlayPlaylist { playlist, from: None })
+            }
             _ => self.row_play(0),
         }
     }
@@ -810,6 +878,11 @@ impl App {
         let state = self.collection.borrow();
         ((state.view.1 / state.geometry.pitch().max(1.0)) as usize).saturating_sub(1).max(1) * state.geometry.columns
     }
+}
+
+/// Beside the name of a list.
+pub fn list_note(list: &melofy_api::Playlist) -> String {
+    if list.note.is_empty() { text::count(list.songs as usize, "song", "songs") } else { list.note.trim().into() }
 }
 
 pub fn colour(rgb: melofy_api::Rgb) -> slint::Color {

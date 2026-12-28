@@ -283,3 +283,21 @@ fn damaged_headers() {
         }
     }
 }
+
+/// The place after a jump cannot be read, as when a server refuses the rest of a song.
+#[test]
+fn a_jump_into_a_broken_part_announces_the_next_song() {
+    let long = wav(RATE, &noise(1, 960_000));
+    let good = noise(2, 60_000);
+    let broken = |at: u64| if at > 2_000_000 { Err(io::ErrorKind::PermissionDenied.into()) } else { Ok(()) };
+    let b = Bench::new(RATE);
+    b.start(troubled(1, &long, Some(Arc::new(broken)), true));
+    b.prepare(track(2, &wav(RATE, &good)));
+    b.pull(4_800);
+    assert_eq!(b.started(), [1]);
+    b.engine.seek(ms(16_000));
+    b.wait_for(|e| matches!(e, Event::Failed { ticket: 1, .. }));
+    let out = b.pull_to_end();
+    assert!(out.ends_with(&floats(&good)));
+    assert_eq!(b.started(), [1, 2], "{:?}", b.all_events());
+}

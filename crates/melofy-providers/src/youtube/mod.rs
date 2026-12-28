@@ -1,21 +1,19 @@
-//! The catalogue of YouTube Music, without an account: search, home page, artists, albums,
-//! playlists and song radio.
-//!
-//! Playing is missing. YouTube refuses the address of the audio with "Sign in to confirm you're
-//! not a bot", and Melofy does not get around such checks. See `docs/ROADMAP.md`.
+//! YouTube Music without an account: search, home page, artists, albums, playlists, song radio, and
+//! the audio of the songs. See `docs/STREAMING.md`.
 
 mod api;
+mod play;
 mod read;
 
 use std::collections::VecDeque;
 use std::fmt;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use melofy_net::{Address, HttpClient};
 use melofy_provider_api::{
-    Artwork, Capabilities, Capability, Health, ImageFormat, Item, ItemId, ItemKind, MediaHandle, Page, Provider,
-    ProviderError, ProviderInfo,
+    Artwork, Capabilities, Capability, Health, HttpAddress, HttpMedia, ImageFormat, Item, ItemId, ItemKind,
+    MediaHandle, MediaLocation, Page, Provider, ProviderError, ProviderInfo, Renew,
 };
 use serde_json::{Value, json};
 use url::Url;
@@ -24,6 +22,8 @@ use crate::reason::reason;
 use api::{Api, More};
 
 const HOME: &str = "FEmusic_home";
+/// Pages with shelves of their own beside the front page: new music, and what is heard most.
+const MORE_PAGES: [&str; 2] = ["FEmusic_explore", "FEmusic_charts"];
 const MAX_COVER: usize = 10 * 1024 * 1024;
 /// YouTube's own limit for a playlist.
 const MAX_ITEMS: usize = 5_000;
@@ -32,7 +32,7 @@ const REMEMBERED: usize = 64;
 /// The home page changes during the day; an open list should not change under the user.
 const FRESH: Duration = Duration::from_secs(10 * 60);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Filter {
     /// The best of everything, as on the first page of results.
     All,
@@ -44,7 +44,8 @@ pub enum Filter {
 
 pub struct YouTubeMusic {
     info: ProviderInfo,
-    api: Api,
+    api: Arc<Api>,
+    rest: Arc<play::Rest>,
     lists: Mutex<VecDeque<List>>,
 }
 
@@ -60,16 +61,17 @@ struct List {
 impl YouTubeMusic {
     /// Does not connect.
     pub fn new(client: HttpClient) -> Self {
-        Self::at(client, api::SERVICE)
+        Self::at(client, api::SERVICE, play::PLAYER)
     }
 
     /// For tests, with a server of their own.
-    pub fn at(client: HttpClient, service: &str) -> Self {
+    pub fn at(client: HttpClient, service: &str, player: &str) -> Self {
         let capabilities =
             Capabilities::NONE.with(Capability::Search).with(Capability::Browse).with(Capability::Artwork);
         Self {
             info: ProviderInfo { id: "youtube".into(), name: "YouTube Music".into(), capabilities },
-            api: Api::new(client, service),
+            api: Arc::new(Api::new(client, service, player)),
+            rest: Arc::default(),
             lists: Mutex::default(),
         }
     }
@@ -96,9 +98,19 @@ impl YouTubeMusic {
         Ok(found)
     }
 
+    /// Leaves YouTube's player alone for ten minutes, for when a file server has kept something back.
+    pub fn pause(&self) {
+        self.rest.begin();
+    }
+
     /// An endless mix that begins with this song. Hand the result to [`Provider::list`].
     pub fn radio(song: &ItemId) -> Option<ItemId> {
         Some(ItemId::new(format!("radio:{}", song.as_str().strip_prefix("song:")?)))
+    }
+
+    /// The pages that belong to the front page: visitors without an account find little on that one.
+    pub fn front_pages() -> impl Iterator<Item = ItemId> {
+        MORE_PAGES.iter().map(|page| ItemId::new(format!("page:{page}")))
     }
 
     fn browse(&self, page: &str) -> Result<Value, ProviderError> {
@@ -127,7 +139,7 @@ impl YouTubeMusic {
                 let answer = self.browse(HOME)?;
                 Ok(list(self.shelves(HOME, 0, &answer), read::more(&answer)))
             }
-            "artist" => Ok(list(self.shelves(page, 0, &self.browse(page)?), None)),
+            "artist" | "page" => Ok(list(self.shelves(page, 0, &self.browse(page)?), None)),
             "album" => {
                 let answer = self.browse(page)?;
                 let about = read::header(&answer, &ItemId::new(id), ItemKind::Album);
@@ -221,8 +233,7 @@ impl Provider for YouTubeMusic {
 
     fn health(&self) -> Health {
         match self.browse(HOME) {
-            // Found, but not playable.
-            Ok(_) => Health::Limited,
+            Ok(_) => Health::Working,
             Err(ProviderError::Offline) => Health::Offline,
             Err(_) => Health::Limited,
         }
@@ -232,8 +243,18 @@ impl Provider for YouTubeMusic {
         ids.iter().map(|id| self.item(id)).collect()
     }
 
-    fn open(&self, _id: &ItemId) -> Result<MediaHandle, ProviderError> {
-        Err(ProviderError::Unsupported)
+    fn open(&self, id: &ItemId) -> Result<MediaHandle, ProviderError> {
+        let ("song", video) = part(id.as_str())? else { return Err(ProviderError::NotFound) };
+        let audio = play::audio(&self.api, &self.rest, video, None)?;
+        let (api, rest, video, format) = (self.api.clone(), self.rest.clone(), video.to_owned(), audio.format);
+        // The same file again; another one would go on in the wrong place.
+        let renew: Renew = Arc::new(move || Ok(address(play::audio(&api, &rest, &video, Some(format))?.address)));
+        Ok(MediaHandle {
+            location: MediaLocation::Http(HttpMedia { address: address(audio.address), renew: Some(renew) }),
+            container: Some(audio.container),
+            length: audio.length,
+            seekable: true,
+        })
     }
 
     fn search(&self, text: &str, limit: usize) -> Result<Vec<Item>, ProviderError> {
@@ -273,6 +294,10 @@ impl Provider for YouTubeMusic {
         let format = ImageFormat::detect(&bytes).ok_or(ProviderError::Unsupported)?;
         Ok(Artwork { format, bytes })
     }
+}
+
+fn address(from: Address) -> HttpAddress {
+    HttpAddress { url: from.url, headers: from.headers, expires: from.expires }
 }
 
 /// `home:` alone has nothing after the colon.

@@ -36,7 +36,19 @@ pub type Resolve = dyn Fn(SongId) -> Option<Arc<OpenSource>> + Send + Sync;
 enum Message {
     Command(Command),
     Event(Event),
+    /// The library has changed.
+    Library,
     Quit,
+}
+
+/// A list that was still being read when it began to play.
+struct Growing {
+    list: PlaylistId,
+    /// Songs that are in the queue already. Zero: playing waits for the first ones.
+    known: usize,
+    from: Option<usize>,
+    /// The song that a radio began with, before the radio itself was there.
+    radio: Option<SongId>,
 }
 
 struct Published {
@@ -89,6 +101,10 @@ impl Session {
             let _ = events.send(Message::Event(event));
         })?;
         engine.set_volume(gain(volume));
+        let news = inbox.clone();
+        library.on_change(Box::new(move || {
+            let _ = news.send(Message::Library);
+        }));
         let seed = SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
         let worker = Worker {
             engine,
@@ -100,6 +116,9 @@ impl Session {
             last_ticket: 0,
             loaded: None,
             next: None,
+            growing: None,
+            length: None,
+            stopped: 0,
             state: State::Idle,
             wants_play: false,
             volume,
@@ -168,6 +187,11 @@ struct Worker {
     /// What the engine plays, and what it has prepared.
     loaded: Option<(u64, EntryId)>,
     next: Option<(u64, EntryId)>,
+    growing: Option<Growing>,
+    /// What the files of songs say about their length, for songs without a stated one.
+    length: Option<(u64, Duration)>,
+    /// The last ticket before playback was stopped. Older ones cannot start any more.
+    stopped: u64,
     state: State,
     wants_play: bool,
     volume: f32,
@@ -187,6 +211,7 @@ impl Worker {
             match message {
                 Ok(Message::Command(c)) => self.obey(c),
                 Ok(Message::Event(e)) => self.follow(e),
+                Ok(Message::Library) => self.grow(),
                 Err(RecvTimeoutError::Timeout) => {}
                 Ok(Message::Quit) | Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -211,10 +236,8 @@ impl Worker {
                 let start = from.and_then(|s| songs.iter().position(|&x| x == s));
                 self.start_list(&songs, Origin::Album(album), start);
             }
-            Command::PlayPlaylist { playlist } => {
-                let songs = self.library.playlist_songs(playlist);
-                self.start_list(&songs, Origin::Playlist(playlist), None);
-            }
+            Command::PlayPlaylist { playlist, from } => self.play_playlist(playlist, from),
+            Command::PlayRadio(song) => self.play_radio(song),
             Command::PlaySong(song) => self.start_list(&[song], Origin::User, Some(0)),
             Command::PlaySongs(songs) => self.start_list(&songs, Origin::User, None),
             Command::QueueSongs { songs, next } => {
@@ -234,6 +257,7 @@ impl Worker {
                 self.plan_next();
             }
             Command::ClearUpcoming => {
+                self.growing = None;
                 self.queue.clear_upcoming();
                 self.plan_next();
             }
@@ -286,10 +310,66 @@ impl Worker {
         }
     }
 
+    fn state_of(&self, list: PlaylistId) -> ListState {
+        self.library.online().filter(|_| list.is_online()).map_or(ListState::Ready, |online| online.state(list))
+    }
+
+    fn play_playlist(&mut self, list: PlaylistId, from: Option<usize>) {
+        let songs = self.library.playlist_songs(list);
+        self.start_list(&songs, Origin::Playlist(list), from);
+        self.growing = Some(Growing { list, known: songs.len(), from, radio: None });
+        self.grow();
+    }
+
+    fn play_radio(&mut self, song: SongId) {
+        let Some(list) = self.library.online().and_then(|online| online.radio(song)) else {
+            return self.start_list(&[song], Origin::User, Some(0));
+        };
+        self.start_list(&[song], Origin::Playlist(list), Some(0));
+        self.growing = Some(Growing { list, known: 1, from: None, radio: Some(song) });
+        self.grow();
+    }
+
+    /// Takes over what has arrived of the list that plays.
+    fn grow(&mut self) {
+        let Some(mut growing) = self.growing.take() else { return };
+        // Asked for first: what is there after "ready" is everything.
+        let state = self.state_of(growing.list);
+        let songs = self.library.playlist_songs(growing.list);
+        if growing.known == 0 && !songs.is_empty() {
+            self.start_list(&songs, Origin::Playlist(growing.list), growing.from);
+        } else if !songs.is_empty() {
+            if let Some(song) = growing.radio.take() {
+                growing.known = usize::from(songs.first() == Some(&song));
+            }
+            if let Some(new) = songs.get(growing.known..).filter(|new| !new.is_empty()) {
+                self.queue.extend(new, Origin::Playlist(growing.list));
+                self.plan_next();
+            }
+        }
+        growing.known = songs.len().max(growing.known);
+        match state {
+            ListState::Loading => self.growing = Some(growing),
+            ListState::Failed(problem) if growing.known == 0 => self.report(problem, None),
+            _ => {}
+        }
+        // The last song ended before the next one was known.
+        if self.loaded.is_none() && self.wants_play {
+            match self.queue.following() {
+                Some(entry) => {
+                    self.queue.go_to(entry.id);
+                    self.play_current(true);
+                }
+                None => self.wants_play = self.growing.is_some(),
+            }
+        }
+    }
+
     fn start_list(&mut self, songs: &[SongId], origin: Origin, start: Option<usize>) {
         if songs.is_empty() {
             return;
         }
+        self.growing = None;
         self.queue.replace(songs, origin, start);
         // Without a chosen song, begin with the first one that has audio.
         if start.is_none() {
@@ -326,6 +406,7 @@ impl Worker {
 
     fn stop(&mut self) {
         self.engine.stop();
+        self.stopped = self.last_ticket;
         self.loaded = None;
         self.next = None;
         self.wants_play = false;
@@ -409,7 +490,11 @@ impl Worker {
 
     fn follow(&mut self, event: Event) {
         match event {
-            Event::Started { ticket, .. } => {
+            Event::Started { ticket, length, .. } => {
+                if ticket <= self.stopped {
+                    return;
+                }
+                self.length = length.filter(|length| !length.is_zero()).map(|length| (ticket, length));
                 if self.loaded.is_some_and(|l| l.0 == ticket) {
                     return;
                 }
@@ -433,7 +518,21 @@ impl Worker {
                 if !is_next && self.loaded.is_none_or(|l| l.0 != ticket) {
                     return;
                 }
-                self.report(problem(reason), Some(entry.song));
+                let stated = self.library.online().and_then(|online| online.problem(entry.song));
+                let problem = stated.unwrap_or_else(|| problem(reason));
+                // Then the other songs of the service would fail as well. The queue stays as it is.
+                if entry.song.is_online() && matches!(problem, Problem::Busy | Problem::Withheld | Problem::Offline) {
+                    if is_next {
+                        // Tried once more when its turn comes.
+                        self.next = None;
+                        self.engine.set_next(None);
+                    } else {
+                        self.stop();
+                        self.report(problem, Some(entry.song));
+                    }
+                    return;
+                }
+                self.report(problem, Some(entry.song));
                 self.queue.mark_broken(entry.id);
                 if is_next {
                     self.next = None;
@@ -441,10 +540,12 @@ impl Worker {
                 self.plan_next();
             }
             Event::Ended => {
-                self.loaded = None;
-                self.wants_play = false;
-                // A song that was added in the last moment was prepared but not started.
-                if let Some((_, id)) = self.next {
+                let played = self.loaded.take().is_some();
+                self.wants_play = played && self.growing.is_some();
+                // A song that was added in the last moment was prepared but not started, and an
+                // online one may have been out of reach when it was to be prepared.
+                let late = self.queue.following().filter(|e| played && e.song.is_online()).map(|e| e.id);
+                if let Some(id) = self.next.map(|next| next.1).or(late) {
                     self.queue.go_to(id);
                     self.play_current(true);
                 }
@@ -500,13 +601,17 @@ impl Worker {
             running: ours && clock.running,
         };
         let state = match (self.loaded, self.wants_play, self.state) {
+            // The last known song has ended, and more of the list is on its way.
+            (None, true, _) if self.growing.is_some() => PlayState::Buffering,
             (None, ..) => PlayState::Idle,
             (_, false, _) => PlayState::Paused,
             (_, true, State::Playing) => PlayState::Playing,
             (_, true, _) => PlayState::Buffering,
         };
         let id = self.queue.current().map(|e| e.song);
-        let same_song = old.song.as_ref().map(|s| s.id) == id;
+        let measured = self.length.filter(|(ticket, _)| self.loaded.is_some_and(|l| l.0 == *ticket)).map(|l| l.1);
+        let unmeasured = old.song.as_ref().is_some_and(|song| song.length.is_zero()) && measured.is_some();
+        let same_song = old.song.as_ref().map(|s| s.id) == id && !unmeasured;
         let notice = self.notice.as_ref().map(|n| n.serial);
         if same_song
             && old.state == state
@@ -520,7 +625,10 @@ impl Worker {
             return false;
         }
         self.version += 1;
-        let song = if same_song { old.song.clone() } else { id.and_then(|s| self.library.song(s)) };
+        let mut song = if same_song { old.song.clone() } else { id.and_then(|s| self.library.song(s)) };
+        if let (Some(song), Some(length)) = (song.as_mut().filter(|song| song.length.is_zero()), measured) {
+            song.length = length;
+        }
         let new = PlayerSnapshot {
             version: self.version,
             state,

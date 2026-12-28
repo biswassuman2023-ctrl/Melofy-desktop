@@ -1,18 +1,23 @@
 //! One search for everything: music, places, settings and commands.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
-use melofy_api::{AlbumId, AlbumView, Appearance, ArtistId, Command, PlaylistId, SongId, Sort};
-use slint::{Color, SharedString, VecModel};
+use std::time::Duration;
+
+use melofy_api::{AlbumId, AlbumView, Appearance, ArtistId, Command, ListState, PlaylistId, SongId, Sort};
+use slint::{Color, SharedString, TimerMode, VecModel};
 
 use crate::app::App;
-use crate::collection::{Page, colour};
+use crate::collection::{Page, colour, list_note};
 use crate::menus::Action;
 use crate::worker::{Found, Ids, Job};
 use crate::{FindLine, Ui, text};
 
 /// The best few of each kind; the last line of a group shows all.
 const EACH: usize = 5;
+/// Typing rests when no letter comes for this long.
+const TYPING: Duration = Duration::from_millis(350);
 const HEADING: f32 = 36.0;
 const LINE: f32 = 40.0;
 
@@ -26,6 +31,8 @@ pub enum Pick {
     Song(SongId),
     Playlist(PlaylistId),
     All(Page),
+    /// Every song of the online service with this name.
+    OnlineSongs,
 }
 
 #[derive(Default)]
@@ -33,6 +40,12 @@ pub struct SearchState {
     serial: u64,
     picks: Vec<Pick>,
     cursor: usize,
+    query: String,
+    local: Found,
+    /// The results of the online service, once they were asked for.
+    online: Option<PlaylistId>,
+    /// Number of lines up to the end of the online results.
+    online_end: usize,
 }
 
 /// A command as people may call it.
@@ -66,11 +79,13 @@ impl App {
     fn commands(&self) -> Vec<Known> {
         let known = |name, keys, also, action| Known { name, keys, also, action };
         let covers = self.settings.borrow().album_view == AlbumView::Covers;
+        let online = self.library.online().is_some();
         let mut all = vec![
             known("Albums", "Ctrl+1", "go place", Action::Go(Page::Albums)),
             known("Songs", "Ctrl+2", "go place tracks", Action::Go(Page::Songs)),
             known("Artists", "Ctrl+3", "go place", Action::Go(Page::Artists)),
             known("Playlists", "Ctrl+4", "go place", Action::Go(Page::Playlists)),
+            known("YouTube Music", "Ctrl+5", "go place online streaming home", Action::Go(Page::Online)),
             known("Settings", "Ctrl+,", "go place options preferences", Action::Go(Page::Settings)),
             known("Play or pause", "Space", "stop start", Action::Send(Command::TogglePlay)),
             known("Next song", "Ctrl+→", "skip", Action::Send(Command::Next)),
@@ -80,6 +95,7 @@ impl App {
             known("Full Stage", "F11", "lyrics cover screen", Action::Full),
             known("Compact window", "Ctrl+Shift+M", "mini small", Action::Compact),
         ];
+        all.retain(|command| online || !matches!(command.action, Action::Go(Page::Online)));
         all.push(if covers {
             known("Show albums as spines", "", "view list", Action::View)
         } else {
@@ -131,8 +147,15 @@ impl App {
         let query = query.trim().to_string();
         let mut search = self.search.borrow_mut();
         search.serial += 1;
+        search.online = None;
         let serial = search.serial;
         drop(search);
+        self.timers.online.stop();
+        if !query.is_empty() && self.library.online().is_some() {
+            // Not with each letter: the service is asked when typing rests.
+            let (ask, text) = (self.on(|app, text: String| app.look_up_online(&text)), query.clone());
+            self.timers.online.start(TimerMode::SingleShot, TYPING, move || ask(text.clone()));
+        }
         if query.is_empty() {
             self.found(serial, "", &Found::default());
         } else {
@@ -140,15 +163,46 @@ impl App {
         }
     }
 
+    fn look_up_online(self: &Rc<Self>, query: &str) {
+        let Some(online) = self.library.online() else { return };
+        let list = online.find(query);
+        self.library.playlist_songs(list);
+        self.search.borrow_mut().online = Some(list);
+        self.show_found(true);
+    }
+
+    /// More has come from the online service.
+    pub fn online_changed(self: &Rc<Self>) {
+        if self.ui().get_searching() && self.search.borrow().online.is_some() {
+            self.show_found(true);
+        }
+    }
+
     pub fn found(self: &Rc<Self>, serial: u64, query: &str, music: &Found) {
-        if self.search.borrow().serial != serial {
+        let mut search = self.search.borrow_mut();
+        if search.serial != serial {
             return;
         }
+        search.query = query.into();
+        search.local = music.clone();
+        drop(search);
+        self.show_found(false);
+    }
+
+    /// `stay`: the same search with more results, so the chosen line stays chosen.
+    fn show_found(self: &Rc<Self>, stay: bool) {
+        let (query, music, online, before) = {
+            let search = self.search.borrow();
+            (search.query.clone(), search.local.clone(), search.online, (search.cursor, search.online_end))
+        };
+        let query = query.as_str();
         let (mut lines, mut picks, mut y) = (Vec::new(), Vec::new(), 0.0);
+        let number = Cell::new(0);
         let mut push = |line: FindLine, pick: Pick| {
             let height = if line.kind == 0 { HEADING } else { LINE };
             lines.push(FindLine { y, ..line });
             picks.push(pick);
+            number.set(number.get() + 1);
             y += height;
         };
         let heading = |title: &str| FindLine { title: title.into(), ..FindLine::default() };
@@ -226,6 +280,44 @@ impl App {
                 push(line, Pick::Playlist(list.id));
             }
         }
+        if let (Some(list), Some(online)) = (online, self.library.online()) {
+            let (songs, lists) = (self.library.playlist_songs(list), online.lists(list));
+            let nothing = songs.is_empty() && lists.is_empty();
+            push(
+                heading(&match online.state(list) {
+                    ListState::Loading if nothing => format!("{}, searching", online.name()),
+                    ListState::Failed(problem) if nothing => text::list_problem(problem, online.name()),
+                    ListState::Ready if nothing => format!("{} found nothing", online.name()),
+                    _ => online.name().into(),
+                }),
+                Pick::Nothing,
+            );
+            for song in songs.iter().take(EACH).filter_map(|id| self.library.song(*id)) {
+                let line = FindLine {
+                    kind: 4,
+                    title: song.title.as_ref().into(),
+                    note: song.artist.as_ref().into(),
+                    more: if song.length.is_zero() { "".into() } else { text::clock(song.length).into() },
+                    ..FindLine::default()
+                };
+                push(line, Pick::Song(song.id));
+            }
+            if !songs.is_empty() {
+                push(FindLine { kind: 6, title: "Show more songs".into(), ..FindLine::default() }, Pick::OnlineSongs);
+            }
+            for list in lists.iter().take(2 * EACH).filter_map(|id| self.library.playlist(*id)) {
+                let line = FindLine {
+                    kind: 5,
+                    title: list.title.as_ref().into(),
+                    more: list_note(&list).into(),
+                    fill: list.bands.first().map_or(Color::default(), |band| colour(*band)),
+                    playable: true,
+                    ..FindLine::default()
+                };
+                push(line, Pick::Playlist(list.id));
+            }
+        }
+        let online_end = number.get();
         let commands: Vec<Known> =
             self.commands().into_iter().filter(|c| fits(query, &format!("{} {}", c.name, c.also))).collect();
         if !commands.is_empty() {
@@ -237,9 +329,14 @@ impl App {
             }
         }
 
-        let cursor = picks.iter().position(|pick| !matches!(pick, Pick::Nothing));
+        let first = picks.iter().position(|pick| !matches!(pick, Pick::Nothing));
+        let (at, old_end) = before;
+        // What lies behind the online results moves with them.
+        let same = if at >= old_end { Some(at + online_end - old_end) } else { Some(at) };
+        let same = same.filter(|at| stay && picks.get(*at).is_some_and(|pick| !matches!(pick, Pick::Nothing)));
+        let cursor = same.or(first);
         let ui = self.ui();
-        ui.set_found_nothing(if cursor.is_none() {
+        ui.set_found_nothing(if picks.is_empty() {
             slint::format!("Nothing is called {}. Try fewer letters.", query)
         } else {
             SharedString::new()
@@ -248,6 +345,7 @@ impl App {
         ui.set_found(slint::ModelRc::new(VecModel::from(lines)));
         let mut search = self.search.borrow_mut();
         search.picks = picks;
+        search.online_end = online_end;
         search.cursor = cursor.unwrap_or(0);
         ui.set_found_cursor(cursor.map_or(-1, |at| at as i32));
     }
@@ -291,12 +389,18 @@ impl App {
                     self.go(Page::Artist(artist));
                 }
             }
+            Pick::Song(song) if song.is_online() => self.send(Command::PlayRadio(song)),
+            Pick::OnlineSongs => {
+                if let Some(online) = self.library.online() {
+                    self.go(Page::Playlist(online.find_songs(&query)));
+                }
+            }
             Pick::Song(song) => {
                 if let Some(song) = self.library.song(song) {
                     self.send(Command::PlayAlbum { album: song.album, from: Some(song.id) });
                 }
             }
-            Pick::Playlist(playlist) if play => self.send(Command::PlayPlaylist { playlist }),
+            Pick::Playlist(playlist) if play => self.send(Command::PlayPlaylist { playlist, from: None }),
             Pick::Playlist(playlist) => self.go(Page::Playlist(playlist)),
             Pick::All(page) => self.go_filtered(page, &query),
         }

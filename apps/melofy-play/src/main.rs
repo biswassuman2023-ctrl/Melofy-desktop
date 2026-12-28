@@ -209,7 +209,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             show(&player);
         }
     }));
-    session.send(Command::PlayPlaylist { playlist: PlaylistId(0) });
+    session.send(Command::PlayPlaylist { playlist: PlaylistId(0), from: None });
 
     for line in std::io::stdin().lock().lines() {
         let line = line?;

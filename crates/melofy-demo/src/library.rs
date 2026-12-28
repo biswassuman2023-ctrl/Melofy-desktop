@@ -307,7 +307,7 @@ impl Library for DemoLibrary {
                 break;
             }
         }
-        Some(Playlist { id, title: Arc::from(list.title), songs: list.songs.len() as u32, bands })
+        Some(Playlist { id, title: Arc::from(list.title), songs: list.songs.len() as u32, bands, note: Arc::default() })
     }
 
     fn album_songs(&self, id: AlbumId) -> Arc<[SongId]> {

@@ -240,7 +240,7 @@ Changed on 27 December 2026: OpenSubsonic belongs to version 1 and moves from ph
 
 | Risk | Likelihood | Effect | Response |
 |---|---|---|---|
-| No legal source for mainstream streaming | Certain | Melofy is not a replacement for Spotify or YouTube Music | State it openly; build the best player for owned and self-hosted music |
+| No legal source for mainstream streaming | Certain | Replaced on 28 December 2026: YouTube Music is played through an undocumented interface | State the limits openly: [STREAMING.md](STREAMING.md) |
 | The interface framework cannot reach the design | Medium | Delay | Prototype first; the core is independent of it |
 | Own audio engine takes longer than planned | Medium | Delay | Small scope in Phase 1; signal tests |
 | Certificate not available or expensive | Medium | Warnings at install | Microsoft Store channel |

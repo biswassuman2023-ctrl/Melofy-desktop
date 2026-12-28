@@ -3,8 +3,10 @@
 //! Clients send [`Command`]s and read immutable, versioned snapshots. They hold no truth of their
 //! own. Position is not a stream of events: see [`PositionRef`].
 
+mod online;
 mod settings;
 
+pub use online::*;
 pub use settings::*;
 
 use std::path::PathBuf;
@@ -69,6 +71,8 @@ pub struct Playlist {
     pub songs: u32,
     /// Up to four colours of the albums inside.
     pub bands: Vec<Rgb>,
+    /// Shown instead of the number of songs, for lists whose songs are not known yet.
+    pub note: Arc<str>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -109,6 +113,11 @@ pub trait Library: Send + Sync {
     fn lyrics(&self, id: SongId) -> Option<Arc<Lyrics>>;
     /// Where the song can be read, for the entries that are playable.
     fn file(&self, id: SongId) -> Option<PathBuf>;
+
+    /// The online part, if this library has one.
+    fn online(&self) -> Option<&dyn Online> {
+        None
+    }
 
     /// `None` for a library that never changes.
     fn status(&self) -> Option<LibraryStatus> {
@@ -200,9 +209,14 @@ pub enum Command {
         album: AlbumId,
         from: Option<SongId>,
     },
+    /// Starts at this place of the list, or at the first song with audio. The rest of a list that
+    /// is still being read follows by itself.
     PlayPlaylist {
         playlist: PlaylistId,
+        from: Option<usize>,
     },
+    /// An online song at once, followed by songs that go with it.
+    PlayRadio(SongId),
     /// Replaces the queue with one song.
     PlaySong(SongId),
     /// Inserts directly after the current song.
@@ -271,6 +285,10 @@ pub enum Problem {
     NeedsSignIn,
     NotPermitted,
     Offline,
+    /// The service wants to be left alone for a while.
+    Busy,
+    /// The service gives this visitor only the beginning of songs.
+    Withheld,
     Unsupported,
     Damaged,
     /// Played, but the file ended early.

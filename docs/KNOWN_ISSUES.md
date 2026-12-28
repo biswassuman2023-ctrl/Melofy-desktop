@@ -15,8 +15,11 @@
 
 | Limit | Phase |
 |---|---|
-| Songs from YouTube Music are found but cannot be played, see [ROADMAP.md](ROADMAP.md). The catalogue is not connected to the window | new 1 |
-| YouTube Music: podcasts, moods and "show all" of an artist are left out; the home page shows only its first shelves | new 1 |
+| **YouTube gives some visits only the first minute of every song:** 6 of 16 on 28 December 2026. Melofy stops and says so. It does not get around this, see [STREAMING.md](STREAMING.md#when-youtube-refuses) | stays |
+| YouTube Music works through an undocumented interface that can change on any day, and its terms do not allow it | stays |
+| Some songs need an account or are blocked. They are passed over with a message | new 4 |
+| Online songs have no lyrics | new 5 |
+| YouTube Music: podcasts, moods and "show all" of an artist are left out | new 3 |
 | New files are found at the start or with "Look for new songs" | 3 |
 | A renamed or moved file counts as a new song | 3 |
 | Search compares beginnings of names; it does not forgive typing mistakes | 3 |
@@ -49,4 +52,5 @@ None of these stops development before its phase.
 ## Notes for tests
 
 - Two tests are ignored on purpose: one writes the demo songs, one prints how long covers take.
+- The tests in `youtube.rs` need the internet and the real service, so they are ignored as well: [STREAMING.md](STREAMING.md#measured-on-28-december-2026).
 - Format tests fail without `media/`. See [DEVELOPMENT.md](DEVELOPMENT.md#tests).

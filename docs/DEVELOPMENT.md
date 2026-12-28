@@ -60,7 +60,9 @@ Pictures, about a minute and a half. They are compared on the development comput
 node tools\pictures.js target\release\examples\preview.exe target\pictures
 ```
 
-`preview.exe --walk` goes through the program with keys only and checks 24 steps, without taking the focus.
+`preview.exe --walk` goes through the program with keys only and checks 24 steps, without taking the focus. For online music: [STREAMING.md](STREAMING.md#measured-on-28-december-2026).
+
+With little space on the disk, set `CARGO_INCREMENTAL=0`; the compiler then keeps no half-finished work.
 
 `--only albums,settings` takes some of them; `--approve` makes the new pictures the approved ones, after the owner has agreed.
 

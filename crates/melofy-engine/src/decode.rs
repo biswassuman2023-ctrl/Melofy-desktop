@@ -4,6 +4,7 @@
 //! carries its position, so lost packets become silence of the right length instead of moving
 //! everything after them.
 
+use std::collections::VecDeque;
 use std::io;
 
 use rusty_opus::OpusDecoder;
@@ -15,6 +16,7 @@ use symphonia::core::codecs::audio::well_known::{
 use symphonia::core::codecs::audio::{AudioCodecId, AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error;
 use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::well_known::FORMAT_ID_MKV;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::packet::Packet;
@@ -66,6 +68,12 @@ pub struct Decoder {
     padding: Option<Padding>,
     /// Next frame of the song that the caller has not received yet.
     position: u64,
+    /// Where the next packet begins if nothing is missing. Unknown at the start and after a seek.
+    expected: Option<i64>,
+    /// The first packet of a WebM file, whose reader passes over it when it goes back to the start.
+    opening: Option<Packet>,
+    /// Read already, but not decoded.
+    pending: VecDeque<Packet>,
     scratch: Vec<f32>,
 }
 
@@ -107,14 +115,14 @@ impl Decoder {
 
         let stream = MediaSourceStream::new(Box::new(source), Default::default());
         // No hint on purpose: the name of a file is not evidence of its content.
-        let format = symphonia::default::get_probe()
+        let mut format = symphonia::default::get_probe()
             .probe(&Hint::new(), stream, FormatOptions::default(), Default::default())
             .map_err(|e| match e {
                 Error::IoError(e) if e.kind() != io::ErrorKind::UnexpectedEof => reason_of(&e),
                 _ => Reason::NotAudio,
             })?;
 
-        let track = format.default_track(TrackType::Audio).ok_or(Reason::NotAudio)?;
+        let track = format.default_track(TrackType::Audio).ok_or(Reason::NotAudio)?.clone();
         let Some(CodecParameters::Audio(params)) = &track.codec_params else {
             return Err(Reason::Unsupported);
         };
@@ -131,9 +139,23 @@ impl Decoder {
             let d = track.duration?;
             Some(rescale(d.get() as i64, base, rate).max(0) as u64)
         });
+        // WebM states only the length of the whole file.
+        let counted = counted.or_else(|| {
+            let whole = format.media_info();
+            Some(rescale(i64::try_from(whole.duration?.get()).ok()?, whole.time_base?, rate).max(0) as u64)
+        });
+        let mut opening = None;
         let padding = match codec_id {
             CODEC_ID_AAC | CODEC_ID_ALAC => stated.map(|p| p.at_rate(rate)),
             // Time stamps in Ogg Opus count the pre-skip as well (RFC 7845, section 4.3).
+            CODEC_ID_OPUS if format.format_info().format == FORMAT_ID_MKV => {
+                opening = format.next_packet().map_err(reason)?;
+                let first = opening.as_ref().map_or(0, |packet| rescale(packet.pts.get(), base, rate));
+                Some(Padding {
+                    delay: (webm_delay(params.extra_data.as_deref()) + first).max(0) as u64,
+                    frames: counted,
+                })
+            }
             CODEC_ID_OPUS => {
                 let delay = u64::from(track.delay.unwrap_or(0));
                 Some(Padding { delay, frames: counted.map(|n| n.saturating_sub(delay)) })
@@ -151,6 +173,9 @@ impl Decoder {
             base,
             padding,
             position: 0,
+            expected: None,
+            pending: opening.iter().cloned().collect(),
+            opening,
             scratch: Vec::new(),
         })
     }
@@ -166,7 +191,8 @@ impl Decoder {
     /// Decodes one packet and appends its new samples to `out`. Packets before the current position
     /// are decoded, which warms up the codec, but not returned.
     pub fn step(&mut self, out: &mut Vec<f32>) -> Result<Step, Reason> {
-        let packet = match self.format.next_packet() {
+        let packet = match self.pending.pop_front().map_or_else(|| self.format.next_packet(), |packet| Ok(Some(packet)))
+        {
             Ok(Some(p)) => p,
             Ok(None) => return Ok(Step::End),
             Err(Error::IoError(e)) if e.kind() == io::ErrorKind::UnexpectedEof => {
@@ -187,6 +213,8 @@ impl Decoder {
             Err(e) => return Err(reason(e)),
         }
         let have = (self.scratch.len() / 2) as i64;
+        let first = self.exact(first);
+        self.expected = Some(first + have);
         let from = first.max(self.position as i64);
         let to = (first + have).min(i64::try_from(limit).unwrap_or(i64::MAX));
         if to <= from {
@@ -212,13 +240,21 @@ impl Decoder {
         rescale(at, self.base, self.info.rate) - self.padding.map_or(0, |p| p.delay as i64)
     }
 
+    /// WebM rounds its time stamps to milliseconds. Taken literally, that would tear small holes
+    /// between packets that belong together.
+    fn exact(&self, stamped: i64) -> i64 {
+        let tick = rescale(1, self.base, self.info.rate);
+        self.expected.filter(|expected| tick > 1 && (stamped - expected).abs() <= 2 * tick).unwrap_or(stamped)
+    }
+
     /// Continues at `frame`. The next samples from [`step`](Self::step) start exactly there.
     pub fn seek(&mut self, frame: u64) -> Result<(), Reason> {
         // Codecs that carry state between packets need a run-up before the target.
         let run_up = match self.codec_id {
-            CODEC_ID_OPUS => 3_840,      // 80 ms, required by RFC 7845, section 4.6
-            CODEC_ID_MP3 => 1152 * 10,   // the bit reservoir reaches back at most 511 bytes, nine frames at 32 kbit/s
-            CODEC_ID_AAC => 1024 * 3,    // one overlapping frame, plus one for the seek table's rounding
+            // 80 ms, required by RFC 7845, section 4.6. The reader of WebM may stop one packet later.
+            CODEC_ID_OPUS => 3_840 + if self.opening.is_some() { 960 } else { 0 },
+            CODEC_ID_MP3 => 1152 * 10, // the bit reservoir reaches back at most 511 bytes, nine frames at 32 kbit/s
+            CODEC_ID_AAC => 1024 * 3,  // one overlapping frame, plus one for the seek table's rounding
             CODEC_ID_VORBIS => 8192 * 2, // two of the longest blocks
             _ => 0,
         };
@@ -229,8 +265,22 @@ impl Decoder {
         self.format.seek(SeekMode::Accurate, to).map_err(reason)?;
         self.codec.reset()?;
         self.position = frame;
+        self.expected = None;
+        self.pending.clear();
+        if let Some(opening) = self.opening.as_ref().filter(|opening| ts <= opening.pts.max(Timestamp::new(0))) {
+            let next = self.format.next_packet().map_err(reason)?;
+            let again = next.as_ref().is_none_or(|next| next.pts > opening.pts);
+            self.pending.extend(again.then(|| opening.clone()).into_iter().chain(next));
+        }
         Ok(())
     }
+}
+
+/// Samples before the music, from the Opus header that WebM carries along (RFC 7845, section 5.1).
+/// The reader has already taken off whole milliseconds of it, which show in the first time stamp.
+fn webm_delay(header: Option<&[u8]>) -> i64 {
+    let stated = header.filter(|h| h.starts_with(b"OpusHead")).and_then(|h| h.get(10..12));
+    stated.map_or(0, |bytes| i64::from(u16::from_le_bytes([bytes[0], bytes[1]])))
 }
 
 fn read_up_to(src: &mut impl io::Read, buf: &mut [u8]) -> io::Result<usize> {

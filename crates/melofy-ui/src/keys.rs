@@ -84,6 +84,7 @@ impl App {
             '2' => self.go_and_leave_full(Page::Songs),
             '3' => self.go_and_leave_full(Page::Artists),
             '4' => self.go_and_leave_full(Page::Playlists),
+            '5' if self.library.online().is_some() => self.go_and_leave_full(Page::Online),
             ',' => self.go_and_leave_full(Page::Settings),
             'f' if !self.ui().get_full() && self.collection.borrow().page == Page::Settings => {
                 self.window.invoke_focus_setting();
@@ -204,7 +205,7 @@ impl App {
     fn enter(self: &Rc<Self>, index: usize) {
         let page = self.collection.borrow().page;
         match page {
-            Page::Artists | Page::Playlists => self.row_click(index, false, false),
+            Page::Artists | Page::Playlists | Page::Online => self.row_click(index, false, false),
             _ => self.row_play(index),
         }
     }

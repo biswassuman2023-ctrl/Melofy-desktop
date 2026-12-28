@@ -14,7 +14,8 @@ What was decided during the work, and why. The 18 basic decisions about language
 6. **The existing Melofy brand is used.** Star mark on rose, and the "melofy" wordmark. No new identity.
 7. **GitHub Actions** check formatting, lint, tests and a release build on every push and pull request.
 8. **The repository stays public for now.** Commits use the owner's GitHub noreply address.
-9. **No project licence is chosen** without the owner's approval.
+9. **Streaming is a core part of Melofy,** with YouTube Music as the first source, although its terms do not allow unofficial access. Local music stays.
+10. **No project licence is chosen** without the owner's approval.
 
 ## Decisions
 
@@ -53,6 +54,11 @@ What was decided during the work, and why. The 18 basic decisions about language
 - **Search and lists live in memory,** not in SQLite. That is fast at 50,000 songs and needs no second index.
 
 ### Providers
+- **YouTube Music through InnerTube:** the web page's requests for lists, the Vision Pro app's request for audio. Its answers hold plain addresses, so nothing has to be unscrambled.
+- **A refused check is final.** No other identity, kind of stream or network route is tried, and no proof token is made. A refused address is renewed once, because it may have run out.
+- **After a bot check or a cut-off song, playback stops** instead of running through the list, and YouTube is asked for no song during ten minutes.
+- **One stream for each song,** not several parts at once: it is already more than ten times faster than playing.
+- **The visitor ID is not stored.** Nothing on the disk connects one use of Melofy with the next.
 - `ureq` instead of `reqwest`: no async runtime for a handful of requests. The [evaluation](framework-and-libraries.md) proposed `reqwest`; this is open for production.
 - An API key travels in the address, as OpenSubsonic wants it. No program here writes a log. When one is added, the lines of `ureq` must be left out, because they may contain the address.
 - Plain HTTP only to this computer and private networks. Tailscale addresses (100.64.0.0/10) are refused for now.
@@ -65,6 +71,7 @@ What was decided during the work, and why. The 18 basic decisions about language
 
 ## Licences
 - [reports/dependencies.md](../reports/dependencies.md) lists everything; `node tools/licences.js` makes it again.
+- **`symphonia-format-mkv`** (MPL-2.0) reads WebM, the container of YouTube's Opus files.
 - **LAME is LGPL-3.0** (`mp3lame-encoder` 0.3.0, `mp3lame-sys` 0.2.1). It is only in `tools/lab`, which makes test files. No player contains it.
 - **`clipboard-win` and `error-code` are BSL-1.0** (Boost), now allowed. Four packages offer the Unlicense or MIT; we use MIT. All come with Slint's window library.
 - **Slint** is used under its royalty-free licence. It requires the "About Slint" element: Settings, About.
@@ -74,7 +81,8 @@ What was decided during the work, and why. The 18 basic decisions about language
 ## Sources
 - Public documentation and the source of the packages we depend on. Slint's documentation for `AboutSlint` and the element names. No outside code was copied.
 - The gapless tag, edit lists, the Opus header and the OpenSubsonic calls were written from general knowledge of the public formats. **The OpenSubsonic specification was not opened**, so names must be checked against it before a real server is used.
-- No source of another player was read. Two helpers briefly went past our stricter rule for the shared package folder: one listed names matching `symphonia*`, one searched inside two Symphonia packages. Both are declared dependencies.
+- **For the streaming phase, the source of Aeri (GPL-3.0) was read** at the owner's request, to learn how YouTube Music answers. Its code was not copied, and Melofy's parts were written anew, but by the same assistant that had read it. This is weaker than the separation that [LICENSING.md](../LICENSING.md) describes; keep it in mind when a licence is chosen.
+- Before that, no source of another player was read. Two helpers briefly went past our stricter rule for the shared package folder: one listed names matching `symphonia*`, one searched inside two Symphonia packages. Both are declared dependencies.
 
 ## Design system (Phase 2)
 - **One look, two appearances.** The Stage stays dark in both, so that covers and lyrics keep their character.

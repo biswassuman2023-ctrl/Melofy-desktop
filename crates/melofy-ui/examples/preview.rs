@@ -111,10 +111,10 @@ impl Player for ClockPlayer {
             Command::PlayAlbum { album, from } => {
                 Self::load(inner, &self.library.album_songs(album), Origin::Album(album), from)
             }
-            Command::PlayPlaylist { playlist } => {
+            Command::PlayPlaylist { playlist, .. } => {
                 Self::load(inner, &self.library.playlist_songs(playlist), Origin::Playlist(playlist), None)
             }
-            Command::PlaySong(song) => Self::load(inner, &[song], Origin::User, None),
+            Command::PlaySong(song) | Command::PlayRadio(song) => Self::load(inner, &[song], Origin::User, None),
             Command::PlaySongs(songs) => Self::load(inner, &songs, Origin::User, None),
             Command::QueueSongs { songs, next } => {
                 let own = inner.entries.iter().skip(inner.at + 1).take_while(|e| e.origin == Origin::User).count();

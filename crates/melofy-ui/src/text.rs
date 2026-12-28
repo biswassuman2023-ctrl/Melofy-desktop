@@ -61,14 +61,27 @@ pub fn notice(notice: &Notice) -> String {
     match notice.problem {
         Problem::NotFound => format!("{song} has moved or was deleted."),
         Problem::NoAccess => format!("Windows does not allow Melofy to read {song}."),
-        Problem::NeedsSignIn => "This server asks you to sign in again.".into(),
-        Problem::NotPermitted => format!("Your account may not play {song}."),
+        Problem::NeedsSignIn => format!("YouTube plays {song} only with an account."),
+        Problem::NotPermitted => format!("{song} may not be played here."),
+        Problem::Busy => "YouTube Music asks for a pause. Try again in ten minutes.".into(),
+        Problem::Withheld => "YouTube gives Melofy only the first minute of songs at the moment.".into(),
         Problem::Offline => format!("{song} is on a server that cannot be reached now."),
         Problem::Unsupported => format!("Melofy cannot play the format of {song}."),
         Problem::Damaged => format!("The file of {song} is damaged."),
         Problem::CutOff => format!("{song} ended early. The file is not complete."),
         Problem::DemoOnly => "This is a silent entry of the demo library.".into(),
         Problem::OutputLost => "The sound device is gone. Playback waits.".into(),
+    }
+}
+
+/// Why an online list stays empty.
+pub fn list_problem(problem: Problem, service: &str) -> String {
+    match problem {
+        Problem::Offline => format!("{service} cannot be reached. Is this computer online?"),
+        Problem::Busy => format!("{service} asks for a pause. Try again in a few minutes."),
+        Problem::NeedsSignIn | Problem::NotPermitted => format!("{service} shows this only with an account."),
+        Problem::NotFound => format!("{service} no longer has this."),
+        _ => format!("{service} answered something that Melofy does not understand."),
     }
 }
 

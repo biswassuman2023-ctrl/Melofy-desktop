@@ -486,7 +486,8 @@ impl Control {
         self.with_timeline(|t| {
             t.rate = to;
             // A seek has already left a provisional mark for the same place. Its news may be told.
-            if let Some(mark) = t.segments.iter().find(|s| s.index == segment.index) {
+            // The mark of another song stays from a jump that found nothing to play there.
+            if let Some(mark) = t.segments.iter().find(|s| s.index == segment.index && s.ticket == segment.ticket) {
                 segment.news = mark.news;
             }
             t.segments.retain(|s| s.index != segment.index);

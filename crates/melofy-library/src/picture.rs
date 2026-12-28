@@ -36,7 +36,8 @@ pub fn find(song: &Path) -> Option<DynamicImage> {
     )
 }
 
-fn open(bytes: &[u8]) -> Option<DynamicImage> {
+/// The bytes are untrusted.
+pub fn open(bytes: &[u8]) -> Option<DynamicImage> {
     if bytes.len() as u64 > MAX_BYTES {
         return None;
     }

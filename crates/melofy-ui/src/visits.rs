@@ -99,6 +99,7 @@ impl App {
         }
         match here.page {
             Page::Artist(_) => self.go(Page::Artists),
+            Page::Playlist(list) if list.is_online() => self.go(Page::Online),
             Page::Playlist(_) => self.go(Page::Playlists),
             Page::Settings => self.go(Page::Albums),
             _ if !here.filter.is_empty() => self.show_everything(),
@@ -143,6 +144,7 @@ impl App {
             Some(visit) => visit.page,
             None => match self.collection.borrow().page {
                 Page::Artist(_) => Page::Artists,
+                Page::Playlist(list) if list.is_online() => Page::Online,
                 Page::Playlist(_) => Page::Playlists,
                 _ => Page::Albums,
             },
@@ -153,6 +155,7 @@ impl App {
             Page::Artists => "Artists".into(),
             Page::Playlists => "Playlists".into(),
             Page::Settings => "Settings".into(),
+            Page::Online => self.library.online().map_or_else(Default::default, |online| online.name().into()),
             Page::Artist(id) => self.library.artist(id).map_or("Artists".into(), |artist| artist.name),
             Page::Playlist(id) => self.library.playlist(id).map_or("Playlists".into(), |list| list.title),
         };

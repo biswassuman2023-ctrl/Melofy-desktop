@@ -2,10 +2,11 @@
 //! window, so the test needs neither the focus of Windows nor a free keyboard.
 
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use melofy_api::AlbumView;
+use melofy_api::{AlbumView, Command, PlayState, Problem};
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, SharedString, Timer};
 
@@ -16,6 +17,10 @@ enum Step {
     /// Keys to hold, and the key itself.
     Key(&'static [Key], SharedString),
     Check(&'static str, Box<dyn Fn(&App) -> bool>),
+    /// Waits until this is true, as long as a slow connection may need.
+    Until(&'static str, Box<dyn Fn(&App) -> bool>),
+    Picture(PathBuf),
+    Do(fn(&Rc<App>)),
     /// Remembers the place in the list for the next `Same`.
     Remember,
     Same(&'static str),
@@ -39,6 +44,14 @@ fn cursor(app: &App) -> Option<usize> {
 
 fn page(app: &App) -> Page {
     app.collection.borrow().page
+}
+
+fn rows(app: &App) -> usize {
+    app.collection.borrow().ids.len()
+}
+
+fn playing(app: &App) -> bool {
+    app.snapshot.borrow().state == PlayState::Playing
 }
 
 fn steps() -> VecDeque<Step> {
@@ -133,9 +146,83 @@ fn steps() -> VecDeque<Step> {
     all.into()
 }
 
+/// Finds and plays real songs. The titles are chosen for their scripts and languages.
+fn online_steps(folder: PathBuf) -> VecDeque<Step> {
+    const CONTROL: &[Key] = &[Key::Control];
+    const ALT: &[Key] = &[Key::Alt];
+    let until = |what, test: fn(&App) -> bool| Step::Until(what, Box::new(test));
+    let picture = |name: &str| Step::Picture(folder.join(name));
+    let results = |app: &App| slint::Model::iter(&app.ui().get_found()).filter(|line| line.kind == 4).count() >= 3;
+    let started = |app: &App| {
+        let snapshot = app.snapshot.borrow();
+        let new = snapshot.song.as_ref().is_some_and(|song| song.id.is_online());
+        new && snapshot.state == PlayState::Playing && snapshot.position.now() < Duration::from_secs(20)
+    };
+    let mut all = vec![
+        with(CONTROL, "5"),
+        until("the front page has shelves", |app| page(app) == Page::Online && rows(app) >= 6),
+        picture("1-home.png"),
+        key(Key::DownArrow),
+        key(Key::Return),
+        until("a shelf opens", |app| matches!(page(app), Page::Playlist(_)) && rows(app) >= 1),
+        picture("2-shelf.png"),
+        with(ALT, Key::LeftArrow),
+        check("Alt+Left returns to the front page", |app| page(app) == Page::Online),
+    ];
+    for (name, text) in
+        [("3-search.png", "tum hi ho arijit"), ("5-search.png", "群青 yoasobi"), ("7-search.png", "tamally maak")]
+    {
+        all.push(with(CONTROL, "k"));
+        all.extend(text.chars().map(|c| with(&[], c.to_string())));
+        all.extend([until("the search finds online songs", results), picture(name), key(Key::Return)]);
+        all.extend([
+            until("Enter plays the first one", started),
+            until("a mix follows it", |app| app.queue.borrow().upcoming.len() >= 10),
+            until("its cover arrives", |app| app.ui().get_has_cover()),
+            until("sound runs", |app| app.snapshot.borrow().position.now() > Duration::from_secs(2)),
+        ]);
+    }
+    all.extend([
+        with(CONTROL, "j"),
+        Step::Do(|app| app.send(Command::SeekTo(Duration::from_secs(100)))),
+        until("a jump into the middle plays on", |app| {
+            let now = app.snapshot.borrow().position;
+            now.running && now.now() > Duration::from_secs(101)
+        }),
+        picture("8-queue.png"),
+        with(CONTROL, "j"),
+        Step::Do(|app| app.send(Command::Next)),
+        until("the next song plays", started),
+        with(CONTROL, "k"),
+    ]);
+    all.extend("top hits".chars().map(|c| with(&[], c.to_string())));
+    all.extend([
+        until("the search finds lists", |app| {
+            slint::Model::iter(&app.ui().get_found()).filter(|line| line.kind == 5).count() >= 1
+        }),
+        picture("9-lists.png"),
+        Step::Do(|app| {
+            let line = slint::Model::iter(&app.ui().get_found()).position(|line| line.kind == 5);
+            app.found_pick(line.map_or(-1, |at| at as i32), false);
+        }),
+        until("a list opens", |app| matches!(page(app), Page::Playlist(_)) && rows(app) >= 5),
+        picture("10-list.png"),
+        Step::Do(|app| app.row_play(3)),
+        until("it plays from the chosen row", |app| playing(app) && !app.queue.borrow().upcoming.is_empty()),
+        until("sound runs", |app| app.snapshot.borrow().position.now() > Duration::from_secs(2)),
+        picture("11-playing.png"),
+        check("nothing went wrong on the way", |app| app.snapshot.borrow().notice.is_none()),
+    ]);
+    all.into()
+}
+
 /// Prints one line for each check, and at the end how many failed.
 pub fn start(app: &Rc<App>, done: impl FnOnce() + 'static) {
     next(app, steps(), None, 0, done);
+}
+
+pub fn start_online(app: &Rc<App>, folder: PathBuf, done: impl FnOnce() + 'static) {
+    next(app, online_steps(folder), None, 0, done);
 }
 
 fn next(
@@ -187,9 +274,49 @@ fn next(
             }
         }
         Some(Step::Check(what, test)) => say(what, test(app)),
+        Some(Step::Until(what, test)) => {
+            return wait_until(app, what, test, Instant::now(), (steps, place, failed), done);
+        }
+        Some(Step::Picture(path)) => {
+            if let Err(error) = crate::driver::save_picture(app.window.window(), &path) {
+                say(&format!("picture {}: {error}", path.display()), false);
+            }
+        }
+        Some(Step::Do(act)) => act(app),
         Some(Step::Remember) => place = Some(here(app)),
         Some(Step::Same(what)) => say(what, place == Some(here(app))),
     }
     let app = app.clone();
     Timer::single_shot(Duration::from_millis(wait), move || next(&app, steps, place, failed, done));
+}
+
+type Rest = (VecDeque<Step>, Option<(Page, f32, Option<usize>)>, u32);
+
+fn wait_until(
+    app: &Rc<App>,
+    what: &'static str,
+    test: Box<dyn Fn(&App) -> bool>,
+    begin: Instant,
+    (steps, place, failed): Rest,
+    done: impl FnOnce() + 'static,
+) {
+    let (good, time) = (test(app), begin.elapsed());
+    if !good && time < Duration::from_secs(15) {
+        let app = app.clone();
+        let again = move || wait_until(&app, what, test, begin, (steps, place, failed), done);
+        return Timer::single_shot(Duration::from_millis(20), again);
+    }
+    let snapshot = app.snapshot.borrow().clone();
+    let refused = |notice: &melofy_api::Notice| matches!(notice.problem, Problem::Busy | Problem::Withheld);
+    if !good && snapshot.notice.as_ref().is_some_and(refused) {
+        // Not a fault of the program, and the rest cannot be tested now.
+        println!("walk=refused by the service: {:?}", snapshot.notice);
+        return done();
+    }
+    let song = snapshot.song.as_ref().map_or("", |song| &*song.title);
+    println!("{} {what}: {} ms, {song:?}", if good { "ok    " } else { "FAILED" }, time.as_millis());
+    if !good {
+        println!("       saw: {snapshot:?} {:?}", app.queue.borrow().current);
+    }
+    next(app, steps, place, failed + u32::from(!good), done);
 }

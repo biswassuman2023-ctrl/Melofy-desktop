@@ -138,6 +138,22 @@ impl Queue {
         self.entries.extend(round);
     }
 
+    /// More of the album or playlist, which was not complete when it began.
+    pub fn extend(&mut self, songs: &[SongId], origin: Origin) {
+        let ranks = self.entries.iter().map(|e| e.rank).filter(|&rank| rank != u32::MAX);
+        let from = ranks.max().map_or(0, |rank| rank + 1);
+        self.source.extend(songs.iter().map(|&song| (song, origin)));
+        let new: Vec<Entry> = (from..).zip(songs).map(|(rank, &song)| self.entry(song, origin, rank)).collect();
+        if self.shuffle {
+            let mut rest = self.entries.split_off(self.after_user_block());
+            rest.extend(new);
+            self.mix(&mut rest);
+            self.entries.extend(rest);
+        } else {
+            self.entries.extend(new);
+        }
+    }
+
     fn after_user_block(&self) -> usize {
         let from = self.at.map_or(0, |i| i + 1);
         from + self.entries[from..].iter().take_while(|e| e.shown.origin == Origin::User).count()
@@ -260,6 +276,27 @@ mod tests {
 
     fn songs(n: u32) -> Vec<SongId> {
         (0..n).map(SongId).collect()
+    }
+
+    #[test]
+    fn a_list_that_arrives_in_parts() {
+        let mut q = Queue::new(1);
+        q.replace(&songs(3), ALBUM, None);
+        q.add(SongId(50));
+        let more: Vec<SongId> = (3..6).map(SongId).collect();
+        q.extend(&more, ALBUM);
+        let next = |q: &Queue| q.upcoming().iter().map(|e| e.song.0).collect::<Vec<_>>();
+        assert_eq!(next(&q), [50, 1, 2, 3, 4, 5]);
+        q.set_shuffle(true);
+        q.extend(&[SongId(6)], ALBUM);
+        assert_eq!(next(&q)[0], 50);
+        q.set_shuffle(false);
+        assert_eq!(next(&q), [50, 1, 2, 3, 4, 5, 6]);
+        // Repeating brings all of them back.
+        q.set_repeat(Repeat::All);
+        let last = q.upcoming().last().unwrap().id;
+        q.go_to(last);
+        assert_eq!(next(&q), [0, 1, 2, 3, 4, 5, 6]);
     }
 
     fn ids(q: &Queue) -> Vec<u32> {
