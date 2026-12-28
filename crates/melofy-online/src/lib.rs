@@ -279,6 +279,10 @@ impl Online for OnlineLibrary {
         self.shared.known().list(Content::Search(text.into(), Filter::Songs), text, "")
     }
 
+    fn suggestions(&self, text: &str) -> PlaylistId {
+        self.shared.known().list(Content::Suggestions(text.into()), text, "")
+    }
+
     fn radio(&self, song: SongId) -> Option<PlaylistId> {
         let mut known = self.shared.known();
         let radio = YouTubeMusic::radio(&known.song_item(song)?)?;

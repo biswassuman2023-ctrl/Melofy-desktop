@@ -24,6 +24,8 @@ pub enum Scene {
     Settings,
     About,
     Search,
+    /// The search before anything is typed.
+    Ideas,
     /// One of the lists, narrowed to what a search found.
     Filtered,
     /// A message with a way back.
@@ -54,7 +56,7 @@ pub enum Scene {
 }
 
 impl Scene {
-    pub const ALL: [(&'static str, Scene); 37] = [
+    pub const ALL: [(&'static str, Scene); 38] = [
         ("albums", Scene::Albums),
         ("album-open", Scene::AlbumOpen),
         ("home", Scene::Home),
@@ -71,6 +73,7 @@ impl Scene {
         ("settings", Scene::Settings),
         ("about", Scene::About),
         ("search", Scene::Search),
+        ("ideas", Scene::Ideas),
         ("filtered", Scene::Filtered),
         ("undo", Scene::Undo),
         ("scanning", Scene::Scanning),

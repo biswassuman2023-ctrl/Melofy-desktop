@@ -422,7 +422,11 @@ impl Control {
                 // Its first samples are leaving the buffer right now. Fade over to the right song.
                 match track {
                     Some(track) => self.load(track, Duration::ZERO),
-                    None => self.obey(Command::Stop),
+                    // The last moments of the song are lost, but it has ended like any other.
+                    None => {
+                        self.obey(Command::Stop);
+                        self.tell(Event::Ended);
+                    }
                 }
                 return;
             }

@@ -186,6 +186,20 @@ fn next_song_can_be_removed_in_the_last_second() {
     assert_eq!(b.started(), [1]);
 }
 
+/// Too late to take it back: the music stops, and whoever waits for the end hears of it.
+#[test]
+fn next_song_can_be_removed_in_the_last_milliseconds() {
+    let b = Bench::new(RATE);
+    b.start(track(1, &wav(RATE, &noise(1, 60_000))));
+    b.prepare(track(2, &wav(RATE, &noise(2, 60_000))));
+    b.pull(60_000 - 300);
+    std::thread::sleep(ms(30));
+    b.engine.set_next(None);
+    b.engine.sync();
+    assert!(b.saw(|event| *event == Event::Ended));
+    assert_eq!(b.started(), [1]);
+}
+
 #[test]
 fn seeking_back_after_the_next_song_was_joined() {
     let (first, second) = (noise(1, 96_000), noise(2, 96_000));

@@ -4,7 +4,9 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use melofy_api::{AlbumId, Appearance, ArtistId, Command, ListState, MenuPlace, PlaylistId, Side, Sleep, SongId, Sort};
+use melofy_api::{
+    AlbumId, Appearance, ArtistId, Command, ListState, MenuPlace, Playlist, PlaylistId, Side, Sleep, Song, SongId, Sort,
+};
 use slint::{Model, SharedString, TimerMode, VecModel};
 
 use crate::app::App;
@@ -21,7 +23,14 @@ const TYPING: Duration = Duration::from_millis(250);
 /// Songs of the online service, and lists of it.
 const ONLINE_SONGS: usize = 6;
 const ONLINE_LISTS: usize = 10;
+/// Artists or albums that are meant most, above the songs.
+const MEANT: usize = 2;
+const SUGGESTIONS: usize = 5;
+/// Shelves of the front page below an empty field, and how much of each.
+const SHELVES: usize = 4;
+const ON_SHELF: usize = 5;
 const HEADING: f32 = 44.0;
+const SUGGESTION: f32 = 40.0;
 const LINE: f32 = 52.0;
 
 /// What a line does.
@@ -36,6 +45,8 @@ pub enum Pick {
     All(Page),
     /// Every song of the online service with this name.
     OnlineSongs,
+    /// Searches for this instead.
+    Suggestion(SharedString),
 }
 
 #[derive(Default)]
@@ -54,11 +65,17 @@ pub struct SearchState {
     before: Option<Results>,
     /// The user has chosen a line.
     moved: bool,
+    /// Suggestions for what was typed. The old ones stay until the new ones are there.
+    words: Vec<SharedString>,
+    /// The user has decided what to search for, so no other words are suggested any more.
+    settled: bool,
 }
 
-/// Two lists of the online service for one text.
+/// Lists of the online service for one text.
 #[derive(Clone, Copy)]
 struct Results {
+    /// What the service makes of the text: words to complete it, and what is mostly meant.
+    suggested: PlaylistId,
     /// Songs as their artists have published them.
     songs: PlaylistId,
     /// The best of every kind, asked for when the songs are there: so fast typing asks only once each
@@ -178,6 +195,7 @@ impl App {
         let mut search = self.search.borrow_mut();
         search.serial += 1;
         (search.online, search.before) = (None, None);
+        search.words.clear();
         search.arts.clear();
         search.lines.set_vec(Vec::new());
         drop(search);
@@ -190,7 +208,10 @@ impl App {
         let query = query.trim().to_string();
         let mut search = self.search.borrow_mut();
         search.serial += 1;
-        search.moved = false;
+        (search.moved, search.settled) = (false, false);
+        if query.is_empty() {
+            search.words.clear();
+        }
         search.before = if query.is_empty() { None } else { search.online.take().or(search.before) };
         search.online = None;
         let serial = search.serial;
@@ -211,19 +232,49 @@ impl App {
     fn look_up_online(self: &Rc<Self>, query: &str) {
         let Some(online) = self.library.online() else { return };
         self.timers.online.stop();
-        let results = Results { songs: online.find_songs(query), all: None };
+        let results = Results { suggested: online.suggestions(query), songs: online.find_songs(query), all: None };
         // Asking for the rows is what starts to load them.
+        self.library.playlist_songs(results.suggested);
         self.library.playlist_songs(results.songs);
-        let mut search = self.search.borrow_mut();
-        search.online = Some(results);
-        drop(search);
+        self.search.borrow_mut().online = Some(results);
         self.show_found();
     }
 
+    /// Searches for a text that is complete.
+    fn search_for(self: &Rc<Self>, text: &str) {
+        self.ui().set_query(text.into());
+        self.look_up(text);
+        let mut search = self.search.borrow_mut();
+        (search.settled, search.before) = (true, None);
+        drop(search);
+        self.look_up_online(text);
+        self.window.invoke_focus_search(text.len() as i32);
+    }
+
+    /// Lines with suggestions, without the one that says what is there already.
+    fn suggestions(&self, query: &str) -> Vec<SharedString> {
+        let mut search = self.search.borrow_mut();
+        if search.settled || query.is_empty() {
+            return Vec::new();
+        }
+        if let (Some(results), Some(online)) = (search.online, self.library.online())
+            && online.state(results.suggested) == ListState::Ready
+        {
+            let lists = online.lists(results.suggested);
+            let searches = lists.iter().filter(|id| online.is_search(**id));
+            let titles = searches.filter_map(|id| self.library.playlist(*id)).map(|list| list.title);
+            search.words = titles.map(|title| title.as_ref().into()).collect();
+        }
+        let same = |words: &str| words.to_lowercase() == query.to_lowercase();
+        search.words.iter().filter(|words| !same(words)).take(SUGGESTIONS).cloned().collect()
+    }
+
+    /// The songs, and what must stand above them.
     fn is_there(&self, results: Results) -> bool {
         let Some(online) = self.library.online() else { return true };
-        !self.library.playlist_songs(results.songs).is_empty()
-            || !matches!(online.state(results.songs), ListState::Loading)
+        online.state(results.suggested) != ListState::Loading && !self.library.playlist_songs(results.songs).is_empty()
+            || online.state(results.suggested) != ListState::Loading
+                && online.state(results.songs) != ListState::Loading
     }
 
     fn with_more(&self, mut results: Results) -> Results {
@@ -249,7 +300,10 @@ impl App {
         };
         let waits = self.library.online().is_some() && !query.is_empty() && !moved;
         match online {
-            None if waits => self.look_up_online(&query),
+            None if waits => {
+                self.search.borrow_mut().settled = true;
+                self.look_up_online(&query);
+            }
             // The lines still belong to the search before.
             Some(results) if waits && !self.is_there(results) => {}
             _ => self.found_pick(at as i32, play),
@@ -258,7 +312,11 @@ impl App {
 
     /// More has come from the online service.
     pub fn online_changed(self: &Rc<Self>) {
-        if self.ui().get_searching() && self.search.borrow().online.is_some() {
+        let shows = {
+            let search = self.search.borrow();
+            search.online.is_some() || search.query.is_empty()
+        };
+        if self.ui().get_searching() && shows {
             self.show_found();
         }
     }
@@ -286,7 +344,11 @@ impl App {
         let (mut lines, mut picks, mut arts, mut y) = (Vec::new(), Vec::new(), Vec::new(), 0.0);
         let mut push = |line: FindLine, pick: Pick| {
             arts.push(self.art_of(&pick));
-            let height = if line.kind == 0 { HEADING } else { LINE };
+            let height = match line.kind {
+                0 => HEADING,
+                7 => SUGGESTION,
+                _ => LINE,
+            };
             lines.push(FindLine { y, ..line });
             picks.push(pick);
             y += height;
@@ -298,6 +360,42 @@ impl App {
             ..FindLine::default()
         };
 
+        for words in self.suggestions(query) {
+            push(FindLine { kind: 7, title: words.clone(), ..FindLine::default() }, Pick::Suggestion(words));
+        }
+        let song_line = |song: &Song| FindLine {
+            kind: 4,
+            title: song.title.as_ref().into(),
+            fill: self.fill_of(song.album),
+            note: song.artist.as_ref().into(),
+            more: if song.length.is_zero() { "".into() } else { text::clock(song.length).into() },
+            ..FindLine::default()
+        };
+        let list_line = |list: &Playlist| FindLine {
+            kind: 5,
+            title: list.title.as_ref().into(),
+            more: list_note(list).into(),
+            fill: plate(list.bands.first()).0,
+            playable: true,
+            ..FindLine::default()
+        };
+        // Before anything is typed: what the service recommends on its front page.
+        if let Some(online) = self.library.online().filter(|_| query.is_empty()) {
+            for shelf in online.lists(online.home()).iter().take(SHELVES) {
+                let songs = self.library.playlist_songs(*shelf);
+                let lists = online.lists(*shelf);
+                let Some(title) = self.library.playlist(*shelf).map(|shelf| shelf.title) else { continue };
+                if songs.is_empty() && lists.is_empty() {
+                    continue;
+                }
+                push(heading(&title), Pick::Nothing);
+                let songs = songs.iter().filter_map(|id| self.library.song(*id));
+                let songs = songs.map(|song| (song_line(&song), Pick::Song(song.id)));
+                let lists = lists.iter().filter_map(|id| self.library.playlist(*id));
+                let lists = lists.map(|list| (list_line(&list), Pick::Playlist(list.id)));
+                songs.chain(lists).take(ON_SHELF).for_each(|(line, pick)| push(line, pick));
+            }
+        }
         let service = self.library.online().filter(|_| !query.is_empty());
         if let Some(online) = service {
             let shown = here.or(before);
@@ -306,8 +404,12 @@ impl App {
                 let songs = online.state(results.songs);
                 results.all.filter(|_| songs == ListState::Ready).map_or(songs, |all| online.state(all))
             });
+            let meant = shown.map_or_else(Default::default, |results| online.lists(results.suggested));
+            let meant: Vec<PlaylistId> = meant.iter().copied().filter(|id| !online.is_search(*id)).collect();
             let (songs, lists) = shown.map_or_else(Default::default, |results| {
-                let mut songs = self.library.playlist_songs(results.songs).to_vec();
+                let mut songs = self.library.playlist_songs(results.suggested).to_vec();
+                let found = self.library.playlist_songs(results.songs);
+                songs.extend(found.iter().filter(|song| !songs.contains(song)).copied().collect::<Vec<_>>());
                 let Some(all) = results.all else { return (songs, Default::default()) };
                 // Films and recordings of listeners come only if there is room.
                 if online.state(results.songs) != ListState::Loading {
@@ -316,7 +418,7 @@ impl App {
                 }
                 (songs, online.lists(all))
             });
-            let nothing = songs.is_empty() && lists.is_empty();
+            let nothing = songs.is_empty() && lists.is_empty() && meant.is_empty();
             push(
                 heading(&match state {
                     ListState::Failed(problem) if nothing => text::list_problem(problem, online.name()),
@@ -327,33 +429,21 @@ impl App {
                 }),
                 Pick::Nothing,
             );
+            for list in meant.iter().take(MEANT).filter_map(|id| self.library.playlist(*id)) {
+                push(list_line(&list), Pick::Playlist(list.id));
+            }
             for song in songs.iter().take(ONLINE_SONGS).filter_map(|id| self.library.song(*id)) {
-                let line = FindLine {
-                    kind: 4,
-                    title: song.title.as_ref().into(),
-                    fill: self.fill_of(song.album),
-                    note: song.artist.as_ref().into(),
-                    more: if song.length.is_zero() { "".into() } else { text::clock(song.length).into() },
-                    ..FindLine::default()
-                };
-                push(line, Pick::Song(song.id));
+                push(song_line(&song), Pick::Song(song.id));
             }
             if !songs.is_empty() {
                 push(FindLine { kind: 6, title: "Show more songs".into(), ..FindLine::default() }, Pick::OnlineSongs);
             }
+            let lists: Vec<PlaylistId> = lists.iter().copied().filter(|id| !meant.contains(id)).collect();
             if !lists.is_empty() {
                 push(heading("Albums, artists and playlists"), Pick::Nothing);
             }
             for list in lists.iter().take(ONLINE_LISTS).filter_map(|id| self.library.playlist(*id)) {
-                let line = FindLine {
-                    kind: 5,
-                    title: list.title.as_ref().into(),
-                    more: list_note(&list).into(),
-                    fill: plate(list.bands.first()).0,
-                    playable: true,
-                    ..FindLine::default()
-                };
-                push(line, Pick::Playlist(list.id));
+                push(list_line(&list), Pick::Playlist(list.id));
             }
         }
 
@@ -439,7 +529,8 @@ impl App {
             }
         }
 
-        let first = picks.iter().position(|pick| !matches!(pick, Pick::Nothing));
+        // Enter means the best result, not the first suggestion.
+        let first = picks.iter().position(|pick| !matches!(pick, Pick::Nothing | Pick::Suggestion(_)));
         // More results move the lines; the one that the user chose stays chosen.
         let same = chosen.and_then(|old| {
             lines.iter().position(|line| line.kind == old.kind && line.title == old.title && line.note == old.note)
@@ -512,12 +603,15 @@ impl App {
         let Some(pick) = usize::try_from(line).ok().and_then(|at| self.search.borrow().picks.get(at).cloned()) else {
             return;
         };
+        if let Pick::Suggestion(words) = &pick {
+            return self.search_for(words);
+        }
         let query = self.ui().get_query().trim().to_string();
         if !matches!(pick, Pick::Nothing) {
             self.close_search();
         }
         match pick {
-            Pick::Nothing => {}
+            Pick::Nothing | Pick::Suggestion(_) => {}
             Pick::Act(action) => self.act(action),
             Pick::Album(album) if play => self.send(Command::PlayAlbum { album, from: None }),
             Pick::Album(album) => self.show_album(album),

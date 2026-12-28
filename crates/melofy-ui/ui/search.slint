@@ -70,7 +70,7 @@ component FindRow inherits Rectangle {
     in property <int> index;
     in property <bool> here: root.index == Ui.found-cursor;
     property <bool> pictured: line.kind >= 2 && line.kind <= 5;
-    height: line.kind == 0 ? 44px : 52px;
+    height: line.kind == 0 ? 44px : line.kind == 7 ? 40px : 52px;
     border-radius: Tokens.round-row;
     background: root.here ? Tokens.room.fill : transparent;
     accessible-role: AccessibleRole.list-item;
@@ -98,14 +98,14 @@ component FindRow inherits Rectangle {
         if root.pictured: Art { x: 4px; width: 44px; height: 44px; source: line.cover; fill: line.fill; }
         if !root.pictured: Icon {
             x: 15px;
-            glyph: line.kind == 6 ? Glyphs.right : Glyphs.star;
+            glyph: line.kind == 6 ? Glyphs.right : line.kind == 7 ? Glyphs.search : Glyphs.star;
             side: 18px;
-            solid: line.kind != 6;
+            solid: line.kind != 6 && line.kind != 7;
             ink: Tokens.room.muted;
         }
         Line {
             x: parent.text-x;
-            y: line.note != "" ? 6px : 15.5px;
+            y: line.note != "" ? 6px : line.kind == 7 ? 9.5px : 15.5px;
             width: parent.text-w;
             text: line.title;
             weight: root.pictured ? Tokens.strong : 400;

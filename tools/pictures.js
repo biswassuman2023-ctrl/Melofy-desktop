@@ -22,13 +22,13 @@ if (!exe || !out) { console.error('pictures.js <preview.exe> <out folder>'); pro
 const approved = path.join(__dirname, '..', 'tests', 'pictures');
 
 const both = ['albums', 'album-open', 'home', 'drawer', 'songs', 'chosen', 'artists', 'artist', 'playlists', 'playlist',
-    'queue', 'menu', 'sort', 'settings', 'about', 'search', 'filtered', 'undo', 'scanning', 'away', 'names', 'strip',
+    'queue', 'menu', 'sort', 'settings', 'about', 'search', 'ideas', 'filtered', 'undo', 'scanning', 'away', 'names', 'strip',
     'lyrics', 'lyrics-side', 'compact', 'empty', 'playback', 'equaliser', 'timer'];
 const light = ['lyrics-line', 'lyrics-long', 'lyrics-scripts', 'lyrics-none', 'large', 'sound', 'outside', 'keyboard'];
 // With the menu floating at the top.
 const floating = ['home', 'drawer', 'songs', 'strip', 'chosen'];
 const small = ['home', 'albums', 'chosen', 'settings', 'search', 'names', 'playlist', 'drawer', 'lyrics', 'queue', 'playback', 'equaliser'];
-const online = (scene) => ['home', 'drawer', 'search'].includes(scene) ? ['--online'] : [];
+const online = (scene) => ['home', 'drawer', 'search', 'ideas'].includes(scene) ? ['--online'] : [];
 const shot = (name, scene, look, ...more) => [name, '--scene', scene, '--appearance', look, ...online(scene), ...more];
 const shots = [
     ...both.flatMap((s) => ['dark', 'light'].map((a) => shot(`${s}-${a}`, s, a))),

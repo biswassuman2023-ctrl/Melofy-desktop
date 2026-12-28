@@ -45,6 +45,18 @@ pub fn shelves(page: &Value) -> Vec<Shelf> {
     found
 }
 
+/// Completed searches, each once.
+pub fn suggestions(answer: &Value) -> Vec<String> {
+    let mut found = Vec::new();
+    visit(answer, &["searchSuggestionRenderer"], &mut |_, line| {
+        let words = text(&line["suggestion"]).and_then(|words| clean(&words));
+        if let Some(words) = words.filter(|words| !found.contains(words)) {
+            found.push(words);
+        }
+    });
+    found
+}
+
 /// All rows that lead to something Melofy knows, each once, in the order of the page.
 pub fn items(page: &Value) -> Vec<Item> {
     let mut found: Vec<Item> = Vec::new();

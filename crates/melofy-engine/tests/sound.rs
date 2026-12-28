@@ -202,9 +202,15 @@ fn loud_and_quiet_songs_become_equal() {
         let b = Bench::new(RATE);
         b.engine.set_sound(Sound { level: true, ..Sound::default() });
         b.start(Track::file(1, &path));
-        // As a listener would hear it: the measurement ends within the first moments.
-        b.pull(RATE as usize / 2);
-        std::thread::sleep(ms(700));
+        // The measurement runs beside the music and changes it within the first moments.
+        let level = |out: &[f32]| 10.0 * tenths(out).last().unwrap().log10();
+        let first = level(&b.pull(RATE as usize / 5));
+        for _ in 0..40 {
+            if (level(&b.pull(RATE as usize / 5)) - first).abs() > 1.0 {
+                break;
+            }
+            std::thread::sleep(ms(200));
+        }
         let out = b.pull(RATE as usize * 4);
         levels.push(10.0 * tenths(&out).last().unwrap().log10());
     }

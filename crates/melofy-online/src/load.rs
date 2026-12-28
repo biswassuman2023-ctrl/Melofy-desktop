@@ -106,6 +106,20 @@ fn work(shared: &Weak<Shared>, waiting: &Mutex<Receiver<PlaylistId>>) {
 
 fn load(shared: &Shared, id: PlaylistId) {
     let Some(content) = shared.known().content(id) else { return };
+    if let Content::Suggestions(text) = &content {
+        let suggested = shared.music.suggest(text);
+        let mut known = shared.known();
+        let state = match suggested {
+            Ok(suggested) => {
+                known.add_suggestions(id, suggested);
+                ListState::Ready
+            }
+            Err(error) => ListState::Failed(problem(error)),
+        };
+        known.set_state(id, state);
+        drop(known);
+        return shared.changed();
+    }
     let mut from = Some(0);
     while let Some(offset) = from {
         let page = page(&shared.music, &content, offset);
@@ -142,6 +156,8 @@ fn page(music: &YouTubeMusic, content: &Content, offset: usize) -> Result<Page, 
             Ok(Page { next, ..music.list(part.as_ref(), 0, SHELVES)? })
         }
         Content::Search(text, filter) => music.find(text, *filter, PAGE).map(|items| Page { items, next: None }),
+        // Words, not items: `load` asks for them itself.
+        Content::Suggestions(_) => Ok(Page { items: Vec::new(), next: None }),
         Content::Item(item) => music.list(Some(item), offset, PAGE),
     }
 }

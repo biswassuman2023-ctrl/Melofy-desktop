@@ -248,6 +248,9 @@ struct Shop {
 }
 
 const HOME: u32 = 1 << 31;
+/// Lists from this number on are suggestions.
+const WORDS_FROM: u32 = 50;
+const WORDS: [&str; 5] = ["low tide radio", "low tide", "low light", "lowlands", "low and slow"];
 const SHELVES: [&str; 5] = ["Quick picks", "Listen again", "Mixed for you", "New releases for you", "Quiet evenings"];
 
 impl Shop {
@@ -292,7 +295,8 @@ impl Library for Shop {
         match Self::inside(id) {
             Ok(shelf) => Some(Playlist {
                 id,
-                title: (*SHELVES.get(shelf)?).into(),
+                title: (*SHELVES.get(shelf).or_else(|| WORDS.get((shelf + 1).checked_sub(WORDS_FROM as usize)?))?)
+                    .into(),
                 songs: 0,
                 bands: Vec::new(),
                 covers: Vec::new(),
@@ -341,12 +345,18 @@ impl Online for Shop {
     fn find_songs(&self, _: &str) -> PlaylistId {
         PlaylistId(HOME + 1)
     }
+    fn suggestions(&self, _: &str) -> PlaylistId {
+        PlaylistId(HOME + WORDS_FROM - 1)
+    }
     fn radio(&self, _: SongId) -> Option<PlaylistId> {
         None
     }
     fn lists(&self, id: PlaylistId) -> Arc<[PlaylistId]> {
         match id.0.wrapping_sub(HOME) {
             0 => (1..=SHELVES.len() as u32).map(|shelf| PlaylistId(HOME + shelf)).collect(),
+            shelf if shelf == WORDS_FROM - 1 => {
+                (0..WORDS.len() as u32).map(|word| PlaylistId(HOME + WORDS_FROM + word)).collect()
+            }
             shelf @ 2..100 => {
                 let mut lists = self.lists.to_vec();
                 let from = (shelf as usize * 3) % lists.len();
@@ -360,8 +370,8 @@ impl Online for Shop {
     fn state(&self, _: PlaylistId) -> ListState {
         ListState::Ready
     }
-    fn is_search(&self, _: PlaylistId) -> bool {
-        false
+    fn is_search(&self, id: PlaylistId) -> bool {
+        (HOME + WORDS_FROM..HOME + 100).contains(&id.0)
     }
     fn reload(&self, _: PlaylistId) {}
     fn problem(&self, _: SongId) -> Option<Problem> {

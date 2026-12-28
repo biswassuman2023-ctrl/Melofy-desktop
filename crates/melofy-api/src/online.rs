@@ -37,6 +37,9 @@ pub trait Online: Send + Sync {
     /// The best results of every kind.
     fn find(&self, text: &str) -> PlaylistId;
     fn find_songs(&self, text: &str) -> PlaylistId;
+    /// What the service makes of this beginning. Its lists are searches, named by their text, and
+    /// before them perhaps the artist or album that is meant; its songs are those that are meant.
+    fn suggestions(&self, text: &str) -> PlaylistId;
     /// An endless mix that begins with this song.
     fn radio(&self, song: SongId) -> Option<PlaylistId>;
     /// The lists inside a list. Its songs come from [`crate::Library::playlist_songs`].

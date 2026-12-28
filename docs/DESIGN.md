@@ -96,7 +96,7 @@ Names are 600 heavy, headings 700. A title that does not fit becomes smaller in 
 - **Menus** always have the same order: Play, Play next, Add to queue, then ways to other places.
 - **Back** (arrow, Alt+Left, back button of the mouse) returns to the same position, with the same album open. Esc closes the topmost thing and leaves an inner page, but never a main place.
 - **What can be undone is not asked first.** It happens, and a message offers *Undo* for nine seconds.
-- **Search** (Ctrl+K, or just typing) asks YouTube Music first, then looks at this computer, then at places and commands. Enter searches at once, and then plays the first song. A new command belongs into `search.rs`.
+- **Search** (Ctrl+K, or just typing) recommends music while it is empty. With text it suggests up to five searches, asks YouTube Music, then looks at this computer, then at places and commands. Enter searches at once, and then plays the first song. A new command belongs into `search.rs`.
 - **Ctrl+J** shows what plays next, **Ctrl+L** the lyrics, **F11** the full player, **F1** all keys. A new key belongs into the list in `preferences.rs`.
 - **The clock in the player** holds the sleep timer and the speed. A dot below it says that one of them is at work.
 - **Empty places** say what is missing and offer the one step that helps.

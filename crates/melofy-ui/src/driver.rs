@@ -208,6 +208,7 @@ fn show(app: &Rc<App>, scene: Scene) {
             });
         }
         Scene::Search => app.open_search(Some("low")),
+        Scene::Ideas => app.open_search(None),
         Scene::Filtered => app.go_filtered(Page::Songs, "low"),
         Scene::Undo => app.say_undo("Lantern Street left the queue.", crate::app::Undo::Queue),
         Scene::Scanning => {

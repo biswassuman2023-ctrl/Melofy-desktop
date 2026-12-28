@@ -168,6 +168,27 @@ fn home_has_shelves_and_an_album_fills_its_songs() {
 }
 
 #[test]
+fn suggestions_are_completed_searches() {
+    let line = |runs: Value| json!({ "searchSuggestionRenderer": { "suggestion": { "runs": runs } } });
+    let (music, asked) = serve(move |_, _| {
+        Some(json!({ "contents": [
+            { "searchSuggestionsSectionRenderer": { "contents": [
+                line(json!([{ "text": "low", "bold": true }, { "text": " tide" }])),
+                line(json!([{ "text": "low tide" }])),
+                line(json!([{ "text": "lowlands" }])),
+            ] } },
+            { "searchSuggestionsSectionRenderer": { "contents": [simple("a-song")] } },
+        ] }))
+    });
+    let suggested = music.suggest("low").unwrap();
+    assert_eq!(suggested.words, ["low tide", "lowlands"]);
+    assert_eq!(titles(&suggested.items), ["a-song"]);
+    assert!(music.suggest("  ").unwrap().words.is_empty());
+    let asked = asked.lock().unwrap();
+    assert_eq!((asked.len(), asked[0].1["input"].as_str()), (1, Some("low")));
+}
+
+#[test]
 #[ignore = "needs the internet and the real service"]
 fn the_real_service() {
     let music = YouTubeMusic::new(HttpClient::new());
@@ -179,6 +200,10 @@ fn the_real_service() {
         assert!(!items.is_empty(), "{name}");
     };
     show("everything", &music.search("low tide", 50).unwrap());
+    let suggested = music.suggest("arij").unwrap();
+    println!("suggestions: {:?}", suggested.words);
+    show("suggested at once", &suggested.items);
+    assert!(suggested.words.len() >= 3);
     let songs = music.find("blinding lights", Filter::Songs, 50).unwrap();
     show("songs", &songs);
     assert!(songs.iter().all(|s| s.artist.is_some() && s.duration.is_some()));

@@ -53,6 +53,8 @@ fn rows(videos: &[&str]) -> Value {
 fn answer(method: &str, document: &Value, address: &str, count: usize) -> Value {
     let video = document["videoId"].as_str().unwrap_or_default();
     let mut answer = match (method, document["browseId"].as_str().unwrap_or(video)) {
+        ("music/get_search_suggestions", _) if document["input"] == "lo" => json!({ "contents": [
+            { "searchSuggestionRenderer": { "suggestion": { "runs": [{ "text": "low tide" }] } } }, row("one")] }),
         ("search", _) => rows(&["one", "two", "three"]),
         ("browse", "MPREsix") => rows(&["one", "gone", "two", "old", "three", "four"]),
         ("browse", "MPREblue") => rows(&["one", "blue", "two"]),
@@ -304,6 +306,23 @@ fn a_service_that_keeps_back_the_rest_of_a_song_is_left_alone() {
         b.until("another notice", |p, _| p.notice.as_ref().unwrap().serial > notice.serial);
         assert_eq!(b.session.player().notice.as_ref().unwrap().problem, Problem::Withheld);
     }
+}
+
+#[test]
+fn suggestions_are_searches_that_can_be_opened() {
+    let b = Bench::new();
+    let online = b.library.online().unwrap();
+    let list = online.suggestions("lo");
+    let begin = Instant::now();
+    while online.lists(list).is_empty() && begin.elapsed() < Duration::from_secs(5) {
+        thread::sleep(Duration::from_millis(5));
+    }
+    let found = online.lists(list);
+    assert_eq!(found.len(), 1);
+    assert_eq!(&*b.library.playlist(found[0]).unwrap().title, "low tide");
+    assert_eq!(found[0], online.find("low tide"));
+    assert_eq!(b.library.playlist_songs(list).len(), 1, "the song that is meant");
+    assert_eq!(online.state(list), ListState::Ready);
 }
 
 #[test]

@@ -42,6 +42,15 @@ pub enum Filter {
     Playlists,
 }
 
+/// Both with the most likely first.
+#[derive(Clone, Debug, Default)]
+pub struct Suggestions {
+    /// Completed searches.
+    pub words: Vec<String>,
+    /// Artists, songs and others that fit at once.
+    pub items: Vec<Item>,
+}
+
 pub struct YouTubeMusic {
     info: ProviderInfo,
     api: Arc<Api>,
@@ -96,6 +105,15 @@ impl YouTubeMusic {
         found.retain(|item| kind.is_none_or(|kind| item.kind == kind));
         found.truncate(limit);
         Ok(found)
+    }
+
+    /// What people search for with this beginning, and what they mostly mean by it.
+    pub fn suggest(&self, text: &str) -> Result<Suggestions, ProviderError> {
+        if text.trim().is_empty() {
+            return Ok(Suggestions::default());
+        }
+        let answer = self.api.call("music/get_search_suggestions", json!({ "input": text }))?;
+        Ok(Suggestions { words: read::suggestions(&answer), items: read::items(&answer) })
     }
 
     /// Leaves YouTube's player alone for ten minutes, for when a file server has kept something back.

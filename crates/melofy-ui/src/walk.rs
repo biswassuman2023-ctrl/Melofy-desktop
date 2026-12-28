@@ -192,6 +192,9 @@ fn online_steps(folder: PathBuf) -> VecDeque<Step> {
     let until = |what, test: fn(&App) -> bool| Step::Until(what, Box::new(test));
     let picture = |name: &str| Step::Picture(folder.join(name));
     let results = |app: &App| slint::Model::iter(&app.ui().get_found()).filter(|line| line.kind == 4).count() >= 3;
+    fn suggestions(app: &App) -> usize {
+        slint::Model::iter(&app.ui().get_found()).filter(|line| line.kind == 7).count()
+    }
     let started = |app: &App| {
         let snapshot = app.snapshot.borrow();
         let new = snapshot.song.as_ref().is_some_and(|song| song.id.is_online());
@@ -208,6 +211,29 @@ fn online_steps(folder: PathBuf) -> VecDeque<Step> {
         with(ALT, Key::LeftArrow),
         check("Alt+Left returns to the front page", |app| page(app) == Page::Online),
     ];
+    all.extend([
+        with(CONTROL, "k"),
+        until("the empty search recommends music", |app| {
+            slint::Model::iter(&app.ui().get_found()).filter(|line| line.kind == 4 || line.kind == 5).count() >= 5
+        }),
+        picture("2a-ideas.png"),
+    ]);
+    all.extend("arij".chars().map(|c| with(&[], c.to_string())));
+    all.extend([
+        until("typing brings suggestions", |app| suggestions(app) >= 3),
+        until("and results below them", results),
+        check("with the artist who is meant", |app| {
+            slint::Model::iter(&app.ui().get_found()).any(|line| {
+                line.kind != 7 && line.note.contains("Arijit Singh") || line.kind == 5 && line.title == "Arijit Singh"
+            })
+        }),
+        picture("2b-suggestions.png"),
+        Step::Do(|app| app.found_pick(0, false)),
+        until("a suggestion is searched for", |app| app.ui().get_query().len() > 4 && suggestions(app) == 0),
+        until("its results are there", results),
+        picture("2c-suggested.png"),
+        key(Key::Escape),
+    ]);
     for (name, text) in
         [("3-search.png", "tum hi ho arijit"), ("5-search.png", "群青 yoasobi"), ("7-search.png", "tamally maak")]
     {

@@ -263,6 +263,11 @@ impl MemoryProbe {
         lock(&self.0).plugged = true;
     }
 
+    /// What the renderer waits for, for the message of a failed test.
+    pub fn describe(&self) -> Option<String> {
+        lock(&self.0).renderer.as_ref().map(Renderer::describe)
+    }
+
     /// How often a stream was opened.
     pub fn opened(&self) -> u32 {
         lock(&self.0).opened

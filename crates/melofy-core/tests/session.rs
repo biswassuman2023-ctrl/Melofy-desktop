@@ -148,7 +148,7 @@ impl Bench {
             if test(&p, &q) {
                 return;
             }
-            assert!(begin.elapsed() < Duration::from_secs(10), "{what}: {p:?} {q:?}");
+            assert!(begin.elapsed() < Duration::from_secs(10), "{what}: {:?} {p:?} {q:?}", self.probe.describe());
             // The device goes on taking audio, faster than a real one.
             self.listen(480);
             std::thread::sleep(Duration::from_millis(1));
@@ -277,10 +277,11 @@ fn the_sleep_timer_stops_the_music() {
     let tape = b.probe.pull(4_800);
     assert!(tape.iter().any(|s| *s > 0.0099), "{:?}", &tape[9_000..9_010]);
 
+    // From the beginning, so that the end of a song is not reached in the same moment.
+    b.send(album(0));
     b.send(Command::Sleep(Some(Sleep::EndOfSong)));
-    let song = b.session.queue().current.unwrap().song.0;
     b.until("the next song waits", |p, q| {
-        p.state == PlayState::Paused && p.sleep.is_none() && q.current.is_some_and(|e| e.song.0 == song + 1)
+        p.state == PlayState::Paused && p.sleep.is_none() && q.current.is_some_and(|e| e.song.0 == 1)
     });
     b.send(Command::Play);
     b.until("it plays", |p, _| p.position.running);
@@ -392,7 +393,7 @@ fn play_pause_volume_and_play_again_after_the_end() {
     b.until("paused", |p, _| p.state == PlayState::Paused && !p.position.running);
     b.send(Command::SetVolume(0.5));
     b.send(Command::TogglePlay);
-    b.until("playing", |p, _| p.state == PlayState::Playing && p.volume == 0.5);
+    b.until("playing", |p, _| p.state == PlayState::Playing && p.position.running && p.volume == 0.5);
     let out = b.probe.pull(4_000);
     // Half the way on the slider is 10 dB less.
     assert!((out[7_999] / 0.08 - 0.316).abs() < 0.01, "{}", out[7_999]);

@@ -44,7 +44,7 @@ Fifteen functions chosen by the owner from a comparison with other players, and 
 14. Tray, start with Windows, choice of the first page
 15. Size of everything, and a list of all keys
 
-**Search:** the field at the top asks YouTube Music directly. Its songs come first, then its albums, artists and playlists, then the music on this computer, then commands.
+**Search:** the field at the top asks YouTube Music directly. Before anything is typed it shows recommendations from the front page. While typing it suggests searches, and then shows the artist and the songs that are meant. More songs come next, then its albums, artists and playlists, then the music on this computer, then commands.
 
 Media keys, tray and starting with Windows were moved here from Phase 7. **After this** comes a round of polish for the interface, at the owner's wish.
 

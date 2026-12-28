@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use melofy_api::*;
 use melofy_content::color;
 use melofy_provider_api::{Item, ItemId, ItemKind, Page};
-use melofy_providers::youtube::Filter;
+use melofy_providers::youtube::{Filter, Suggestions};
 
 /// The contrast of names on a spine, as in the local library.
 const CONTRAST: f32 = 5.3;
@@ -19,6 +19,8 @@ const CONTRAST: f32 = 5.3;
 pub enum Content {
     Home,
     Search(String, Filter),
+    /// Searches that begin like this.
+    Suggestions(String),
     Item(ItemId),
 }
 
@@ -168,6 +170,20 @@ impl Known {
         }
         list.rows = Rows { songs: songs.into(), lists: lists.into() };
         list.read = Some(Instant::now());
+    }
+
+    pub fn add_suggestions(&mut self, id: PlaylistId, suggested: Suggestions) {
+        let Suggestions { words, mut items } = suggested;
+        // An artist or album behind the first song is not what is meant most.
+        let first = items.iter().position(|item| item.kind == ItemKind::Track).unwrap_or(items.len());
+        let songs = items.split_off(first).into_iter().filter(|item| item.kind == ItemKind::Track);
+        let songs = songs.map(|item| self.song_number(item)).collect();
+        let mut lists: Vec<_> = items.into_iter().map(|item| self.list_number(item)).collect();
+        lists.extend(words.iter().map(|text| self.list(Content::Search(text.clone(), Filter::All), text, "")));
+        if let Some(list) = self.lists.get_mut(id.0) {
+            list.rows = Rows { songs, lists: lists.into() };
+            list.read = Some(Instant::now());
+        }
     }
 
     pub fn rows(&self, id: PlaylistId) -> Rows {

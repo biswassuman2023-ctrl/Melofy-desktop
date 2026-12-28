@@ -48,7 +48,8 @@ What was decided during the work, and why. The 18 basic decisions about language
 
 ### Windows
 - **Closing ends Melofy** unless the user wants it to go on beside the clock. A program that stays without being asked is a surprise.
-- **The search asks YouTube Music for published songs first** and for everything else when these are there. So official recordings stand on top, and typing causes one question for each pause, not two.
+- **The search asks YouTube Music for published songs first** and for everything else when these are there. So official recordings stand on top. Together with the songs it asks for suggestions, a small answer that also names the artist and the songs that are meant: for "arij" the songs alone would not contain Arijit Singh.
+- **Enter takes the best result, not the first suggestion.** Suggestions disappear once a search was chosen.
 
 ### Library
 - **Reading only.** Music folders are never written to. Forgetting a folder removes its songs from the database, not from the disk.

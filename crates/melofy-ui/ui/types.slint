@@ -39,6 +39,7 @@ export struct Fresh { title: string, by: string, fill: color, cover: image }
 export struct RailMark { text: string, at: float }
 export struct MenuLine { text: string, keys: string, checked: bool, gap: bool }
 // 0 heading, 1 command, 2 album, 3 artist, 4 song, 5 playlist, 6 "show all"
+// 7 is a suggestion: a search that the online service completes.
 export struct FindLine {
     kind: int, y: length, title: string, note: string, more: string, fill: color, cover: image, playable: bool,
 }
