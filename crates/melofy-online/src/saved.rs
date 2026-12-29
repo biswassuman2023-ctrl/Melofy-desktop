@@ -82,7 +82,7 @@ fn row(value: &Value) -> Option<Row> {
         seconds: value["seconds"].as_u64().unwrap_or(0),
     };
     let missing = value["missing"] == true;
-    (!wanted.title.is_empty()).then(|| if missing { Row::Missing(wanted) } else { Row::Wanted(wanted) })
+    (!wanted.title.is_empty()).then_some(if missing { Row::Missing(wanted) } else { Row::Wanted(wanted) })
 }
 
 fn stored(row: &Row) -> Value {
@@ -288,10 +288,18 @@ fn names_of(artist: &str) -> Vec<String> {
     crate::lyrics::artists(artist)
 }
 
+/// "Idol" and "アイドル": nothing in the two titles can be compared.
+fn other_script(one: &str, other: &str) -> bool {
+    let latin = |text: &str| text.chars().filter(|sign| sign.is_alphabetic()).all(|sign| sign < '\u{250}');
+    let strange =
+        |text: &str| text.chars().any(char::is_alphabetic) && !text.chars().any(|sign| sign.is_ascii_alphabetic());
+    latin(one) && strange(other) && !latin(other) || latin(other) && strange(one) && !latin(one)
+}
+
 /// The first that is surely the same song, the same title before a longer one.
 fn best(song: &Wanted, found: Vec<Item>) -> Option<Item> {
     let (title, singers) = (key(&plain_title(&song.title)), names(&song.artist));
-    let rank = |item: &Item| {
+    let rank = |at: usize, item: &Item| {
         let by = names(item.artist.as_deref().unwrap_or_default());
         let far =
             item.duration.is_some_and(|time| song.seconds > 0 && time.as_secs().abs_diff(song.seconds) > SAME_LENGTH);
@@ -303,10 +311,17 @@ fn best(song: &Wanted, found: Vec<Item>) -> Option<Item> {
             return Some(0);
         }
         let longer = !other.is_empty() && (other.starts_with(&title) || title.starts_with(&other));
-        (longer && same_version(&song.title, &item.title)).then_some(1)
+        if longer && same_version(&song.title, &item.title) {
+            return Some(1);
+        }
+        // Then the length must say it, to the second, and the service must like it too.
+        let exact = item.duration.is_some_and(|time| song.seconds > 0 && time.as_secs().abs_diff(song.seconds) <= 1);
+        let unlike = other_script(&plain_title(&song.title), &plain_title(&item.title));
+        (at < 3 && exact && unlike && same_version(&song.title, &item.title)).then_some(2)
     };
     // `min_by_key` takes the first of equals, which is the one the service likes most.
-    found.into_iter().filter_map(|item| Some((rank(&item)?, item))).min_by_key(|(rank, _)| *rank).map(|(_, item)| item)
+    let ranked = found.into_iter().enumerate().filter_map(|(at, item)| Some((rank(at, &item)?, item)));
+    ranked.min_by_key(|(rank, _)| *rank).map(|(_, item)| item)
 }
 
 // ---- Files -------------------------------------------------------------------------------------
@@ -450,6 +465,14 @@ mod tests {
         assert_eq!(of(&song("Low Tide", 300)), None);
         assert_eq!(of(&song("High Tide", 0)), None);
         assert_eq!(best(&song("Low Tide", 0), vec![item("Low Tide (Karaoke)", "Ann Bell", 200)]), None);
+        // The same title in another script, which only the length can tell.
+        let foreign =
+            |title: &str, artist: &str, seconds| best(&song("Low Tide", 200), vec![item(title, artist, seconds)]);
+        assert!(foreign("引き潮", "Ann Bell", 201).is_some());
+        assert_eq!(foreign("引き潮", "Ann Bell", 203), None);
+        assert_eq!(foreign("引き潮", "A Choir", 200), None);
+        assert_eq!(foreign("引き潮 (Live)", "Ann Bell", 200), None);
+        assert_eq!(foreign("High Water", "Ann Bell", 200), None);
     }
 
     #[test]

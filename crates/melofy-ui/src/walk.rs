@@ -128,6 +128,39 @@ fn steps() -> VecDeque<Step> {
         key(Key::Tab),
         key(Key::Space),
         check("Tab and Space change it", |app| app.settings.borrow().menu == MenuPlace::Floating),
+        Step::Do(|app| {
+            app.ui().set_setting_query("".into());
+            app.open_setting("Appearance");
+            app.ui().invoke_setting_choose("theme".into(), 7);
+        }),
+        check("a theme colours what is strong", |app| {
+            let tokens = app.window.global::<crate::Tokens>();
+            app.settings.borrow().theme == melofy_api::Theme::Own && tokens.get_accent_day() != tokens.get_ink_day()
+        }),
+        with(CONTROL, "f"),
+    ]);
+    all.extend(typed("own colour"));
+    all.extend([key(Key::Tab), with(CONTROL, "a")]);
+    all.extend(typed("#00ff00"));
+    all.extend([
+        check("a colour is typed without losing the field", |app| app.settings.borrow().own_colour == "#00ff00"),
+        Step::Do(|app| app.ui().invoke_setting_choose("theme".into(), 0)),
+        with(CONTROL, "1"),
+        check("the keys still work when the field is gone", |app| page(app) != Page::Settings),
+        check("the cover gives the colours again", |app| {
+            let tokens = app.window.global::<crate::Tokens>();
+            tokens.get_accent_day() == tokens.get_ink_day()
+        }),
+        Step::Do(|app| {
+            app.set_compact(true);
+            app.ui().invoke_setting_choose("mini".into(), 1);
+        }),
+        check("the mini player becomes a strip", |app| {
+            let compact = app.compact.borrow();
+            compact.as_ref().is_some_and(|compact| compact.global::<crate::Ui>().get_mini_strip())
+        }),
+        Step::Do(|app| app.set_compact(false)),
+        check("and the window comes back", |app| app.compact.borrow().is_none()),
         with(CONTROL, "1"),
         key(Key::DownArrow),
         with(CONTROL, "a"),

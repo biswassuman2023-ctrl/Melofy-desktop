@@ -199,8 +199,8 @@ fn show(app: &Rc<App>, scene: Scene) {
             app.open_setting("Connections");
         }
         Scene::Theme => {
-            app.change(|s| s.theme = melofy_api::Theme::Own);
             app.open_setting("Appearance");
+            app.ui().invoke_setting_choose("theme".into(), 7);
         }
         Scene::MiniStrip => {
             app.change(|s| s.mini_strip = true);

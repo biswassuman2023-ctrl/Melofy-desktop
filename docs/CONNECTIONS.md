@@ -60,4 +60,4 @@ Melofy looks for each song on YouTube Music by title, artist and length, one aft
 
 ## Tested and not tested
 
-Everything above is tested against pretend servers that answer as the documentation of each service says. **Not tested:** real accounts at Google, Discord and Last.fm, a real file from Spotify, and two real computers in one room.
+Finding songs is tested with a table of ten songs and the real YouTube Music, and Discord also over the real pipe of Windows with a stand-in. The rest is tested against pretend servers that answer as the documentation of each service says. **Not tested:** real accounts at Google, Discord and Last.fm, a real file from Spotify, and two real computers in one room.

@@ -1,6 +1,6 @@
 # Dependencies and licences
 
-Made by `node tools/licences.js` from `cargo metadata` for Windows. 410 outside packages in all: 58 in the engine, 128 in the console player, 355 in the window program. The rest is used only to build or test.
+Made by `node tools/licences.js` from `cargo metadata` for Windows. 412 outside packages in all: 58 in the engine, 130 in the console player, 357 in the window program. The rest is used only to build or test.
 
 - Packages outside the allowed list: **mp3lame-encoder 0.3.0** (LGPL-3.0, lab only), **mp3lame-sys 0.2.1** (LGPL-3.0, lab only)
 - Packages that do not come from crates.io: none
@@ -12,7 +12,7 @@ Melofy ships no font. It uses those of Windows.
 
 | Licence used | Packages |
 |---|---|
-| MIT | 268 |
+| MIT | 270 |
 | Apache-2.0 | 51 |
 | Unicode-3.0 | 27 |
 | MPL-2.0 | 14 |
@@ -83,6 +83,7 @@ Melofy ships no font. It uses those of Windows.
 | convert_case | 0.10.0 | MIT | window |
 | countme | 3.0.1 | MIT OR Apache-2.0 | window |
 | cpal | 0.18.2 | Apache-2.0 | engine |
+| cpufeatures | 0.3.2 | MIT OR Apache-2.0 | player |
 | crc | 3.4.0 | MIT OR Apache-2.0 | lab only |
 | crc-catalog | 2.5.0 | MIT OR Apache-2.0 | lab only |
 | crc32fast | 1.5.6 | MIT OR Apache-2.0 | player |
@@ -303,6 +304,7 @@ Melofy ships no font. It uses those of Windows.
 | serde_derive | 1.0.230 | MIT OR Apache-2.0 | player |
 | serde_json | 1.0.157 | MIT OR Apache-2.0 | player |
 | serde_spanned | 1.1.3 | MIT OR Apache-2.0 | build or test |
+| sha2 | 0.11.3 | MIT OR Apache-2.0 | player |
 | shlex | 2.0.1 | MIT OR Apache-2.0 | lab only |
 | simd-adler32 | 0.3.10 | MIT | player |
 | simplecss | 0.2.2 | Apache-2.0 OR MIT | window |

@@ -257,6 +257,8 @@ export global Ui {
     // The page returns to its top each time the number changes.
     in property <int> settings-serial;
     in-out property <string> setting-query;
+    // The setting whose control was used last or has the keyboard.
+    in-out property <string> setting-held;
     in property <string> version;
     // The parts of the settings, and the open one. -1 while something is searched.
     in property <[string]> setting-groups;

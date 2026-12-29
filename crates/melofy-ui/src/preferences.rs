@@ -94,7 +94,10 @@ const KEYS: [(&str, &str); 24] = [
 impl App {
     pub fn wire_settings(self: &Rc<Self>, ui: &Ui) {
         ui.set_version(env!("CARGO_PKG_VERSION").into());
-        ui.on_setting_edited(self.on(|app, _: SharedString| app.show_settings()));
+        ui.on_setting_edited(self.on(|app, _: SharedString| {
+            app.ui().set_setting_held(SharedString::new());
+            app.show_settings();
+        }));
         ui.set_setting_groups(names(&GROUPS));
         ui.set_bands(ModelRc::from(self.bands.clone()));
         ui.set_shapes(names(&SHAPES.map(|(name, _)| name)));
@@ -166,7 +169,15 @@ impl App {
             _ => drop(app.typed.borrow_mut().insert(id.into(), text.into())),
         });
         ui.on_setting_typed(move |id, text| typed((id, text)));
-        ui.on_setting_act(self.on(|app, id: SharedString| match &*id {
+        ui.on_setting_act(self.on(|app, id: SharedString| {
+            app.ui().set_setting_held(id.clone());
+            app.setting_act(&id);
+        }));
+    }
+
+    fn setting_act(self: &Rc<Self>, id: &str) {
+        let app = self;
+        match id {
             id if app.account_act(id) || app.extras_act(id) => {}
             "add folder" => app.choose_folder(),
             "look" => app.act(Action::Rescan),
@@ -183,7 +194,7 @@ impl App {
                     app.forget_folder(number);
                 }
             }
-        }));
+        }
     }
 
     /// Changes a setting, stores it and shows its effect.
@@ -265,7 +276,7 @@ impl App {
         let ui = self.ui();
         let state = self.collection.borrow();
         if state.page != Page::Settings {
-            return;
+            return ui.set_setting_held(SharedString::new());
         }
         let width = state.view.0.min(760.0);
         drop(state);
@@ -309,7 +320,14 @@ impl App {
             y += height;
         }
         ui.set_settings_height(y + 24.0);
+        // The keyboard of a control that goes away returns to the window, or no key works any more.
+        let held = ui.get_setting_held();
+        let lost = !held.is_empty() && !lines.iter().any(|line| line.id == held);
         renew(&self.setting_model, lines);
+        if lost {
+            ui.set_setting_held(SharedString::new());
+            self.window.invoke_focus_window();
+        }
         ui.set_settings(ModelRc::from(self.setting_model.clone()));
     }
 

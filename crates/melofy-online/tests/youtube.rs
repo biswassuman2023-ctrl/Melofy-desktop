@@ -240,3 +240,56 @@ fn service() -> OnlineLibrary {
     let vault = Arc::new(melofy_api::MemoryVault::default());
     OnlineLibrary::new(Arc::new(DemoLibrary::new(None)), HttpClient::new(), vault, history, browser).unwrap()
 }
+
+/// A table as from Exportify: known songs in several scripts, and one that nobody has written.
+#[test]
+#[ignore = "asks YouTube Music"]
+fn a_table_from_spotify_becomes_a_playlist() {
+    let data = std::env::temp_dir().join(format!("melofy-transfer-{}", std::process::id()));
+    let folder = data.join("tables");
+    std::fs::create_dir_all(&folder).unwrap();
+    let songs = [
+        ("Bohemian Rhapsody - Remastered 2011", "Queen", 354_320),
+        ("Blinding Lights", "The Weeknd", 200_040),
+        ("Tum Hi Ho", "Mithoon, Arijit Singh", 261_974),
+        ("Shape of You", "Ed Sheeran", 233_712),
+        ("Idol", "YOASOBI", 213_233),
+        ("Bad Guy", "Billie Eilish", 194_088),
+        ("Despacito", "Luis Fonsi, Daddy Yankee", 228_200),
+        ("Kesariya", "Pritam, Arijit Singh, Amitabh Bhattacharya", 268_132),
+        ("Smells Like Teen Spirit", "Nirvana", 301_920),
+        ("Qwzx Unwritten Lighthouse 7731", "Nobody Of Note Xyq", 123_456),
+    ];
+    let rows = songs.map(|(title, artist, ms)| format!("\"{title}\",\"{artist}\",\"{ms}\"\r\n")).concat();
+    let head = "\"Track Name\",\"Artist Name(s)\",\"Duration (ms)\"\r\n";
+    std::fs::write(folder.join("Evening.csv"), format!("{head}{rows}")).unwrap();
+
+    let browser = Arc::new(|_: &str| false);
+    let vault = Arc::new(MemoryVault::default());
+    let library = OnlineLibrary::new(Arc::new(DemoLibrary::new(None)), HttpClient::new(), vault, data.clone(), browser);
+    let library = library.unwrap();
+    let begin = Instant::now();
+    library.manage(LibraryCommand::Transfer(folder));
+    let online = library.online().unwrap();
+    while online.transfer().running || begin.elapsed() < Duration::from_secs(1) {
+        assert!(begin.elapsed() < Duration::from_secs(60), "{:?}", online.transfer());
+        thread::sleep(Duration::from_millis(100));
+    }
+    let state = online.transfer();
+    println!("{:?} {state:?}", begin.elapsed());
+    let list = library.playlists("").iter().copied().find(|id| online.owner(*id) == Owner::Here).unwrap();
+    let mut found = library.playlist_songs(list);
+    while online.state(list) != ListState::Ready || found.len() < songs.len() - state.missing_count {
+        assert!(begin.elapsed() < Duration::from_secs(60), "{:?}", online.state(list));
+        thread::sleep(Duration::from_millis(100));
+        found = library.playlist_songs(list);
+    }
+    for id in found.iter() {
+        let song = library.song(*id).unwrap();
+        println!("{} | {} | {:?}", song.title, song.artist, song.length);
+    }
+    let _ = std::fs::remove_dir_all(&data);
+    assert_eq!(found.len() + state.missing_count, songs.len());
+    assert!(found.len() >= 8);
+    assert!(state.missing.iter().any(|(title, _)| title.starts_with("Qwzx")));
+}
