@@ -12,6 +12,7 @@ path = "src/main.rs"
 melofy-api = { path = "../../crates/melofy-api" }
 melofy-core = { path = "../../crates/melofy-core" }
 melofy-engine = { path = "../../crates/melofy-engine" }
+melofy-extras = { path = "../../crates/melofy-extras" }
 melofy-library = { path = "../../crates/melofy-library" }
 melofy-net = { path = "../../crates/melofy-net" }
 melofy-online = { path = "../../crates/melofy-online" }

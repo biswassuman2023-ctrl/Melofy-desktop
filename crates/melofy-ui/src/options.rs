@@ -5,6 +5,11 @@ use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scene {
+    Account,
+    Together,
+    Connections,
+    Theme,
+    MiniStrip,
     Albums,
     AlbumOpen,
     /// The front page of the online service.
@@ -58,7 +63,7 @@ pub enum Scene {
 }
 
 impl Scene {
-    pub const ALL: [(&'static str, Scene); 39] = [
+    pub const ALL: [(&'static str, Scene); 44] = [
         ("albums", Scene::Albums),
         ("album-open", Scene::AlbumOpen),
         ("home", Scene::Home),
@@ -74,6 +79,11 @@ impl Scene {
         ("sort", Scene::Sort),
         ("settings", Scene::Settings),
         ("about", Scene::About),
+        ("account", Scene::Account),
+        ("together", Scene::Together),
+        ("connections", Scene::Connections),
+        ("theme", Scene::Theme),
+        ("mini-strip", Scene::MiniStrip),
         ("search", Scene::Search),
         ("ideas", Scene::Ideas),
         ("filtered", Scene::Filtered),
@@ -182,6 +192,7 @@ impl Options {
                            scanning away names strip lyrics lyrics-side lyrics-line
                            lyrics-long lyrics-scripts lyrics-none compact large empty
                            playback words sound equaliser outside keyboard timer
+                           account together connections theme mini-strip
   --menu left|floating     instead of the settings
   --appearance light|dark  instead of the settings
   --reduced-motion on|off  instead of the settings

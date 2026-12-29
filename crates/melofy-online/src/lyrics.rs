@@ -174,16 +174,16 @@ fn untimed(mut lyrics: Lyrics) -> Lyrics {
 }
 
 /// Letters and digits only, for comparing.
-fn key(text: &str) -> String {
+pub fn key(text: &str) -> String {
     fold(text).chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
-fn names(artist: &str) -> Vec<String> {
+pub fn names(artist: &str) -> Vec<String> {
     artists(artist).iter().map(|name| key(name)).filter(|name| !name.is_empty()).collect()
 }
 
 /// "A, B & C feat. D" are four.
-fn artists(text: &str) -> Vec<String> {
+pub fn artists(text: &str) -> Vec<String> {
     let mut parts = vec![String::new()];
     for word in text.split_whitespace() {
         let plain = word.trim_matches(['(', ')', '[', ']', '.']).to_lowercase();
@@ -263,8 +263,22 @@ const VERSIONS: [&str; 25] = [
     "session",
 ];
 
+/// Both titles name the same kinds of recording, or none.
+pub fn same_version(one: &str, other: &str) -> bool {
+    let kinds = |title: &str| {
+        let lower = title.to_lowercase();
+        let mut found: Vec<_> = VERSIONS
+            .iter()
+            .filter(|word| lower.split(|c: char| !c.is_alphanumeric()).any(|part| part == **word))
+            .collect();
+        found.sort_unstable();
+        found
+    };
+    kinds(one) == kinds(other)
+}
+
 /// The title without "(feat. Somebody)", "[Official Video]" and " - 2012 Remaster".
-fn plain_title(title: &str) -> String {
+pub fn plain_title(title: &str) -> String {
     let extra = |part: &str| {
         let part = part.to_lowercase();
         let has = |list: &[&str]| part.split(|c: char| !c.is_alphanumeric()).any(|word| list.contains(&word));

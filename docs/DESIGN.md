@@ -47,7 +47,7 @@ All values are in `crates/melofy-ui/ui/tokens.slint`. `Tokens.room` holds those 
 | `soft` | Words of a song that are not sung now; large and bold only | #5F5D6C | #B3B1BF |
 | `hot` | The star, and what needs a look | #B5174F | #FF9DBD |
 | `field`, `hover`, `fill` | At rest, under the pointer, chosen | White, 50, 47, 78 % | White, 9, 9, 14 % |
-| `primary`, `on-primary` | The one strong button, a chosen tab | #1B1A24, #FFFFFF | #FFFFFF, #17161F |
+| `primary`, `on-primary` | The one strong button, a chosen tab. Drawn as `Tokens.strong-ink`, which a theme can colour | #1B1A24, #FFFFFF | #FFFFFF, #17161F |
 | `pop` | Menus and messages, solid | #FBFAFD | #24222E |
 
 - Text has a contrast of **4.5 or more** whatever cover plays: the background is lightened or darkened until it fits. Tests calculate it.
@@ -68,6 +68,7 @@ Names are 600 heavy, headings 700. A title that does not fit becomes smaller in 
 ## Places
 
 - **Menu, left:** a rail of 78 px with signs. The star opens it with names, new albums, music folders and the mini player.
+- **Mini player:** a card with the cover, or a strip of 400×76 px. The line that is sung now stands in place of the artist.
 - **Menu, floating:** a pill at the top with names. Library opens a panel below it. Settings, Appearance, Main menu changes the place.
 - **Page:** search field on top, then the parts of the library, then the list.
 - **Last played,** on Home: the newest song on a wide card, then one cover for each album before it. It appears with the shelves and does not change while one looks at it. *Clear* can be undone.

@@ -2971,6 +2971,7 @@ dependencies = [
  "melofy-api",
  "melofy-core",
  "melofy-engine",
+ "melofy-extras",
  "melofy-library",
  "melofy-net",
  "melofy-online",
@@ -2988,6 +2989,18 @@ dependencies = [
  "rubato",
  "rusty-opus",
  "symphonia",
+]
+
+[[package]]
+name = "melofy-extras"
+version = "0.1.0"
+dependencies = [
+ "getrandom",
+ "md-5 0.11.0",
+ "melofy-api",
+ "melofy-net",
+ "serde_json",
+ "url",
 ]
 
 [[package]]
@@ -3080,6 +3093,13 @@ dependencies = [
  "serde_json",
  "sha2",
  "url",
+]
+
+[[package]]
+name = "melofy-relay"
+version = "0.1.0"
+dependencies = [
+ "melofy-extras",
 ]
 
 [[package]]

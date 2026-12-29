@@ -16,6 +16,7 @@ mod covers;
 mod design;
 mod desk;
 mod driver;
+mod extras;
 mod geometry;
 mod keys;
 mod lyrics;
@@ -38,7 +39,7 @@ mod worker;
 
 use std::sync::Arc;
 
-use melofy_api::{Library, Player, Preferences};
+use melofy_api::{Extras, Library, Player, Preferences};
 use slint::{BackendSelector, ComponentHandle};
 
 pub use options::{Options, Renderer, Scene, TestOptions};
@@ -56,6 +57,7 @@ pub fn run(
     player: Arc<dyn Player>,
     library: Arc<dyn Library>,
     preferences: Arc<dyn Preferences>,
+    extras: Option<Arc<dyn Extras>>,
     options: Options,
 ) -> Result<()> {
     choose_renderer(&options)?;
@@ -65,7 +67,7 @@ pub fn run(
     window.window().set_size(slint::LogicalSize::new(size.0, size.1));
 
     let options_tray = options.tray && options.key.is_some();
-    let app = app::App::create(window, player, library, preferences, options)?;
+    let app = app::App::create(window, player, library, preferences, extras, options)?;
     app.first_backdrop();
     app.settings_changed();
     app.start_page();
@@ -73,6 +75,7 @@ pub fn run(
     app.start_desk();
     app.follow_player();
     app.follow_library();
+    app.follow_extras();
     app.follow_close();
     if !options_tray {
         app.open_window()?;

@@ -4,10 +4,12 @@
 //! own. Position is not a stream of events: see [`PositionRef`].
 
 mod account;
+mod extras;
 mod online;
 mod settings;
 
 pub use account::*;
+pub use extras::*;
 pub use online::*;
 pub use settings::*;
 
@@ -159,6 +161,15 @@ pub enum LibraryCommand {
     ClearHistory,
     /// Brings back what the last `ClearHistory` took away.
     UndoHistory,
+    /// Reads the lists in this folder, which come from Spotify, and looks for their songs.
+    Transfer(PathBuf),
+    /// Goes on with it, or stops it until later.
+    KeepLooking(bool),
+    /// Forgets the songs that were not found.
+    DropMissing,
+    /// Deletes a playlist that is kept on this computer.
+    DeletePlaylist(PlaylistId),
+    UndoPlaylist,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

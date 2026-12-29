@@ -15,7 +15,7 @@ export component Switch inherits Press {
         height: 28px;
         border-radius: 14px;
         opacity: root.enabled ? 1 : 0.4;
-        background: root.checked ? Tokens.room.primary : root.hover ? Tokens.room.soft : Tokens.room.line;
+        background: root.checked ? Tokens.strong-ink : root.hover ? Tokens.room.soft : Tokens.room.line;
         animate background { duration: Tokens.tone; }
         Rectangle {
             x: root.checked ? 21px : 3px;
@@ -42,7 +42,7 @@ component Option inherits Press {
     accessible-item-index: root.index;
     accessible-item-count: root.count;
     border-radius: 16px;
-    background: root.chosen ? Tokens.room.primary : root.hover ? Tokens.room.hover : transparent;
+    background: root.chosen ? Tokens.strong-ink : root.hover ? Tokens.room.hover : transparent;
     animate background { duration: Tokens.tone; }
     words := Text {
         text: root.label;
@@ -202,7 +202,7 @@ export component Field inherits Rectangle {
         single-line: true;
         font-size: Tokens.body;
         color: Tokens.room.ink;
-        selection-background-color: Tokens.room.primary;
+        selection-background-color: Tokens.strong-ink;
         selection-foreground-color: Tokens.room.on-primary;
         accessible-role: text-input;
         accessible-label: root.label;

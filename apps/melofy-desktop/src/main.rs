@@ -12,6 +12,7 @@ use std::sync::Arc;
 use melofy_api::{Command, Library, LibraryCommand, Player, Preferences, Settings, Sort, Vault};
 use melofy_core::{Session, SettingsService};
 use melofy_engine::{Config, CpalOutput};
+use melofy_extras::{Company, Outside};
 use melofy_library::LocalLibrary;
 use melofy_net::HttpClient;
 use melofy_online::OnlineLibrary;
@@ -95,8 +96,9 @@ fn run() -> melofy_ui::Result<()> {
     }
     let lists: Arc<dyn Library> = library.clone();
     let vault: Arc<dyn Vault> = Arc::new(WindowsVault(key.clone()));
+    let client = HttpClient::new();
     let browser = Arc::new(melofy_platform::system::open_page);
-    let online = OnlineLibrary::new(lists, HttpClient::new(), vault, folder.join("history.tsv"), browser)?;
+    let online = OnlineLibrary::new(lists, client.clone(), vault.clone(), folder.clone(), browser.clone())?;
     let online = Arc::new(online);
     let resolve = online.resolve();
     let lists: Arc<dyn Library> = online;
@@ -117,7 +119,9 @@ fn run() -> melofy_ui::Result<()> {
     {
         session.send(Command::PlayAlbum { album: *album, from: None });
     }
-    melofy_ui::run(session.clone(), lists, settings.clone(), options)?;
+    let waiting = Some(folder.join("last-fm.json"));
+    let company = Company::new(session.clone(), lists.clone(), client, vault, waiting, browser, Outside::default());
+    melofy_ui::run(session.clone(), lists, settings.clone(), Some(Arc::new(company)), options)?;
     // A volume for one start only is not remembered.
     if start.volume.is_none() {
         settings.set(Settings { volume: session.player().volume, ..settings.get() });

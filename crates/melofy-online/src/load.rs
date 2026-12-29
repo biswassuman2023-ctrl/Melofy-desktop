@@ -14,6 +14,7 @@ use melofy_providers::youtube::account::GoogleAccount;
 use crate::history::History;
 use crate::known::{Content, Known, OWN, Rows};
 use crate::problem;
+use crate::saved::Saved;
 
 /// A search while a long playlist is still being read must not wait for it.
 const THREADS: usize = 4;
@@ -29,6 +30,7 @@ pub struct Shared {
     pub local: Arc<dyn Library>,
     pub google: GoogleAccount,
     pub history: History,
+    pub saved: Saved,
     account: Mutex<AccountState>,
     pub listeners: Mutex<Vec<Arc<dyn Fn() + Send + Sync>>>,
     known: Mutex<Known>,
@@ -45,6 +47,7 @@ impl Shared {
         music: YouTubeMusic,
         google: GoogleAccount,
         history: History,
+        saved: Saved,
     ) -> io::Result<Arc<Self>> {
         let (orders, waiting) = channel();
         let shared = Arc::new(Self {
@@ -53,6 +56,7 @@ impl Shared {
             account: Mutex::new(look(&google, None)),
             google,
             history,
+            saved,
             listeners: Mutex::default(),
             known: Mutex::default(),
             version: AtomicU64::new(0),
@@ -160,8 +164,12 @@ fn load(shared: &Shared, id: PlaylistId) {
         drop(known);
         return shared.changed();
     }
-    if content == Content::History {
-        let names = shared.history.names();
+    let names = match content {
+        Content::History => Some(shared.history.names()),
+        Content::Saved(number) => Some(shared.saved.songs(number)),
+        _ => None,
+    };
+    if let Some(names) = names {
         let find = |name: &String| {
             if name.contains('\t') { shared.known().song_named(name) } else { shared.local.song_named(name) }
         };
@@ -208,7 +216,7 @@ fn page(shared: &Shared, content: &Content, offset: usize) -> Result<Page, Provi
     match content {
         Content::Liked => shared.google.liked(offset),
         Content::Mine => shared.google.playlists(offset),
-        Content::History => Ok(Page::default()),
+        Content::History | Content::Saved(_) => Ok(Page::default()),
         Content::Item(item) if item.as_str().starts_with(OWN) => {
             shared.google.songs(&item.as_str()[OWN.len()..], offset)
         }

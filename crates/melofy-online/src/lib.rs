@@ -8,6 +8,7 @@ mod history;
 mod known;
 mod load;
 mod lyrics;
+mod saved;
 
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::PathBuf;
@@ -29,6 +30,7 @@ use known::Content;
 use load::Shared;
 pub use lyrics::Lrclib;
 use lyrics::Remembered;
+pub use saved::Saved;
 
 pub struct OnlineLibrary {
     local: Arc<dyn Library>,
@@ -42,10 +44,11 @@ pub struct OnlineLibrary {
 /// Shows a page to the user. False if there is no way to.
 pub type Browser = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
-/// What belongs to the user: the account, where history is kept, and their browser.
+/// What belongs to the user: the account, what is kept on this computer, and their browser.
 pub struct Own {
     pub account: GoogleAccount,
     pub history: History,
+    pub saved: Saved,
     pub browser: Browser,
 }
 
@@ -55,24 +58,30 @@ impl Own {
         Self {
             account: GoogleAccount::new(client, Arc::new(MemoryVault::default())),
             history: History::new(None),
+            saved: Saved::new(None),
             browser: Arc::new(|_| false),
         }
     }
 }
 
 impl OnlineLibrary {
-    /// Does not connect.
+    /// Does not connect. `folder` is where the history and the playlists of this computer are.
     pub fn new(
         local: Arc<dyn Library>,
         client: HttpClient,
         vault: Arc<dyn Vault>,
-        history: PathBuf,
+        folder: PathBuf,
         browser: Browser,
     ) -> io::Result<Self> {
         let music = YouTubeMusic::new(client.clone());
         let lrclib = Lrclib::new(client.clone());
         let account = GoogleAccount::new(client.clone(), vault);
-        let own = Own { account, history: History::new(Some(history)), browser };
+        let own = Own {
+            account,
+            history: History::new(Some(folder.join("history.tsv"))),
+            saved: Saved::new(Some(folder.join("playlists.json"))),
+            browser,
+        };
         Self::with(local, client, music, lrclib, own)
     }
 
@@ -83,7 +92,7 @@ impl OnlineLibrary {
         lrclib: Lrclib,
         own: Own,
     ) -> io::Result<Self> {
-        let shared = Shared::start(local.clone(), music, own.account, own.history)?;
+        let shared = Shared::start(local.clone(), music, own.account, own.history, own.saved)?;
         Ok(Self { local, client, shared, lrclib, lyrics: Remembered::default(), browser: own.browser })
     }
 
@@ -93,6 +102,31 @@ impl OnlineLibrary {
         if shared.known().loaded(list).is_some() {
             shared.reload(list);
         }
+    }
+
+    /// Looks for songs of transferred playlists until there are none left.
+    fn keep_looking(&self) {
+        let shared = self.shared.clone();
+        in_background(move || {
+            let find = |text: &str| shared.music.find(text, Filter::Songs, 8);
+            let named = |item: Item| {
+                let mut known = shared.known();
+                let song = known.song_number(item);
+                known.lasting_name(song)
+            };
+            shared.saved.search(find, named, || Self::saved_changed(&shared));
+        });
+    }
+
+    /// Playlists of this computer that somebody has looked at are read again.
+    fn saved_changed(shared: &Shared) {
+        for (number, title, _) in shared.saved.overview() {
+            let list = shared.known().list(Content::Saved(number), &title, "");
+            if shared.known().loaded(list).is_some() {
+                shared.reload(list);
+            }
+        }
+        shared.changed();
     }
 
     /// Lyrics with times first, then the plain text that YouTube Music itself shows.
@@ -160,6 +194,7 @@ const HISTORY_NOTE: &str = "What you heard here";
 impl Drop for OnlineLibrary {
     fn drop(&mut self) {
         self.shared.google.cancel();
+        self.shared.saved.stop();
         self.shared.history.finish();
     }
 }
@@ -275,6 +310,12 @@ impl Library for OnlineLibrary {
                 lists.extend(self.shared.wanted(mine).lists.iter());
             }
         }
+        for (number, title, count) in self.shared.saved.overview() {
+            let mut known = self.shared.known();
+            let list = known.list(Content::Saved(number), &title, "");
+            known.set_note(list, &if count == 1 { "1 song".into() } else { format!("{count} songs") });
+            lists.push(list);
+        }
         let filter = filter.to_lowercase();
         let fits = |id: &PlaylistId| {
             filter.is_empty()
@@ -382,6 +423,29 @@ impl Library for OnlineLibrary {
                 self.shared.history.undo();
                 Self::history_changed(&self.shared);
             }
+            LibraryCommand::Transfer(folder) => {
+                if self.shared.saved.take(&folder) {
+                    self.keep_looking();
+                }
+                self.shared.changed();
+            }
+            LibraryCommand::KeepLooking(true) => self.keep_looking(),
+            LibraryCommand::KeepLooking(false) => self.shared.saved.stop(),
+            LibraryCommand::DropMissing => {
+                self.shared.saved.drop_missing();
+                self.shared.changed();
+            }
+            LibraryCommand::DeletePlaylist(list) => {
+                let content = self.shared.known().content(list);
+                if let Some(Content::Saved(number)) = content {
+                    self.shared.saved.forget(number);
+                    self.shared.changed();
+                }
+            }
+            LibraryCommand::UndoPlaylist => {
+                self.shared.saved.undo();
+                self.shared.changed();
+            }
             LibraryCommand::OnlineLyrics(on) => self.lyrics.on.store(on, Ordering::Release),
             command => self.local.manage(command),
         }
@@ -441,6 +505,19 @@ impl Online for OnlineLibrary {
 
     fn account(&self) -> &dyn Account {
         self
+    }
+
+    fn owner(&self, id: PlaylistId) -> Owner {
+        match self.shared.known().content(id) {
+            Some(Content::Saved(_)) => Owner::Here,
+            Some(Content::History | Content::Liked | Content::Mine) => Owner::Account,
+            Some(Content::Item(item)) if item.as_str().starts_with(known::OWN) => Owner::Account,
+            _ => Owner::Service,
+        }
+    }
+
+    fn transfer(&self) -> Transfer {
+        self.shared.saved.state()
     }
 
     fn problem(&self, song: SongId) -> Option<Problem> {

@@ -18,7 +18,7 @@ Each part knows only its neighbour. Another service needs a new provider, not a 
 | Playing, joining, seeking | `melofy-engine` | The same engine as for local files. It does not know where bytes come from |
 | Queue, next song, errors | `melofy-core` `Session`, `Queue` | Prepares the next song during the current one; a list may still grow |
 | Window | `melofy-ui` | Place "YouTube Music" (Ctrl+5), and results in the search (Ctrl+K) |
-| Sign-in | None yet | Phase 4 |
+| Sign-in | `melofy-providers/src/youtube/account.rs` | Google's official interface, only for reading lists: [CONNECTIONS.md](CONNECTIONS.md). Playing never uses it |
 
 ## One song, from the click to the sound
 

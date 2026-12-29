@@ -3,7 +3,11 @@
 use std::time::Duration;
 
 use windows::Win32::Foundation::FILETIME;
+use windows::Win32::Foundation::{GlobalFree, HANDLE};
 use windows::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
+use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
+use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
+use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::System::SystemInformation::{GetLocalTime, GetSystemTimePreciseAsFileTime};
@@ -13,6 +17,34 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SPI_GETCLIENTAREAANIMATION, SW_SHOWNORMAL, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
 };
 use windows::core::{BOOL, HSTRING, PCWSTR, w};
+
+/// Puts a text where Ctrl+V finds it. False if another program holds the clipboard.
+pub fn copy(text: &str) -> bool {
+    let units: Vec<u16> = text.encode_utf16().chain([0]).collect();
+    // SAFETY: the memory is as large as the text and is written while it is locked. After
+    // `SetClipboardData` has accepted it, it belongs to Windows; otherwise it is freed here.
+    unsafe {
+        if OpenClipboard(None).is_err() {
+            return false;
+        }
+        let given = EmptyClipboard().is_ok()
+            && GlobalAlloc(GMEM_MOVEABLE, units.len() * 2).is_ok_and(|memory| {
+                let place = GlobalLock(memory);
+                if !place.is_null() {
+                    std::ptr::copy_nonoverlapping(units.as_ptr(), place.cast(), units.len());
+                    let _ = GlobalUnlock(memory);
+                }
+                let taken =
+                    !place.is_null() && SetClipboardData(u32::from(CF_UNICODETEXT.0), Some(HANDLE(memory.0))).is_ok();
+                if !taken {
+                    let _ = GlobalFree(Some(memory));
+                }
+                taken
+            });
+        let _ = CloseClipboard();
+        given
+    }
+}
 
 /// Shows a page in the user's own browser. Only addresses that begin with https are opened.
 pub fn open_page(address: &str) -> bool {

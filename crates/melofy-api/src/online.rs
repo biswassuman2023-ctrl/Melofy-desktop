@@ -27,6 +27,29 @@ pub enum ListState {
     Failed(Problem),
 }
 
+/// Playlists that come over from Spotify.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Transfer {
+    pub running: bool,
+    /// Songs in all playlists on this computer, and those that nobody has looked for yet.
+    pub total: usize,
+    pub left: usize,
+    /// Title and artist of songs that the service does not have; the first of them only.
+    pub missing: Vec<(String, String)>,
+    pub missing_count: usize,
+    pub problem: Option<Problem>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Owner {
+    /// Everybody can see it.
+    Service,
+    /// The history, liked songs, and playlists of the user's account.
+    Account,
+    /// Kept on this computer, so Melofy may delete it.
+    Here,
+}
+
 /// No function waits for the network. A list that is asked for the first time is empty and starts
 /// to load; [`crate::Library::on_change`] tells when there is more.
 pub trait Online: Send + Sync {
@@ -49,6 +72,8 @@ pub trait Online: Send + Sync {
     fn is_search(&self, id: PlaylistId) -> bool;
     fn reload(&self, id: PlaylistId);
     fn account(&self) -> &dyn Account;
+    fn owner(&self, id: PlaylistId) -> Owner;
+    fn transfer(&self) -> Transfer;
     /// Why the song could not be opened the last time.
     fn problem(&self, song: SongId) -> Option<Problem>;
     /// Why nobody knows yet whether the song has lyrics, if the last look for them failed.

@@ -11,6 +11,22 @@ pub enum Appearance {
     Light,
 }
 
+/// What lies behind the glass, and the colour of what is chosen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Theme {
+    /// The cover of the song that plays.
+    #[default]
+    Cover,
+    Rose,
+    Sunset,
+    Forest,
+    Ocean,
+    Violet,
+    Graphite,
+    /// Made from one colour of the user.
+    Own,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Motion {
     /// As set under "Animation effects" in Windows.
@@ -144,6 +160,23 @@ pub struct Settings {
     /// Lasting names of the songs that were played last, one for each album. The newest is first.
     pub recent: Vec<String>,
 
+    /// Shows in Discord what plays, under this application ID.
+    pub discord: bool,
+    pub discord_application: String,
+    /// How the others see the user while they listen together, and the server they meet at. Without
+    /// one they meet in the home network.
+    pub together_name: String,
+    pub together_server: String,
+
+    pub theme: Theme,
+    /// For `Theme::Own`: `#RRGGBB`.
+    pub own_colour: String,
+    /// The mini player as a slim strip instead of a card.
+    pub mini_strip: bool,
+    pub mini_on_top: bool,
+    /// Its upper left corner on the screen, once it was moved.
+    pub mini_place: Option<(i32, i32)>,
+
     /// Closing the window leaves the music playing.
     pub tray: bool,
     /// Starts with Windows.
@@ -185,6 +218,15 @@ impl Default for Settings {
             lyric_shifts: Vec::new(),
             keep_history: true,
             recent: Vec::new(),
+            discord: false,
+            discord_application: String::new(),
+            together_name: String::new(),
+            together_server: String::new(),
+            theme: Theme::default(),
+            own_colour: String::new(),
+            mini_strip: false,
+            mini_on_top: true,
+            mini_place: None,
             tray: false,
             autostart: false,
             start_page: StartPage::default(),

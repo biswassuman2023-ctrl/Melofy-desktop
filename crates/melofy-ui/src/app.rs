@@ -8,8 +8,8 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use melofy_api::{
-    AlbumId, BANDS, Command, Library, LibraryStatus, OutputDevice, Player, PlayerSnapshot, Preferences, QueueSnapshot,
-    Settings, SongId,
+    AlbumId, BANDS, Command, Extras, Library, LibraryStatus, OutputDevice, Player, PlayerSnapshot, Preferences,
+    QueueSnapshot, Settings, SongId,
 };
 use slint::{ComponentHandle, Timer, VecModel};
 
@@ -31,6 +31,10 @@ pub struct App {
     pub player: Arc<dyn Player>,
     pub library: Arc<dyn Library>,
     pub preferences: Arc<dyn Preferences>,
+    /// Discord, Last.fm and listening together, where this Melofy has them.
+    pub extras: Option<Arc<dyn Extras>>,
+    /// The last message of a room that was shown.
+    pub news_seen: Cell<u64>,
     /// The settings as they are now.
     pub settings: RefCell<Settings>,
     pub setting_model: Rc<VecModel<SettingLine>>,
@@ -83,6 +87,7 @@ pub struct App {
 pub enum Undo {
     Recent(Vec<String>),
     History,
+    Playlist,
     Queue,
     Folder(PathBuf),
 }
@@ -104,6 +109,7 @@ pub struct Timers {
     pub glide: Timer,
     pub cover_size: Timer,
     pub online: Timer,
+    pub mini: Timer,
 }
 
 thread_local! {
@@ -127,6 +133,7 @@ impl App {
         player: Arc<dyn Player>,
         library: Arc<dyn Library>,
         preferences: Arc<dyn Preferences>,
+        extras: Option<Arc<dyn Extras>>,
         options: Options,
     ) -> std::io::Result<Rc<Self>> {
         let jobs = Workers::start(&library, |done| post(move |app| app.delivered(done)))?;
@@ -141,6 +148,8 @@ impl App {
             library,
             settings: RefCell::new(preferences.get()),
             preferences,
+            extras,
+            news_seen: Cell::default(),
             setting_model: Rc::default(),
             shown_status: RefCell::default(),
             options,

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use melofy_api::AlbumId;
+use melofy_api::{AlbumId, Online, Owner, PlaylistId};
 
 use crate::app::App;
 use crate::collection::Page;
@@ -102,13 +102,18 @@ impl App {
         }
         match here.page {
             Page::Artist(_) => self.go(Page::Artists),
-            Page::Playlist(list) if list.is_online() => self.go(Page::Online),
-            Page::Playlist(_) => self.go(Page::Playlists),
+            Page::Playlist(list) => self.go(self.outside(list)),
             Page::Settings => self.go(Page::Albums),
             _ if !here.filter.is_empty() => self.show_everything(),
             _ => return false,
         }
         true
+    }
+
+    /// The place from which a list is reached when nobody knows the way.
+    fn outside(&self, list: PlaylistId) -> Page {
+        let service = |online: &dyn Online| list.is_online() && online.owner(list) == Owner::Service;
+        if self.library.online().is_some_and(service) { Page::Online } else { Page::Playlists }
     }
 
     fn move_to(self: &Rc<Self>, visit: Visit, remember: bool) {
@@ -152,8 +157,7 @@ impl App {
             Some(visit) => visit.page,
             None => match self.collection.borrow().page {
                 Page::Artist(_) => Page::Artists,
-                Page::Playlist(list) if list.is_online() => Page::Online,
-                Page::Playlist(_) => Page::Playlists,
+                Page::Playlist(list) => self.outside(list),
                 _ => Page::Albums,
             },
         };

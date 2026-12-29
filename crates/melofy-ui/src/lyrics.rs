@@ -325,9 +325,30 @@ impl App {
         ui.get_full() || ui.get_lyrics_open()
     }
 
+    /// The line that is sung now, for the mini player. It wakes up once for each line.
+    pub fn mini_line(self: &Rc<Self>) {
+        self.timers.mini.stop();
+        let compact = self.compact.borrow();
+        let Some(compact) = &*compact else { return };
+        let position = self.snapshot.borrow().position;
+        let state = self.lyrics.borrow();
+        let now = written(position.now(), state.shift);
+        let lines = state.lyrics.as_ref().filter(|lyrics| lyrics.timing != Timing::None).map_or(&[][..], |l| &l.lines);
+        let after = lines.partition_point(|line| line.start <= now);
+        let line = after.checked_sub(1).map(|at| &lines[at]).filter(|line| now < line.end + Duration::from_secs(4));
+        compact.global::<Ui>().set_mini_line(line.map(|line| line.text.trim().into()).unwrap_or_default());
+        let speed = position.speed.max(0.1);
+        if let Some(next) = lines.get(after).filter(|_| position.running) {
+            let again = self.on(|app, ()| app.mini_line());
+            let wait = (next.start - now).div_f32(speed) + Duration::from_millis(10);
+            self.timers.mini.start(TimerMode::SingleShot, wait, move || again(()));
+        }
+    }
+
     /// Brings the lyrics to the audible position and sets the time for the next look.
     pub fn lyrics_tick(self: &Rc<Self>) {
         self.timers.lyrics.stop();
+        self.mini_line();
         let ui = self.ui();
         if !self.lyrics_shown() {
             return;

@@ -2,10 +2,12 @@
 
 use std::rc::Rc;
 
-use melofy_api::{Appearance, BAND_RANGE, BANDS, BLENDS, Between, MenuPlace, Motion, Settings, StartPage};
+use melofy_api::{Appearance, BAND_RANGE, BANDS, BLENDS, Between, MenuPlace, Motion, Settings, StartPage, Theme};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
+use crate::account::field;
 use crate::app::{App, post};
+use crate::backdrop;
 use crate::collection::Page;
 use crate::desk::{RATES, SIZES, nearest};
 use crate::menus::Action;
@@ -17,8 +19,31 @@ const HEADING: f32 = 64.0;
 
 /// The parts of the settings, one of which is open. Each is also a heading while something is
 /// searched.
-const GROUPS: [&str; 10] =
-    ["Account", "Appearance", "Playback", "Lyrics", "Sound", "Equaliser", "Windows", "Folders", "Keyboard", "About"];
+const GROUPS: [&str; 12] = [
+    "Account",
+    "Appearance",
+    "Playback",
+    "Lyrics",
+    "Sound",
+    "Equaliser",
+    "Together",
+    "Connections",
+    "Windows",
+    "Folders",
+    "Keyboard",
+    "About",
+];
+
+const THEMES: [(&str, Theme); 8] = [
+    ("Cover", Theme::Cover),
+    ("Rose", Theme::Rose),
+    ("Sunset", Theme::Sunset),
+    ("Forest", Theme::Forest),
+    ("Ocean", Theme::Ocean),
+    ("Violet", Theme::Violet),
+    ("Graphite", Theme::Graphite),
+    ("Your own", Theme::Own),
+];
 
 /// Sizes of the lyrics.
 const LYRICS: [f32; 3] = [0.8, 1.0, 1.25];
@@ -95,6 +120,13 @@ impl App {
                 ("colours", at) => {
                     s.appearance = [Appearance::Light, Appearance::Dark, Appearance::System][at as usize % 3]
                 }
+                ("theme", at) => {
+                    s.theme = THEMES[at as usize % THEMES.len()].1;
+                    if s.theme == Theme::Own && backdrop::own_colour(&s.own_colour).is_none() {
+                        s.own_colour = "#3A7BD5".into();
+                    }
+                }
+                ("mini", at) => s.mini_strip = at == 1,
                 ("menu", at) => s.menu = [MenuPlace::Left, MenuPlace::Floating][at as usize % 2],
                 ("movement", at) => s.motion = [Motion::System, Motion::Full, Motion::Less][at as usize % 3],
                 ("volume", at) => s.keep_volume = at == 0,
@@ -126,12 +158,16 @@ impl App {
             });
         });
         ui.on_setting_slide(move |id, value| slide((id, value)));
-        let typed = self.on(|app, (id, text): (SharedString, SharedString)| {
-            app.typed.borrow_mut().insert(id.into(), text.into());
+        let typed = self.on(|app, (id, text): (SharedString, SharedString)| match &*id {
+            "own colour" => app.change(|s| s.own_colour = text.into()),
+            "discord id" => app.change(|s| s.discord_application = text.into()),
+            "together name" => app.change(|s| s.together_name = text.into()),
+            "together server" => app.change(|s| s.together_server = text.into()),
+            _ => drop(app.typed.borrow_mut().insert(id.into(), text.into())),
         });
         ui.on_setting_typed(move |id, text| typed((id, text)));
         ui.on_setting_act(self.on(|app, id: SharedString| match &*id {
-            id if app.account_act(id) => {}
+            id if app.account_act(id) || app.extras_act(id) => {}
             "add folder" => app.choose_folder(),
             "look" => app.act(Action::Rescan),
             "device" => app.change(|s| s.device = None),
@@ -234,6 +270,7 @@ impl App {
         let width = state.view.0.min(760.0);
         drop(state);
         let settings = self.settings.borrow().clone();
+        self.show_themes(&settings);
         let typed = ui.get_setting_query();
         let all = !typed.trim().is_empty();
         let open = GROUPS[self.setting_group.get()];
@@ -274,6 +311,20 @@ impl App {
         ui.set_settings_height(y + 24.0);
         renew(&self.setting_model, lines);
         ui.set_settings(ModelRc::from(self.setting_model.clone()));
+    }
+
+    /// The two ends of each background, for its picture in the settings.
+    fn show_themes(&self, s: &Settings) {
+        let colour = |part: [f32; 3]| {
+            let [r, g, b] = part.map(|part| part as u8);
+            slint::Color::from_rgb_u8(r, g, b)
+        };
+        let usual = backdrop::DAWN;
+        let grounds = THEMES.map(|(_, theme)| backdrop::ground(theme, &s.own_colour).unwrap_or(usual));
+        let tops = grounds.map(|ground| colour(ground[0][0])).to_vec();
+        let feet = grounds.map(|ground| colour(ground[2][2])).to_vec();
+        self.ui().set_theme_tops(ModelRc::new(VecModel::from(tops)));
+        self.ui().set_theme_feet(ModelRc::new(VecModel::from(feet)));
     }
 
     /// Every line with words that find it as well.
@@ -322,7 +373,7 @@ impl App {
                 choice(
                     "colours",
                     "Colours",
-                    "The glass takes its colours from the cover that plays.",
+                    "Light or dark glass.",
                     &["Light", "Dark", "As Windows"],
                     match s.appearance {
                         Appearance::Light => 0,
@@ -331,6 +382,38 @@ impl App {
                     },
                 ),
                 "theme mode day night",
+            ),
+            (
+                SettingLine {
+                    kind: 12,
+                    id: "theme".into(),
+                    title: "Theme".into(),
+                    options: names(&THEMES.map(|(name, _)| name)),
+                    chosen: THEMES.iter().position(|(_, theme)| *theme == s.theme).unwrap_or(0) as i32,
+                    ..blank()
+                },
+                "themes colour color background accent look",
+            ),
+        ]);
+        if s.theme == Theme::Own {
+            let note = "Six signs, as in #3A7BD5.";
+            let own = SettingLine {
+                note: note.into(),
+                value_text: s.own_colour.as_str().into(),
+                ..field("own colour", "Your own colour", "#3A7BD5", false)
+            };
+            lines.push((own, "theme colour color hex"));
+        }
+        lines.extend([
+            (
+                choice(
+                    "mini",
+                    "Mini player",
+                    "It opens with Ctrl+Shift+M and shows the words that are sung.",
+                    &["Card", "Strip"],
+                    usize::from(s.mini_strip),
+                ),
+                "compact small window strip",
             ),
             (
                 choice(
@@ -446,6 +529,7 @@ impl App {
         lines
             .push((slider("lyric shift", "Time of all lyrics", place, 0.1 / (2.0 * LATER), text), "offset delay sync"));
         self.sound_lines(s, &mut lines);
+        self.extras_lines(s, &mut lines);
         lines.push((heading("Windows"), ""));
         lines.push((
             choice(
@@ -570,6 +654,7 @@ fn switch<'a>(s: &'a mut Settings, id: &str) -> Option<&'a mut bool> {
         "mono" => &mut s.mono,
         "equaliser" => &mut s.equaliser,
         "history" => &mut s.keep_history,
+        "discord" => &mut s.discord,
         "tray" => &mut s.tray,
         "autostart" => &mut s.autostart,
         _ => return None,
@@ -627,6 +712,8 @@ fn height(line: &SettingLine, width: f32) -> f32 {
     match line.kind {
         4 => 68.0,
         8 => 352.0,
+        12 if width - 40.0 < 560.0 => 244.0,
+        12 => 152.0,
         9 => 56.0,
         10 => 44.0,
         6 => 316.0,

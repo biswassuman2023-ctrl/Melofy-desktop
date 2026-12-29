@@ -111,6 +111,15 @@ What was decided during the work, and why. The 18 basic decisions about language
 - **An own small reader for Lyricsfile,** the form of LRCLIB with word times. It understands the plain YAML that programs write and gives up on anything else; then the times of the lines are used. A complete YAML library would be larger than everything else about lyrics.
 - **Aeri's lyrics code was read** for its services and its order of asking. No code was copied; the remark about Aeri under "Sources" applies here as well.
 
+## Account and extras (Phases 4 and 6)
+- **Google's official sign-in and its public interface,** read only. Aeri takes over the cookies of a signed-in browser; Melofy does not. The price: a key of one's own, and no history from YouTube.
+- **Spotify through files.** Aeri signs in with a cookie of Spotify's web player. Melofy reads the copy of the account data that Spotify gives to everyone.
+- **Listening together has a meeting place of our own,** `melofy-relay`, which is also part of the player for the home network. It passes on names, songs and positions, never audio. The server of Aeri is private and is not used.
+- **One quiet thread for Discord and Last.fm,** and only while one of them is on. A room has its own only while it is open.
+- **A fixed theme draws its background once,** not for each song, so it costs less than the colours of the cover.
+- **The strong colour of a theme is made darker or lighter until signs on it can be read,** also for a colour the user types.
+- **Of Aeri, the README, the privacy page and the introductions of four files were read** for this. No code was copied; the remark about Aeri under "Sources" applies here as well.
+
 ## Known faults of others
 - `flacenc` 0.5.1 writes a wrong smallest block size into the FLAC header. The lab corrects it in our test files.
 - Windows' AAC and ALAC encoder states no padding. Songs encoded with it keep 5 to 51 ms of silence at the end, in every player that has only the file to go by.

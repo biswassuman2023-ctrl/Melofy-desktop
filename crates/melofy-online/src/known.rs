@@ -28,6 +28,8 @@ pub enum Content {
     Liked,
     /// The user's own playlists.
     Mine,
+    /// A playlist on this computer, by its number.
+    Saved(u32),
 }
 
 /// Before the name of a playlist that only its owner may see.
@@ -193,6 +195,12 @@ impl Known {
         if let Some(list) = self.lists.get_mut(id.0) {
             list.rows = Rows { songs: songs.into(), lists: Arc::from([]) };
             list.read = Some(Instant::now());
+        }
+    }
+
+    pub fn set_note(&mut self, id: PlaylistId, note: &str) {
+        if let Some(list) = self.lists.get_mut(id.0).filter(|list| &*list.note != note) {
+            list.note = note.into();
         }
     }
 

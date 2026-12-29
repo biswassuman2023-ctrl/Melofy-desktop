@@ -153,7 +153,15 @@ impl App {
         self.window.invoke_focus_list();
     }
 
+    /// While listening together as a guest, songs go to the queue of the host.
+    fn ask_host(&self, songs: &[SongId]) -> bool {
+        !songs.is_empty() && self.extras.as_ref().is_some_and(|extras| extras.ask_host(songs))
+    }
+
     pub fn play_next(self: &Rc<Self>, songs: Arc<[SongId]>) {
+        if self.ask_host(&songs) {
+            return;
+        }
         let message = match songs.len() {
             0 => return,
             1 => "1 song plays next.".into(),
@@ -164,6 +172,9 @@ impl App {
     }
 
     pub fn add_to_queue(self: &Rc<Self>, songs: Arc<[SongId]>) {
+        if self.ask_host(&songs) {
+            return;
+        }
         if !songs.is_empty() {
             let message = format!("{} added to the queue.", text::count(songs.len(), "song", "songs"));
             self.send(Command::QueueSongs { songs, next: false });

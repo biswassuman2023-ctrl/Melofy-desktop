@@ -25,6 +25,8 @@ pub enum Job {
         album: AlbumId,
         side: u32,
         light: bool,
+        /// False where a theme gives the background.
+        backdrop: bool,
     },
     Cover {
         art: Art,
@@ -113,7 +115,7 @@ pub enum Done {
     Song {
         album: AlbumId,
         small: Option<Picture>,
-        backdrop: SharedPixelBuffer<Rgb8Pixel>,
+        backdrop: Option<SharedPixelBuffer<Rgb8Pixel>>,
     },
     Cover {
         art: Art,
@@ -231,9 +233,9 @@ fn ranked<T: Copy>(ids: &[T], query: &str, name: impl Fn(T) -> Option<Arc<str>>)
 
 fn run(library: &dyn Library, job: &Job) -> Done {
     match job {
-        Job::Song { album, side, light } => {
+        Job::Song { album, side, light, backdrop } => {
             let mut small = library.cover(*album, *side).as_ref().and_then(art::square);
-            let backdrop = backdrop::draw(small.as_ref(), *light);
+            let backdrop = backdrop.then(|| backdrop::draw(small.as_ref(), None, *light));
             if let Some(small) = &mut small {
                 art::round(small, art::ROUND_THUMB);
             }

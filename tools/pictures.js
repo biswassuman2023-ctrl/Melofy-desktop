@@ -23,12 +23,13 @@ const approved = path.join(__dirname, '..', 'tests', 'pictures');
 
 const both = ['albums', 'album-open', 'home', 'drawer', 'songs', 'chosen', 'artists', 'artist', 'playlists', 'playlist',
     'queue', 'menu', 'sort', 'settings', 'about', 'search', 'ideas', 'filtered', 'undo', 'scanning', 'away', 'names', 'strip',
-    'lyrics', 'lyrics-side', 'compact', 'empty', 'playback', 'equaliser', 'timer'];
+    'lyrics', 'lyrics-side', 'compact', 'empty', 'playback', 'equaliser', 'timer',
+    'account', 'together', 'connections', 'theme', 'mini-strip'];
 const light = ['words', 'lyrics-line', 'lyrics-long', 'lyrics-scripts', 'lyrics-none', 'large', 'sound', 'outside', 'keyboard'];
 // With the menu floating at the top.
 const floating = ['home', 'drawer', 'songs', 'strip', 'chosen'];
-const small = ['home', 'albums', 'chosen', 'settings', 'search', 'names', 'playlist', 'drawer', 'lyrics', 'queue', 'playback', 'equaliser'];
-const online = (scene) => ['home', 'drawer', 'search', 'ideas', 'lyrics', 'lyrics-side'].includes(scene) ? ['--online'] : [];
+const small = ['home', 'albums', 'chosen', 'settings', 'search', 'names', 'playlist', 'drawer', 'lyrics', 'queue', 'playback', 'equaliser', 'account', 'together', 'connections', 'theme'];
+const online = (scene) => ['home', 'drawer', 'search', 'ideas', 'lyrics', 'lyrics-side', 'account', 'together', 'connections'].includes(scene) ? ['--online'] : [];
 const shot = (name, scene, look, ...more) => [name, '--scene', scene, '--appearance', look, ...online(scene), ...more];
 const shots = [
     ...both.flatMap((s) => ['dark', 'light'].map((a) => shot(`${s}-${a}`, s, a))),

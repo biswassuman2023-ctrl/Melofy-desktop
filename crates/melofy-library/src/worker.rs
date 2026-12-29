@@ -115,7 +115,12 @@ impl Worker {
             | LibraryCommand::Heard(_)
             | LibraryCommand::KeepHistory(_)
             | LibraryCommand::ClearHistory
-            | LibraryCommand::UndoHistory => return Ok(()),
+            | LibraryCommand::UndoHistory
+            | LibraryCommand::Transfer(_)
+            | LibraryCommand::KeepLooking(_)
+            | LibraryCommand::DropMissing
+            | LibraryCommand::DeletePlaylist(_)
+            | LibraryCommand::UndoPlaylist => return Ok(()),
         }
         self.tell_folders()
     }

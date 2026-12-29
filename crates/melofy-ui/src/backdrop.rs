@@ -1,6 +1,7 @@
 //! The blurred cover behind the glass. It is made once for each song, on the worker; so frosted
 //! glass costs nothing while the window is drawn.
 
+use melofy_api::Theme;
 #[cfg(test)]
 use slint::Color;
 use slint::{Rgb8Pixel, SharedPixelBuffer};
@@ -28,6 +29,8 @@ const DARKEST_DAY: f32 = 0.45;
 const BRIGHTEST_NIGHT: f32 = 0.058;
 
 type Colour = [f32; 3];
+/// Colours of the background from its upper left to its lower right corner.
+pub type Ground = [[Colour; 3]; 3];
 
 fn linear(value: f32) -> f32 {
     let value = value / 255.0;
@@ -69,20 +72,60 @@ fn readable(colour: Colour, light: bool) -> Colour {
 }
 
 /// Without a cover: the colours of the logo at dawn.
-fn dawn(x: f32, y: f32) -> Colour {
-    const CORNERS: [[Colour; 3]; 3] = [
-        [[255.0, 226.0, 212.0], [255.0, 196.0, 214.0], [255.0, 160.0, 200.0]],
-        [[255.0, 206.0, 190.0], [250.0, 180.0, 214.0], [214.0, 176.0, 236.0]],
-        [[150.0, 196.0, 214.0], [140.0, 178.0, 226.0], [132.0, 160.0, 226.0]],
-    ];
+pub const DAWN: Ground = [
+    [[255.0, 226.0, 212.0], [255.0, 196.0, 214.0], [255.0, 160.0, 200.0]],
+    [[255.0, 206.0, 190.0], [250.0, 180.0, 214.0], [214.0, 176.0, 236.0]],
+    [[150.0, 196.0, 214.0], [140.0, 178.0, 226.0], [132.0, 160.0, 226.0]],
+];
+
+/// The ground of a theme; `None` where the cover gives the colours.
+pub fn ground(theme: Theme, own: &str) -> Option<Ground> {
+    let colour = |rgb: u32| [rgb >> 16, rgb >> 8 & 255, rgb & 255].map(|part| part as f32);
+    let [from, middle, to] = match theme {
+        Theme::Cover => return None,
+        Theme::Rose => [0xFE_E0E8, 0xF5_9BBD, 0xB8_487F].map(colour),
+        Theme::Sunset => [0xFF_E0B0, 0xFF_9E80, 0xC0_507A].map(colour),
+        Theme::Forest => [0xE6_F2C8, 0x8C_C9A0, 0x2F_7D6A].map(colour),
+        Theme::Ocean => [0xD2_F0F5, 0x7F_C0E6, 0x3C_62B4].map(colour),
+        Theme::Violet => [0xEC_DCFF, 0xB6_9AF0, 0x5E_4FB5].map(colour),
+        Theme::Graphite => [0xE6_E8EC, 0xAA_B0BA, 0x56_5D6A].map(colour),
+        Theme::Own => {
+            let own = colour(own_colour(own)?);
+            [mix(own, [255.0; 3], 0.7), own, mix(own, [0.0; 3], 0.35)]
+        }
+    };
+    let along = |part: f32| {
+        if part < 0.5 { mix(from, middle, part * 2.0) } else { mix(middle, to, part * 2.0 - 1.0) }
+    };
+    Some(std::array::from_fn(|y| std::array::from_fn(|x| along((x + y) as f32 / 4.0))))
+}
+
+/// `#336699`, also without the sign.
+pub fn own_colour(text: &str) -> Option<u32> {
+    let text = text.trim().trim_start_matches('#');
+    (text.len() == 6).then(|| u32::from_str_radix(text, 16).ok()).flatten()
+}
+
+/// The strong colour of a theme by day, below white signs, and by night, below dark ones.
+pub fn accents(ground: &Ground) -> [[u8; 3]; 2] {
+    let push = |from: Colour, end: Colour, fits: &dyn Fn(f32) -> bool| {
+        let steps = (0..=40).map(|step| mix(from, end, step as f32 / 40.0));
+        steps.into_iter().find(|colour| fits(luminance(*colour))).unwrap_or(end).map(|part| part.round() as u8)
+    };
+    // White has a luminance of 1, so 0.125 makes a contrast of 6; the dark signs have 0.009.
+    [push(ground[2][2], [0.0; 3], &|light| light <= 0.125), push(ground[1][1], [255.0; 3], &|light| light >= 0.36)]
+}
+
+fn shade(corners: &Ground, x: f32, y: f32) -> Colour {
     let (x, y) = (x * 2.0, y * 2.0);
     let (left, top) = ((x as usize).min(1), (y as usize).min(1));
     let (x, y) = (x - left as f32, y - top as f32);
-    let row = |at: usize| mix(CORNERS[at][left], CORNERS[at][left + 1], x);
+    let row = |at: usize| mix(corners[at][left], corners[at][left + 1], x);
     mix(row(top), row(top + 1), y)
 }
 
-pub fn draw(cover: Option<&Picture>, light: bool) -> SharedPixelBuffer<Rgb8Pixel> {
+/// Without a cover, `ground` or else the dawn.
+pub fn draw(cover: Option<&Picture>, ground: Option<&Ground>, light: bool) -> SharedPixelBuffer<Rgb8Pixel> {
     let mut field: Vec<Colour> = Vec::with_capacity(WIDTH * HEIGHT);
     for y in 0..HEIGHT {
         for x in 0..WIDTH {
@@ -95,7 +138,7 @@ pub fn draw(cover: Option<&Picture>, light: bool) -> SharedPixelBuffer<Rgb8Pixel
                     let pixel = cover.as_slice()[(y * height) as usize * cover.width() as usize + (x * width) as usize];
                     [pixel.r, pixel.g, pixel.b].map(f32::from)
                 }
-                None => dawn(x, y),
+                None => shade(ground.unwrap_or(&DAWN), x, y),
             });
         }
     }
@@ -179,8 +222,16 @@ mod tests {
         for (light, (glass, strength), text) in
             [(true, GLASS_DAY, [69.0, 67.0, 79.0]), (false, GLASS_NIGHT, [220.0, 218.0, 228.0])]
         {
-            for colours in covers.iter().map(|c| Some(cover(c))).chain([None]) {
-                let picture = draw(colours.as_ref(), light);
+            let themes = [Theme::Rose, Theme::Sunset, Theme::Forest, Theme::Ocean, Theme::Violet, Theme::Graphite];
+            let grounds = themes.map(|theme| ground(theme, ""));
+            let own = ["#ffff00", "000000", "#0000FF", "#ffffff"].map(|colour| ground(Theme::Own, colour));
+            for ground in grounds.iter().chain(&own).flatten() {
+                let [day, night] = accents(ground).map(|colour| luminance(colour.map(f32::from)) + 0.05);
+                assert!(1.05 / day >= 4.5 && night / 0.0585 >= 4.5, "{ground:?}");
+            }
+            let covers = covers.iter().map(|c| (Some(cover(c)), None)).chain([(None, None)]);
+            for (colours, ground) in covers.chain(grounds.into_iter().chain(own).map(|ground| (None, ground))) {
+                let picture = draw(colours.as_ref(), ground.as_ref(), light);
                 for pixel in picture.as_slice() {
                     let ground = luminance(mix([pixel.r, pixel.g, pixel.b].map(f32::from), glass, strength)) + 0.05;
                     let text = luminance(text) + 0.05;

@@ -29,7 +29,9 @@
 | At most 30 seconds of silence at the end are skipped; a longer pause counts as part of the song | stays |
 | The media controls of Windows name the program by its file until there is an installer | 10 |
 | M4A files without padding data keep 5 to 51 ms of silence at the end; the file does not say more | 4 |
-| No playlists of one's own | 5 |
+| Playlists can be brought from Spotify and deleted, but not made or changed in Melofy | open |
+| Guests cannot hear songs from the host's own files; each Melofy plays the song itself | stays |
+| A room in the home network is not encrypted, and ends when the host leaves | stays |
 | The full lyrics view uses about 8 % of one processor core at 1440×900, the target. Not yet measured on a slow computer | 6 |
 | A theme changed in Windows while Melofy runs is followed; high contrast is not | 7 |
 | No "Open with" or drag and drop from the Explorer | 7 |
@@ -44,6 +46,7 @@
 | Listening with real music; unplugging a device; Bluetooth; AAC from shops and other encoders | 4 |
 | Lyrics on a physical 144 Hz display (calculated only) | 6 |
 | Narrator, Snap menu, moving between two displays, 150 % scaling by hand | 7 |
+| Real accounts at Google, Discord and Last.fm; a real file from Spotify; two real computers in one room; `melofy-relay` on the internet | after the owner's sign-ins |
 | A real server over HTTPS | 8 |
 | 30-minute checks of playback, rest and idle; eight hours of playing; the slow rise in memory seen in Phase 1 | 9 |
 | A slower computer, other graphics cards, Windows 10 | 9 |

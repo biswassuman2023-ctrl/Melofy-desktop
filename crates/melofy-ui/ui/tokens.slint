@@ -30,6 +30,11 @@ export struct Tones {
 // light or dark enough for every colour of text here.
 export global Tokens {
     in property <bool> light: true;
+    // The strong colour of the theme; without one it is the ink.
+    out property <color> ink-day: #1b1a24;
+    out property <color> ink-night: #ffffff;
+    in property <color> accent-day: root.ink-day;
+    in property <color> accent-night: root.ink-night;
 
     out property <Tones> day: {
         ink: #1b1a24, muted: #45434f, soft: #5f5d6c, hot: #b5174f,
@@ -48,6 +53,8 @@ export global Tokens {
         mist-top: #ffffff30, mist-foot: #ffffff12,
     };
     out property <Tones> room: root.light ? root.day : root.night;
+    // Discs, chosen things and switches.
+    out property <color> strong-ink: root.light ? root.accent-day : root.accent-night;
 
     // The logo on its own ground.
     out property <brush> brand: @linear-gradient(135deg, #FE9BBE 0%, #E4487F 52%, #8E1450 100%);

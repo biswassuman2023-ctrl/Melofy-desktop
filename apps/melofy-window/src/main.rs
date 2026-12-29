@@ -67,5 +67,5 @@ fn main() -> melofy_ui::Result<()> {
             session.send(Command::Pause);
         }
     }
-    melofy_ui::run(session, library, Arc::new(SettingsService::temporary()), options)
+    melofy_ui::run(session, library, Arc::new(SettingsService::temporary()), None, options)
 }

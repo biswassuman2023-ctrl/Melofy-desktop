@@ -9,9 +9,9 @@ Melofy is a player for **online music and for the music on this computer**.
 | **1. Streaming architecture and source** | Search YouTube Music and play: songs, albums, artists, playlists, home page, song radio, queue |
 | **2. Settings and playback** | **Built.** Playback, sound and equaliser, crossfade, sleep timer, media keys, tray, start with Windows, size of the window's contents |
 | **3. New interface** | **Built.** Light glass, chosen by the owner from pictures; main menu at the left or floating |
-| **4. Account and library** | Sign-in, liked songs, the user's playlists, history |
+| **4. Account and library** | **Built.** Sign-in, liked songs, the user's playlists, history |
 | **5. Lyrics (built)** | Lyrics from the internet with times, word by word where they exist, size and timing. Open: translation |
-| **6. Extras** | Chosen by the owner: Discord, Last.fm, listen together, Spotify transfer, statistics, smart shuffle |
+| **6. Extras** | **Built:** themes, mini player, Discord, Last.fm, listen together, Spotify transfer. **Open:** statistics, smart shuffle |
 | **7. Windows and release** | Installer, updates, messages at a new song, final tests |
 
 **Kept from before:** audio engine, local library, provider contract, basic lyrics, search, storage of settings. **Rejected by the owner:** the look built as "Phase 2: UI and design system". It is gone since Phase 3.
@@ -49,6 +49,17 @@ Fifteen functions chosen by the owner from a comparison with other players, and 
 Media keys, tray and starting with Windows were moved here from Phase 7. **The round of polish** for the interface is done: [DESIGN.md](DESIGN.md).
 
 **Done when** the owner has tried it.
+
+## Phases 4 and 6: state
+
+Built in one night at the owner's wish. What to set up and where each part stops: [CONNECTIONS.md](CONNECTIONS.md).
+
+- **Account:** Google sign-in for liked songs and playlists. History is kept on this computer.
+- **Themes:** the colours of the cover, six fixed themes, and one of the user's own.
+- **Mini player:** a card or a slim strip, with the line that is sung now. It remembers its place.
+- **Connections:** Discord, Last.fm, listening together, playlists from Spotify.
+
+**Done when** the owner has signed in to the real services and tried it.
 
 ## Phase 5: state
 

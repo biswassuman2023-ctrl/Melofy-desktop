@@ -17,7 +17,7 @@ component SettingRow inherits Rectangle {
     accessible-label: line.title;
     if line.kind == 0: Line { x: 4px; y: 26px; width: parent.width - 8px; text: line.title; size: Tokens.heading; weight: Tokens.bold; }
     if line.kind != 0 && line.kind != 10: Rectangle { y: 0; height: line.height - 8px; border-radius: 20px; background: Tokens.room.field; }
-    if (line.kind > 0 && line.kind < 4) || line.kind == 5 || line.kind == 7 || line.kind == 11: Rectangle {
+    if (line.kind > 0 && line.kind < 4) || line.kind == 5 || line.kind == 7 || line.kind == 11 || line.kind == 12: Rectangle {
         x: root.pad;
         width: root.w;
         property <length> name-w: root.narrow && line.kind != 2 ? root.w : root.w * 0.5;
@@ -76,6 +76,7 @@ component SettingRow inherits Rectangle {
                 plain: true;
                 secret: line.on;
                 hint: line.action;
+                text: line.value-text;
                 label: line.title;
                 edited(text) => { Ui.setting-typed(root.line.id, text); }
             }
@@ -93,6 +94,50 @@ component SettingRow inherits Rectangle {
         away: !line.on;
         action: line.action;
         act => { Ui.setting-act(root.line.id); }
+    }
+    // Themes: a piece of each background with its name.
+    if line.kind == 12: Rectangle {
+        property <int> columns: root.w < 560px ? 4 : 8;
+        property <length> cell: root.w / self.columns;
+        accessible-role: AccessibleRole.radio-group;
+        accessible-label: line.title;
+        for name[i] in line.options: Press {
+            x: root.pad + mod(i, parent.columns) * parent.cell;
+            y: 46px + floor(i / parent.columns) * 92px;
+            width: parent.cell - 8px;
+            height: 84px;
+            corner: 16px;
+            ring-gap: 0px;
+            label: name;
+            checkable: true;
+            checked: i == line.chosen;
+            accessible-role: radio-button;
+            clicked => { Ui.setting-choose(root.line.id, i); }
+            Rectangle { border-radius: 16px; background: i == line.chosen ? Tokens.room.fill : parent.hover ? Tokens.room.hover : transparent; }
+            Rectangle {
+                y: 8px;
+                width: parent.width - 16px;
+                height: 46px;
+                border-radius: 12px;
+                background: @linear-gradient(135deg, Ui.theme-tops[i] 0%, Ui.theme-feet[i] 100%);
+                if i == line.chosen: Rectangle {
+                    width: 22px;
+                    height: 22px;
+                    border-radius: 11px;
+                    background: Tokens.strong-ink;
+                    Icon { glyph: Glyphs.check; side: 14px; line: 3; ink: Tokens.room.on-primary; }
+                }
+            }
+            Line {
+                x: 2px;
+                y: 59px;
+                width: parent.width - 4px;
+                align: center;
+                text: name;
+                size: Tokens.detail;
+                weight: i == line.chosen ? Tokens.strong : 400;
+            }
+        }
     }
     // The equaliser: its shapes, and one slider for each band.
     if line.kind == 8: Rectangle {
@@ -193,7 +238,7 @@ export component SettingsPage inherits Rectangle {
             y: root.tabs-y;
             x: 0;
             width: root.w;
-            columns: self.width < 440px ? 3 : 5;
+            columns: self.width < 440px ? 3 : self.width < 700px ? 4 : 6;
             label: "Parts of the settings";
             options: Ui.setting-groups;
             chosen: Ui.setting-group;

@@ -7,6 +7,7 @@ use std::time::Duration;
 use melofy_api::{AlbumId, Command, Cover, Settings, Sleep, SleepTimer, StartPage, ZOOMS};
 use slint::{CloseRequestResponse, ComponentHandle};
 
+use crate::Ui;
 use crate::app::{App, post};
 use crate::collection::Page;
 
@@ -192,6 +193,17 @@ impl App {
         }
         if old.keep_history != new.keep_history {
             self.library.manage(melofy_api::LibraryCommand::KeepHistory(new.keep_history));
+        }
+        if let Some(extras) = &self.extras {
+            extras.configure(new);
+        }
+        if (old.theme, &old.own_colour) != (new.theme, &new.own_colour) {
+            self.theme_changed();
+        }
+        if old.mini_strip != new.mini_strip
+            && let Some(compact) = &*self.compact.borrow()
+        {
+            compact.global::<Ui>().set_mini_strip(new.mini_strip);
         }
         if old.zoom != new.zoom {
             self.apply_zoom();

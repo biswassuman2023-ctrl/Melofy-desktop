@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use melofy_api::{
     Appearance, BAND_RANGE, BLENDS, Between, LYRIC_SHIFTS, LYRIC_SIZES, MenuPlace, Motion, OutputDevice, Preferences,
-    SPEEDS, SettingStorage, Settings, Side, SongColumns, Sort, StartPage, ZOOMS,
+    SPEEDS, SettingStorage, Settings, Side, SongColumns, Sort, StartPage, Theme, ZOOMS,
 };
 
 struct Entry {
@@ -42,7 +42,22 @@ macro_rules! amount {
     };
 }
 
-const ENTRIES: [Entry; 34] = [
+/// An entry for a text in one line.
+macro_rules! line {
+    ($name:literal, $field:ident) => {
+        Entry {
+            name: $name,
+            version: 1,
+            read: |s, text| {
+                s.$field = text.into();
+                Some(())
+            },
+            write: |s| s.$field.clone(),
+        }
+    };
+}
+
+const ENTRIES: [Entry; 43] = [
     Entry {
         name: "appearance",
         version: 1,
@@ -152,6 +167,29 @@ const ENTRIES: [Entry; 34] = [
         write: |s| s.recent.join("\n"),
     },
     switch!("keep history", keep_history),
+    switch!("discord", discord),
+    line!("discord application", discord_application),
+    line!("together name", together_name),
+    line!("together server", together_server),
+    Entry {
+        name: "theme",
+        version: 1,
+        read: |s, text| pick(&THEMES, text).map(|value| s.theme = value),
+        write: |s| name(&THEMES, s.theme),
+    },
+    line!("own colour", own_colour),
+    switch!("mini strip", mini_strip),
+    switch!("mini on top", mini_on_top),
+    Entry {
+        name: "mini place",
+        version: 1,
+        read: |s, text| {
+            let place = text.split_once(' ').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
+            s.mini_place = place;
+            Some(())
+        },
+        write: |s| s.mini_place.map_or_else(String::new, |(x, y)| format!("{x} {y}")),
+    },
     switch!("tray", tray),
     switch!("start with windows", autostart),
     Entry {
@@ -172,6 +210,16 @@ const PAGES: [(&str, StartPage); 5] = [
     ("songs", StartPage::Songs),
     ("artists", StartPage::Artists),
     ("playlists", StartPage::Playlists),
+];
+const THEMES: [(&str, Theme); 8] = [
+    ("cover", Theme::Cover),
+    ("rose", Theme::Rose),
+    ("sunset", Theme::Sunset),
+    ("forest", Theme::Forest),
+    ("ocean", Theme::Ocean),
+    ("violet", Theme::Violet),
+    ("graphite", Theme::Graphite),
+    ("own", Theme::Own),
 ];
 const APPEARANCES: [(&str, Appearance); 3] =
     [("system", Appearance::System), ("dark", Appearance::Dark), ("light", Appearance::Light)];
@@ -232,6 +280,15 @@ fn limited(mut settings: Settings) -> Settings {
     let old = settings.lyric_shifts.len().saturating_sub(MOST_SHIFTS);
     settings.lyric_shifts.drain(..old);
     settings.recent.truncate(MOST_RECENT);
+    let texts = [
+        &mut settings.discord_application,
+        &mut settings.together_name,
+        &mut settings.together_server,
+        &mut settings.own_colour,
+    ];
+    for text in texts {
+        *text = text.chars().filter(|c| !c.is_control()).take(200).collect();
+    }
     settings
 }
 
@@ -342,6 +399,15 @@ mod tests {
             lyric_shift: -0.3,
             lyric_shifts: vec![("song:a b".into(), -400), ("17".into(), 1200)],
             keep_history: false,
+            discord: true,
+            discord_application: "123456789012345678".into(),
+            together_name: "Dana".into(),
+            together_server: "https://music.example".into(),
+            theme: Theme::Own,
+            own_colour: "#336699".into(),
+            mini_strip: true,
+            mini_on_top: false,
+            mini_place: Some((-300, 40)),
             recent: vec!["song:a\tLow Tide\t".into(), "17".into()],
             tray: true,
             autostart: true,

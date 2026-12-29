@@ -380,6 +380,13 @@ impl Online for Shop {
     fn account(&self) -> &dyn Account {
         self
     }
+    fn owner(&self, _: PlaylistId) -> Owner {
+        Owner::Service
+    }
+    fn transfer(&self) -> Transfer {
+        let missing = vec![("Low Tide".into(), "Ann Bell".into())];
+        Transfer { running: true, total: 240, left: 88, missing, missing_count: 1, problem: None }
+    }
     fn problem(&self, _: SongId) -> Option<Problem> {
         None
     }
@@ -392,6 +399,43 @@ impl Online for Shop {
 impl Account for Shop {
     fn account_state(&self) -> AccountState {
         AccountState::default()
+    }
+    fn set_key(&self, _: &str, _: &str) {}
+    fn sign_in(&self) {}
+    fn cancel(&self) {}
+    fn sign_out(&self) {}
+}
+
+struct Room;
+
+impl Extras for Room {
+    fn configure(&self, _: &Settings) {}
+    fn discord(&self) -> DiscordState {
+        DiscordState::Connected
+    }
+    fn last_fm(&self) -> &dyn Account {
+        self
+    }
+    fn together(&self) -> TogetherState {
+        TogetherState {
+            stage: TogetherStage::Host,
+            invitation: "http://192.168.1.5:47600/ABC234".into(),
+            people: ["Dana", "Kim", "Robin"].map(Into::into).into(),
+            ..TogetherState::default()
+        }
+    }
+    fn start_together(&self, _: &str, _: &str) {}
+    fn join_together(&self, _: &str, _: &str) {}
+    fn leave_together(&self) {}
+    fn ask_host(&self, _: &[SongId]) -> bool {
+        false
+    }
+    fn on_change(&self, _: Box<dyn Fn() + Send + Sync>) {}
+}
+
+impl Account for Room {
+    fn account_state(&self) -> AccountState {
+        AccountState { stage: AccountStage::SignedIn, name: "dana".into(), problem: None }
     }
     fn set_key(&self, _: &str, _: &str) {}
     fn sign_in(&self) {}
@@ -424,5 +468,7 @@ fn main() -> melofy_ui::Result<()> {
             player.send(Command::Pause);
         }
     }
-    melofy_ui::run(player, library, Arc::new(melofy_core::SettingsService::temporary()), options)
+    // The room of a host, in which nobody is.
+    let extras: Option<Arc<dyn Extras>> = library.online().map(|_| Arc::new(Room) as Arc<dyn Extras>);
+    melofy_ui::run(player, library, Arc::new(melofy_core::SettingsService::temporary()), extras, options)
 }

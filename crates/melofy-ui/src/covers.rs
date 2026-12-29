@@ -61,7 +61,42 @@ impl App {
 
     /// Before the first picture, so that the window never opens without its background.
     pub fn first_backdrop(&self) {
-        self.ui().set_backdrop(Image::from_rgb8(backdrop::draw(None, self.light())));
+        self.ui().set_backdrop(self.own_backdrop());
+    }
+
+    fn ground(&self) -> Option<backdrop::Ground> {
+        let settings = self.settings.borrow();
+        backdrop::ground(settings.theme, &settings.own_colour)
+    }
+
+    fn own_backdrop(&self) -> Image {
+        Image::from_rgb8(backdrop::draw(None, self.ground().as_ref(), self.light()))
+    }
+
+    /// The strong colours of the theme, in this and in the mini window.
+    pub fn show_accent(&self) {
+        let accents = self.ground().as_ref().map(backdrop::accents);
+        let set = |tokens: Tokens| {
+            let usual = (tokens.get_ink_day(), tokens.get_ink_night());
+            let colour = |[r, g, b]: [u8; 3]| slint::Color::from_rgb_u8(r, g, b);
+            let (day, night) = accents.map_or(usual, |[day, night]| (colour(day), colour(night)));
+            tokens.set_accent_day(day);
+            tokens.set_accent_night(night);
+        };
+        set(self.window.global::<Tokens>());
+        if let Some(compact) = &*self.compact.borrow() {
+            set(compact.global::<Tokens>());
+        }
+    }
+
+    /// The theme has changed.
+    pub fn theme_changed(self: &Rc<Self>) {
+        self.show_accent();
+        if self.ground().is_some() {
+            self.new_backdrop(self.own_backdrop());
+        } else {
+            self.ask_small();
+        }
     }
 
     pub fn set_full(self: &Rc<Self>, full: bool) {
@@ -116,7 +151,8 @@ impl App {
         drop(covers);
         match playing {
             Some(album) => {
-                self.work(Job::Song { album, side, light: self.light() });
+                let own = self.ground().is_some();
+                self.work(Job::Song { album, side, light: self.light(), backdrop: !own });
             }
             None => {
                 self.each_ui(|ui| {
@@ -124,7 +160,7 @@ impl App {
                     ui.set_cover(Image::default());
                 });
                 self.covers.borrow_mut().shown = None;
-                self.new_backdrop(Image::from_rgb8(backdrop::draw(None, self.light())));
+                self.new_backdrop(self.own_backdrop());
             }
         }
     }
@@ -219,7 +255,7 @@ impl App {
         self: &Rc<Self>,
         album: AlbumId,
         small: Option<Picture>,
-        backdrop: SharedPixelBuffer<Rgb8Pixel>,
+        backdrop: Option<SharedPixelBuffer<Rgb8Pixel>>,
     ) {
         let mut covers = self.covers.borrow_mut();
         if covers.playing != Some(album) {
@@ -229,7 +265,9 @@ impl App {
         let same = covers.shown.replace(album) == Some(album);
         let fly = covers.fly_from.take().filter(|(id, _)| *id == album).map(|(_, place)| place);
         drop(covers);
-        self.new_backdrop(Image::from_rgb8(backdrop));
+        if let Some(backdrop) = backdrop.filter(|_| self.ground().is_none()) {
+            self.new_backdrop(Image::from_rgb8(backdrop));
+        }
         let image = small.map(Image::from_rgba8).unwrap_or_default();
         let ui = self.ui();
         // The first cover does not move, and neither does the same one in other colours.

@@ -159,6 +159,7 @@ impl App {
                 self.recent_changed();
             }
             Some(Undo::History) => self.library.manage(LibraryCommand::UndoHistory),
+            Some(Undo::Playlist) => self.library.manage(LibraryCommand::UndoPlaylist),
             Some(Undo::Queue) => self.send(Command::UndoQueue),
             Some(Undo::Folder(folder)) => self.library.manage(LibraryCommand::AddFolder(folder)),
             None => {}

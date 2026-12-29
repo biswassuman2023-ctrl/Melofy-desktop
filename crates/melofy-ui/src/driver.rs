@@ -190,7 +190,21 @@ fn show(app: &Rc<App>, scene: Scene) {
         }
         Scene::Settings => {
             pretend(app, None, true);
-            app.go(Page::Settings);
+            app.open_setting("Appearance");
+        }
+        Scene::Account => app.open_setting("Account"),
+        Scene::Together => app.open_setting("Together"),
+        Scene::Connections => {
+            app.change(|s| s.discord = true);
+            app.open_setting("Connections");
+        }
+        Scene::Theme => {
+            app.change(|s| s.theme = melofy_api::Theme::Own);
+            app.open_setting("Appearance");
+        }
+        Scene::MiniStrip => {
+            app.change(|s| s.mini_strip = true);
+            app.set_compact(true);
         }
         Scene::About => app.open_setting("About"),
         Scene::Playback => {

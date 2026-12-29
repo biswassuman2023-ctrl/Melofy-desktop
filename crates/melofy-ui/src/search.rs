@@ -158,6 +158,13 @@ impl App {
         all.push(known("Equaliser", "", "equalizer bass treble sound settings", Action::Setting("Equaliser")));
         all.push(known("Speakers or headphones", "", "output device sound settings", Action::Setting("Sound")));
         all.push(known("Crossfade and speed", "", "gapless playback settings", Action::Setting("Playback")));
+        if self.extras.is_some() {
+            all.push(known("Listen together", "", "jam room party friends", Action::Setting("Together")));
+            let words = "discord last.fm lastfm scrobble spotify transfer import settings";
+            all.push(known("Connections", "", words, Action::Setting("Connections")));
+        }
+        all.push(known("Account", "", "google youtube sign in history settings", Action::Setting("Account")));
+        all.push(known("Themes", "", "colours colors look appearance settings", Action::Setting("Appearance")));
         all.push(known("Keyboard shortcuts", "F1", "keys help settings", Action::Setting("Keyboard")));
         all.push(known("Larger", "Ctrl++", "zoom size bigger", Action::Zoom(1)));
         all.push(known("Smaller", "Ctrl+-", "zoom size", Action::Zoom(-1)));
@@ -241,7 +248,7 @@ impl App {
     }
 
     /// Searches for a text that is complete.
-    fn search_for(self: &Rc<Self>, text: &str) {
+    pub fn search_for(self: &Rc<Self>, text: &str) {
         self.ui().set_query(text.into());
         self.look_up(text);
         let mut search = self.search.borrow_mut();

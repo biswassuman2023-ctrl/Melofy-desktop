@@ -94,7 +94,7 @@ export component Disc inherits Press {
         height: 100%;
         border-radius: self.height / 2;
         opacity: !root.enabled ? 0.4 : root.down ? 0.75 : root.hover ? 0.88 : 1;
-        background: Tokens.room.primary;
+        background: Tokens.strong-ink;
         animate opacity { duration: Tokens.tone; }
     }
     Icon { glyph: root.glyph; side: root.height * 0.4; ink: Tokens.room.on-primary; solid: true; }
@@ -115,7 +115,7 @@ export component Pill inherits Press {
     Rectangle {
         border-radius: self.height / 2;
         opacity: !root.enabled ? 0.4 : root.dark && root.down ? 0.75 : root.dark && root.hover ? 0.88 : 1;
-        background: root.dark ? Tokens.room.primary : root.down || root.hover ? Tokens.room.fill : Tokens.room.field;
+        background: root.dark ? Tokens.strong-ink : root.down || root.hover ? Tokens.room.fill : Tokens.room.field;
         animate background, opacity { duration: Tokens.tone; }
     }
     if root.glyph != "": Icon {

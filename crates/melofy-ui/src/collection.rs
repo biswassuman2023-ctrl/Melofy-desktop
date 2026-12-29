@@ -162,6 +162,10 @@ impl Default for CollectionState {
 }
 
 impl CollectionState {
+    pub fn playlist_at(&self, index: usize) -> Option<PlaylistId> {
+        if let Ids::Playlists(ids) = &self.ids { ids.get(index).copied() } else { None }
+    }
+
     pub fn follow(&mut self, settings: &Settings) {
         self.album_sort = settings.album_sort;
         self.song_sort = settings.song_sort;

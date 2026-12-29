@@ -5,10 +5,12 @@ use std::sync::Arc;
 
 use std::time::Duration;
 
-use melofy_api::{AlbumId, Appearance, Command, LibraryCommand, MenuPlace, Motion, Side, Sleep, SongId, Sort};
+use melofy_api::{
+    AlbumId, Appearance, Command, LibraryCommand, MenuPlace, Motion, Owner, PlaylistId, Side, Sleep, SongId, Sort,
+};
 use slint::{ComponentHandle, VecModel};
 
-use crate::app::App;
+use crate::app::{App, Undo};
 use crate::collection::Page;
 use crate::search::SORTS;
 use crate::worker::Ids;
@@ -46,6 +48,7 @@ pub enum Action {
     /// The size of everything: larger, smaller, or 0 for the usual one.
     Zoom(i32),
     Quit,
+    DeleteList(PlaylistId),
     /// Play, play next, add or clear: numbers of `selection_act`.
     Chosen(i32),
 }
@@ -205,7 +208,14 @@ impl App {
         } else if let Some(song) = song.and_then(|song| self.library.song(song)) {
             self.song_menu(Action::PlayRow(index), song.id, song.album, x, y);
         } else {
-            self.open_menu(x, y, vec![(line("Play", "Enter"), Action::PlayRow(index))]);
+            let mut entries = vec![(line("Play", "Enter"), Action::PlayRow(index))];
+            let list = self.collection.borrow().playlist_at(index);
+            if let Some(list) = list
+                && self.library.online().is_some_and(|online| online.owner(list) == Owner::Here)
+            {
+                entries.push((after_gap("Delete playlist", ""), Action::DeleteList(list)));
+            }
+            self.open_menu(x, y, entries);
         }
     }
 
@@ -263,6 +273,11 @@ impl App {
                 // Fails only if the loop has ended already.
                 let _ = slint::quit_event_loop();
             }
+            Action::DeleteList(list) => {
+                let name = self.library.playlist(list).map(|list| list.title).unwrap_or_default();
+                self.library.manage(LibraryCommand::DeletePlaylist(list));
+                self.say_undo(format!("{name} is deleted."), Undo::Playlist);
+            }
             Action::Setting(group) => self.open_setting(group),
             Action::Sort(sort) => self.sort_by(sort),
             Action::Column(number) => self.change(|s| {
@@ -314,6 +329,7 @@ impl App {
             return;
         }
         if !on {
+            self.keep_mini_place();
             let place = self.window.show();
             let Some(compact) = self.compact.take() else { return };
             // Dropped after this event: the callback that led here belongs to it.
@@ -327,10 +343,15 @@ impl App {
             return self.say("The mini player could not be opened.");
         };
         self.fill_compact(&compact);
+        let on_top = self.settings.borrow().mini_on_top && !self.options.test.passive;
+        compact.global::<Ui>().set_on_top(on_top);
         if compact.show().is_err() {
             return self.say("The mini player could not be opened.");
         }
         self.compact.replace(Some(compact));
+        self.show_accent();
+        self.restore_mini_place();
+        self.mini_line();
         self.ask_large();
         let _ = self.window.hide();
     }
@@ -356,9 +377,15 @@ impl App {
         let top = self.on(|app, ()| {
             if let Some(compact) = &*app.compact.borrow() {
                 let ui = compact.global::<Ui>();
-                ui.set_on_top(!ui.get_on_top());
+                let on = !ui.get_on_top();
+                ui.set_on_top(on);
+                app.settings.borrow_mut().mini_on_top = on;
+                app.preferences.set(app.settings.borrow().clone());
             }
         });
+        to.set_mini_strip(self.settings.borrow().mini_strip);
+        let strip = self.on(|app, ()| app.change(|s| s.mini_strip = !s.mini_strip));
+        to.on_toggle_strip(move || strip(()));
         to.on_toggle_on_top(move || top(()));
         let drag = self.on(|app, ()| {
             if let Some(compact) = &*app.compact.borrow() {
@@ -377,6 +404,34 @@ impl App {
             }
             slint::CloseRequestResponse::KeepWindowShown
         });
+    }
+
+    /// Where the user has left the mini player is where it opens the next time.
+    fn keep_mini_place(&self) {
+        if self.options.test.passive {
+            return;
+        }
+        let Some(place) = self.compact.borrow().as_ref().map(|compact| compact.window().position()) else { return };
+        self.settings.borrow_mut().mini_place = Some((place.x, place.y));
+        self.preferences.set(self.settings.borrow().clone());
+    }
+
+    fn restore_mini_place(self: &Rc<Self>) {
+        use slint::winit_030::WinitWindowAccessor;
+        let Some((x, y)) = self.settings.borrow().mini_place.filter(|_| !self.options.test.passive) else { return };
+        let compact = self.compact.borrow();
+        let Some(window) = compact.as_ref().map(|compact| compact.window()) else { return };
+        // The screen on which it was can be gone.
+        let seen = window.with_winit_window(|window| {
+            window.available_monitors().any(|screen| {
+                let (from, size) = (screen.position(), screen.size());
+                (from.x..from.x + size.width as i32 - 60).contains(&x)
+                    && (from.y..from.y + size.height as i32 - 40).contains(&y)
+            })
+        });
+        if seen == Some(true) {
+            window.set_position(slint::PhysicalPosition::new(x, y));
+        }
     }
 
     /// Everything the list shows, for the menu key.

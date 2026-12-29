@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use melofy_api::*;
 use melofy_demo::DemoLibrary;
 use melofy_net::HttpClient;
-use melofy_online::{Browser, History, Lrclib, OnlineLibrary, Own};
+use melofy_online::{Browser, History, Lrclib, OnlineLibrary, Own, Saved};
 use melofy_providers::YouTubeMusic;
 use melofy_providers::youtube::account::{GoogleAccount, Places};
 use serde_json::{Value, json};
@@ -183,7 +183,7 @@ impl Bench {
         let (client, vault) = (HttpClient::new(), Arc::new(MemoryVault::default()));
         let music = YouTubeMusic::at(client.clone(), &format!("{address}/v1"), &format!("{address}/v1/player"));
         let account = GoogleAccount::at(client.clone(), vault.clone(), places);
-        let own = Own { account, history: History::new(None), browser };
+        let own = Own { account, history: History::new(None), saved: Saved::new(None), browser };
         let lrclib = Lrclib::at(client.clone(), &format!("{address}/lrclib"));
         let library = OnlineLibrary::with(Arc::new(DemoLibrary::new(None)), client, music, lrclib, own).unwrap();
         Self { library: Arc::new(library), vault, google }
