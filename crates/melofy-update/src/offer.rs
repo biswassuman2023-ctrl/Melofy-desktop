@@ -1,6 +1,8 @@
 //! What a release says about itself: a small signed text beside the installer.
 //!
-//!     { "signed": "{\"version\":\"1.2.3\", …}", "signature": "base64" }
+//! ```text
+//! { "signed": "{\"version\":\"1.2.3\", …}", "signature": "base64" }
+//! ```
 //!
 //! The signature covers the text exactly as it stands, so nothing has to be written the same way twice.
 

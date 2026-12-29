@@ -1,6 +1,8 @@
 //! The files that an installer carries behind its own program code. `tools/release.js` writes them:
 //!
-//!     program | deflate( length of the list, 4 bytes | list as JSON | files ) | length, 8 bytes | mark
+//! ```text
+//! program | deflate( length of the list, 4 bytes | list as JSON | files ) | length, 8 bytes | mark
+//! ```
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
