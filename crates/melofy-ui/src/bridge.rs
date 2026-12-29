@@ -102,6 +102,9 @@ impl App {
             && let Some(song) = &new.song
         {
             self.remember_song(song);
+            if self.heard.replace(Some(song.id)) != Some(song.id) {
+                self.library.manage(LibraryCommand::Heard(song.id));
+            }
         }
         if song_changed {
             self.desk_song();
@@ -155,6 +158,7 @@ impl App {
                 self.keep_recent(recent);
                 self.recent_changed();
             }
+            Some(Undo::History) => self.library.manage(LibraryCommand::UndoHistory),
             Some(Undo::Queue) => self.send(Command::UndoQueue),
             Some(Undo::Folder(folder)) => self.library.manage(LibraryCommand::AddFolder(folder)),
             None => {}

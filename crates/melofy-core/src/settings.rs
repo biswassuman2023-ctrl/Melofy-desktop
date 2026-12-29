@@ -42,7 +42,7 @@ macro_rules! amount {
     };
 }
 
-const ENTRIES: [Entry; 33] = [
+const ENTRIES: [Entry; 34] = [
     Entry {
         name: "appearance",
         version: 1,
@@ -151,6 +151,7 @@ const ENTRIES: [Entry; 33] = [
         },
         write: |s| s.recent.join("\n"),
     },
+    switch!("keep history", keep_history),
     switch!("tray", tray),
     switch!("start with windows", autostart),
     Entry {
@@ -340,6 +341,7 @@ mod tests {
             lyric_size: 1.25,
             lyric_shift: -0.3,
             lyric_shifts: vec![("song:a b".into(), -400), ("17".into(), 1200)],
+            keep_history: false,
             recent: vec!["song:a\tLow Tide\t".into(), "17".into()],
             tray: true,
             autostart: true,

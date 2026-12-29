@@ -17,8 +17,8 @@ const HEADING: f32 = 64.0;
 
 /// The parts of the settings, one of which is open. Each is also a heading while something is
 /// searched.
-const GROUPS: [&str; 9] =
-    ["Appearance", "Playback", "Lyrics", "Sound", "Equaliser", "Windows", "Folders", "Keyboard", "About"];
+const GROUPS: [&str; 10] =
+    ["Account", "Appearance", "Playback", "Lyrics", "Sound", "Equaliser", "Windows", "Folders", "Keyboard", "About"];
 
 /// Sizes of the lyrics.
 const LYRICS: [f32; 3] = [0.8, 1.0, 1.25];
@@ -126,7 +126,12 @@ impl App {
             });
         });
         ui.on_setting_slide(move |id, value| slide((id, value)));
+        let typed = self.on(|app, (id, text): (SharedString, SharedString)| {
+            app.typed.borrow_mut().insert(id.into(), text.into());
+        });
+        ui.on_setting_typed(move |id, text| typed((id, text)));
         ui.on_setting_act(self.on(|app, id: SharedString| match &*id {
+            id if app.account_act(id) => {}
             "add folder" => app.choose_folder(),
             "look" => app.act(Action::Rescan),
             "device" => app.change(|s| s.device = None),
@@ -309,7 +314,9 @@ impl App {
             value_text: text.into(),
             ..blank()
         };
-        let mut lines = vec![
+        let mut lines = Vec::new();
+        self.account_lines(s, &mut lines);
+        lines.extend([
             (heading("Appearance"), ""),
             (
                 choice(
@@ -370,7 +377,7 @@ impl App {
                 ),
                 "gapless blend silence",
             ),
-        ];
+        ]);
         if s.between == Between::Blend {
             let value = (s.blend_seconds - BLENDS.start()) / (BLENDS.end() - BLENDS.start());
             let step = 1.0 / (BLENDS.end() - BLENDS.start());
@@ -562,6 +569,7 @@ fn switch<'a>(s: &'a mut Settings, id: &str) -> Option<&'a mut bool> {
         "loudness" => &mut s.same_loudness,
         "mono" => &mut s.mono,
         "equaliser" => &mut s.equaliser,
+        "history" => &mut s.keep_history,
         "tray" => &mut s.tray,
         "autostart" => &mut s.autostart,
         _ => return None,

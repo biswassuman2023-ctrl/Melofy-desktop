@@ -3,9 +3,11 @@
 //! Clients send [`Command`]s and read immutable, versioned snapshots. They hold no truth of their
 //! own. Position is not a stream of events: see [`PositionRef`].
 
+mod account;
 mod online;
 mod settings;
 
+pub use account::*;
 pub use online::*;
 pub use settings::*;
 
@@ -150,6 +152,13 @@ pub enum LibraryCommand {
     HideExplicit(bool),
     /// Looks on the internet for lyrics that the files do not have. Off until this is said.
     OnlineLyrics(bool),
+    /// The song has begun to sound.
+    Heard(SongId),
+    /// Writes down what is heard. Off until this is said.
+    KeepHistory(bool),
+    ClearHistory,
+    /// Brings back what the last `ClearHistory` took away.
+    UndoHistory,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

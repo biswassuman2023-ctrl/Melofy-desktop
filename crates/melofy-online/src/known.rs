@@ -22,7 +22,16 @@ pub enum Content {
     /// Searches that begin like this.
     Suggestions(String),
     Item(ItemId),
+    /// What was heard on this computer.
+    History,
+    /// The user's liked songs.
+    Liked,
+    /// The user's own playlists.
+    Mine,
 }
+
+/// Before the name of a playlist that only its owner may see.
+pub const OWN: &str = "own:";
 
 struct KnownSong {
     item: Item,
@@ -140,13 +149,21 @@ impl Known {
     fn list_number(&mut self, item: Item) -> PlaylistId {
         let cover = item.artwork.clone().map(|artwork| self.cover_number(Some(artwork), &item.title, ""));
         let by = item.artist.unwrap_or_default();
+        let own = item.id.as_str().starts_with(OWN);
         let kind = match item.kind {
+            _ if own => "",
             ItemKind::Album => "Album",
             ItemKind::Artist => "Artist",
             ItemKind::Playlist => "Playlist",
             ItemKind::Folder | ItemKind::Track => "",
         };
-        let note = if by.is_empty() || kind.is_empty() { kind.into() } else { format!("{kind}, {by}") };
+        let note = if own {
+            by
+        } else if by.is_empty() || kind.is_empty() {
+            kind.into()
+        } else {
+            format!("{kind}, {by}")
+        };
         let id = self.list(Content::Item(item.id), &item.title, &note);
         if let Some(list) = self.lists.get_mut(id.0) {
             list.cover = list.cover.or(cover);
@@ -170,6 +187,23 @@ impl Known {
         }
         list.rows = Rows { songs: songs.into(), lists: lists.into() };
         list.read = Some(Instant::now());
+    }
+
+    pub fn set_songs(&mut self, id: PlaylistId, songs: Vec<SongId>) {
+        if let Some(list) = self.lists.get_mut(id.0) {
+            list.rows = Rows { songs: songs.into(), lists: Arc::from([]) };
+            list.read = Some(Instant::now());
+        }
+    }
+
+    /// Lists that belong to an account go with it. They are asked for again when somebody signs in.
+    pub fn forget_account(&mut self) {
+        for list in &mut self.lists.all {
+            let own = matches!(&list.content, Content::Item(id) if id.as_str().starts_with(OWN));
+            if own || matches!(list.content, Content::Liked | Content::Mine) {
+                (list.rows, list.state, list.cover) = (Rows::default(), None, None);
+            }
+        }
     }
 
     pub fn add_suggestions(&mut self, id: PlaylistId, suggested: Suggestions) {

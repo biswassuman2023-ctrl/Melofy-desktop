@@ -6,11 +6,13 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
-use melofy_api::{ListState, PlaylistId};
+use melofy_api::{AccountStage, AccountState, Library, ListState, PlaylistId, Problem};
 use melofy_provider_api::{Page, Provider, ProviderError};
 use melofy_providers::YouTubeMusic;
+use melofy_providers::youtube::account::GoogleAccount;
 
-use crate::known::{Content, Known, Rows};
+use crate::history::History;
+use crate::known::{Content, Known, OWN, Rows};
 use crate::problem;
 
 /// A search while a long playlist is still being read must not wait for it.
@@ -24,6 +26,10 @@ const FRESH: Duration = Duration::from_secs(60 * 60);
 
 pub struct Shared {
     pub music: YouTubeMusic,
+    pub local: Arc<dyn Library>,
+    pub google: GoogleAccount,
+    pub history: History,
+    account: Mutex<AccountState>,
     pub listeners: Mutex<Vec<Arc<dyn Fn() + Send + Sync>>>,
     known: Mutex<Known>,
     version: AtomicU64,
@@ -34,10 +40,19 @@ pub struct Shared {
 }
 
 impl Shared {
-    pub fn start(music: YouTubeMusic) -> io::Result<Arc<Self>> {
+    pub fn start(
+        local: Arc<dyn Library>,
+        music: YouTubeMusic,
+        google: GoogleAccount,
+        history: History,
+    ) -> io::Result<Arc<Self>> {
         let (orders, waiting) = channel();
         let shared = Arc::new(Self {
             music,
+            local,
+            account: Mutex::new(look(&google, None)),
+            google,
+            history,
             listeners: Mutex::default(),
             known: Mutex::default(),
             version: AtomicU64::new(0),
@@ -55,6 +70,22 @@ impl Shared {
 
     pub fn known(&self) -> MutexGuard<'_, Known> {
         self.known.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn account(&self) -> AccountState {
+        self.account.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub fn set_account(&self, state: AccountState) {
+        let old = std::mem::replace(&mut *self.account.lock().unwrap_or_else(PoisonError::into_inner), state.clone());
+        if old != state {
+            self.changed();
+        }
+    }
+
+    /// Asks the vault again.
+    pub fn look_at_account(&self, problem: Option<Problem>) {
+        self.set_account(look(&self.google, problem));
     }
 
     pub fn version(&self) -> u64 {
@@ -96,6 +127,15 @@ impl Shared {
     }
 }
 
+fn look(google: &GoogleAccount, problem: Option<Problem>) -> AccountState {
+    let stage = match (google.has_key(), google.is_signed_in()) {
+        (false, _) => AccountStage::NoKey,
+        (_, false) => AccountStage::SignedOut,
+        _ => AccountStage::SignedIn,
+    };
+    AccountState { stage, name: google.name(), problem }
+}
+
 fn work(shared: &Weak<Shared>, waiting: &Mutex<Receiver<PlaylistId>>) {
     loop {
         let next = waiting.lock().unwrap_or_else(PoisonError::into_inner).recv();
@@ -120,9 +160,25 @@ fn load(shared: &Shared, id: PlaylistId) {
         drop(known);
         return shared.changed();
     }
+    if content == Content::History {
+        let names = shared.history.names();
+        let find = |name: &String| {
+            if name.contains('\t') { shared.known().song_named(name) } else { shared.local.song_named(name) }
+        };
+        let songs = names.iter().filter_map(find).collect();
+        let mut known = shared.known();
+        known.set_songs(id, songs);
+        known.set_state(id, ListState::Ready);
+        drop(known);
+        return shared.changed();
+    }
     let mut from = Some(0);
     while let Some(offset) = from {
-        let page = page(&shared.music, &content, offset);
+        let page = page(shared, &content, offset);
+        if page == Err(ProviderError::NeedsSignIn) && !shared.google.is_signed_in() {
+            // Google has ended the permission, or the user has taken it back there.
+            shared.look_at_account(Some(Problem::NeedsSignIn));
+        }
         {
             let mut known = shared.known();
             let state = match page {
@@ -147,8 +203,15 @@ fn load(shared: &Shared, id: PlaylistId) {
     }
 }
 
-fn page(music: &YouTubeMusic, content: &Content, offset: usize) -> Result<Page, ProviderError> {
+fn page(shared: &Shared, content: &Content, offset: usize) -> Result<Page, ProviderError> {
+    let music = &shared.music;
     match content {
+        Content::Liked => shared.google.liked(offset),
+        Content::Mine => shared.google.playlists(offset),
+        Content::History => Ok(Page::default()),
+        Content::Item(item) if item.as_str().starts_with(OWN) => {
+            shared.google.songs(&item.as_str()[OWN.len()..], offset)
+        }
         // Its parts are counted, not their shelves.
         Content::Home => {
             let part = offset.checked_sub(1).and_then(|at| YouTubeMusic::front_pages().nth(at));

@@ -1,6 +1,7 @@
 //! YouTube Music without an account: search, home page, artists, albums, playlists, song radio, and
 //! the audio of the songs. See `docs/STREAMING.md`.
 
+pub mod account;
 mod api;
 mod play;
 mod read;
@@ -318,7 +319,12 @@ impl Provider for YouTubeMusic {
     fn artwork(&self, id: &ItemId, size: Option<u32>) -> Result<Artwork, ProviderError> {
         let address = id.as_str().strip_prefix("cover:").ok_or(ProviderError::NotFound)?;
         let address = picture_address(address, size).ok_or(ProviderError::NotPermitted)?;
-        let bytes = self.api.client.get(&Address::new(address), MAX_COVER).map_err(reason)?.bytes;
+        // Pictures of videos come in fixed sizes, and not every video has the large one.
+        let large = address.strip_suffix("/mqdefault.jpg").filter(|_| size.is_some_and(|size| size > 180));
+        let large = large
+            .and_then(|video| self.api.client.get(&Address::new(format!("{video}/maxresdefault.jpg")), MAX_COVER).ok());
+        let answer = large.map_or_else(|| self.api.client.get(&Address::new(address), MAX_COVER), Ok);
+        let bytes = answer.map_err(reason)?.bytes;
         let format = ImageFormat::detect(&bytes).ok_or(ProviderError::Unsupported)?;
         Ok(Artwork { format, bytes })
     }

@@ -3,6 +3,7 @@
 //! It knows only `melofy-api` and `melofy-platform`. It sends commands, reads snapshots and
 //! asks the library for the rows that can be seen.
 
+mod account;
 mod app;
 mod art;
 mod backdrop;

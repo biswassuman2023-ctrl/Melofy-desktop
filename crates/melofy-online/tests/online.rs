@@ -13,7 +13,7 @@ use melofy_core::Session;
 use melofy_demo::DemoLibrary;
 use melofy_engine::{Config, MemoryOutput, MemoryProbe};
 use melofy_net::HttpClient;
-use melofy_online::{Lrclib, OnlineLibrary};
+use melofy_online::{Lrclib, OnlineLibrary, Own};
 use melofy_providers::YouTubeMusic;
 use serde_json::{Value, json};
 
@@ -183,7 +183,7 @@ impl Bench {
         let music = YouTubeMusic::at(client.clone(), &service, &format!("{service}/player"));
         let lrclib = Lrclib::at(client.clone(), &format!("{address}/lrclib"));
         let demo = Arc::new(DemoLibrary::new(None));
-        let library = Arc::new(OnlineLibrary::with(demo, client, music, lrclib).unwrap());
+        let library = Arc::new(OnlineLibrary::with(demo, client.clone(), music, lrclib, Own::nothing(client)).unwrap());
         let (output, probe) = MemoryOutput::new(RATE);
         let session =
             Session::with(library.clone(), library.resolve(), Box::new(output), Config::default(), 1.0).unwrap();
@@ -425,7 +425,9 @@ fn a_service_out_of_reach_says_so() {
     let service = format!("http://127.0.0.1:{port}/v1");
     let music = YouTubeMusic::at(client.clone(), &service, &service);
     let lrclib = Lrclib::at(client.clone(), &service);
-    let library = OnlineLibrary::with(Arc::new(DemoLibrary::new(None)), client, music, lrclib).unwrap();
+    let library =
+        OnlineLibrary::with(Arc::new(DemoLibrary::new(None)), client.clone(), music, lrclib, Own::nothing(client))
+            .unwrap();
     let home = library.home();
     let begin = Instant::now();
     library.lists(home);

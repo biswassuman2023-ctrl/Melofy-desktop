@@ -17,7 +17,7 @@ component SettingRow inherits Rectangle {
     accessible-label: line.title;
     if line.kind == 0: Line { x: 4px; y: 26px; width: parent.width - 8px; text: line.title; size: Tokens.heading; weight: Tokens.bold; }
     if line.kind != 0 && line.kind != 10: Rectangle { y: 0; height: line.height - 8px; border-radius: 20px; background: Tokens.room.field; }
-    if (line.kind > 0 && line.kind < 4) || line.kind == 5 || line.kind == 7: Rectangle {
+    if (line.kind > 0 && line.kind < 4) || line.kind == 5 || line.kind == 7 || line.kind == 11: Rectangle {
         x: root.pad;
         width: root.w;
         property <length> name-w: root.narrow && line.kind != 2 ? root.w : root.w * 0.5;
@@ -68,6 +68,16 @@ component SettingRow inherits Rectangle {
                     size: Tokens.detail;
                     ink: Tokens.room.muted;
                 }
+            }
+            if line.kind == 11: Field {
+                x: root.narrow ? 0px : parent.width - self.width;
+                y: -1px;
+                width: parent.width;
+                plain: true;
+                secret: line.on;
+                hint: line.action;
+                label: line.title;
+                edited(text) => { Ui.setting-typed(root.line.id, text); }
             }
             if line.kind == 5: Pill {
                 x: root.narrow ? 0px : parent.width - self.width;
@@ -183,7 +193,7 @@ export component SettingsPage inherits Rectangle {
             y: root.tabs-y;
             x: 0;
             width: root.w;
-            columns: self.width < 440px ? 3 : self.width < 740px ? 5 : 9;
+            columns: self.width < 440px ? 3 : 5;
             label: "Parts of the settings";
             options: Ui.setting-groups;
             chosen: Ui.setting-group;

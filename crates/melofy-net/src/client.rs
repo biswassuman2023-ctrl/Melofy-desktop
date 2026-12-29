@@ -76,6 +76,17 @@ impl HttpClient {
         read(request.config().timeout_global(Some(WHOLE_CALL)).build().send(json)?, max_bytes)
     }
 
+    /// Sends the fields of a form. A redirect is an error, as with [`Self::post_json`].
+    pub fn post_form(&self, address: &Address, fields: &[(&str, &str)], max_bytes: usize) -> Result<Answer, NetError> {
+        let url = guard::parse(&address.url)?;
+        let form = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(fields).finish();
+        let mut request = self.agent.post(url.as_str()).header("Content-Type", "application/x-www-form-urlencoded");
+        for (name, value) in &address.headers {
+            request = request.header(name, value);
+        }
+        read(request.config().timeout_global(Some(WHOLE_CALL)).build().send(form.as_bytes())?, max_bytes)
+    }
+
     /// Sends a GET request, following a few redirects, and returns whatever status comes back.
     pub(crate) fn send(
         &self,

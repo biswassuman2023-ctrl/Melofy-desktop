@@ -177,6 +177,11 @@ export component Band inherits Rectangle {
 export component Field inherits Rectangle {
     in property <string> hint;
     in property <string> glyph: Glyphs.search;
+    // Without a sign, for texts that are not searches.
+    in property <bool> plain;
+    in property <bool> secret;
+    in property <string> label: root.hint;
+    property <length> from: root.plain ? 16px : 43px;
     in-out property <string> text <=> input.text;
     out property <bool> focused: input.has-focus;
     callback edited(string);
@@ -187,10 +192,11 @@ export component Field inherits Rectangle {
     border-width: input.has-focus ? 2px : 0px;
     border-color: Tokens.room.ink;
     touch := TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
-    Icon { x: 15px; glyph: root.glyph; side: 18px; ink: Tokens.room.muted; }
+    if !root.plain: Icon { x: 15px; glyph: root.glyph; side: 18px; ink: Tokens.room.muted; }
     input := TextInput {
-        x: 43px;
-        width: parent.width - 58px;
+        x: root.from;
+        width: parent.width - root.from - 15px;
+        input-type: root.secret ? InputType.password : InputType.text;
         height: 100%;
         vertical-alignment: center;
         single-line: true;
@@ -199,11 +205,13 @@ export component Field inherits Rectangle {
         selection-background-color: Tokens.room.primary;
         selection-foreground-color: Tokens.room.on-primary;
         accessible-role: text-input;
-        accessible-label: root.hint;
+        accessible-label: root.label;
         edited => { root.edited(self.text); }
     }
     if input.text == "": Text {
-        x: 43px;
+        x: root.from;
+        width: parent.width - root.from - 15px;
+        overflow: elide;
         height: 100%;
         vertical-alignment: center;
         text: root.hint;

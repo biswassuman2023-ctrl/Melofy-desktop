@@ -190,6 +190,9 @@ impl App {
             self.library.manage(melofy_api::LibraryCommand::OnlineLyrics(new.online_lyrics));
             self.look_for_lyrics();
         }
+        if old.keep_history != new.keep_history {
+            self.library.manage(melofy_api::LibraryCommand::KeepHistory(new.keep_history));
+        }
         if old.zoom != new.zoom {
             self.apply_zoom();
         }

@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use crate::{AlbumId, PlaylistId, Problem, SongId};
+use crate::{Account, AlbumId, PlaylistId, Problem, SongId};
 
 /// The bit that tells online numbers from those of the library.
 pub const ONLINE: u32 = 1 << 31;
@@ -48,6 +48,7 @@ pub trait Online: Send + Sync {
     /// True for search results, whose songs do not belong together.
     fn is_search(&self, id: PlaylistId) -> bool;
     fn reload(&self, id: PlaylistId);
+    fn account(&self) -> &dyn Account;
     /// Why the song could not be opened the last time.
     fn problem(&self, song: SongId) -> Option<Problem>;
     /// Why nobody knows yet whether the song has lyrics, if the last look for them failed.

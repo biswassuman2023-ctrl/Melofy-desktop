@@ -70,6 +70,10 @@ pub struct App {
     pub bands: Rc<VecModel<f32>>,
     /// The group of settings that is open.
     pub setting_group: Cell<usize>,
+    /// What stands in the fields of the settings.
+    pub typed: RefCell<std::collections::HashMap<String, String>>,
+    /// The song that was told last to those who want to know what is heard.
+    pub heard: Cell<Option<melofy_api::SongId>>,
     #[cfg(windows)]
     pub frame: RefCell<Option<melofy_platform::frame::Frame>>,
     #[cfg(windows)]
@@ -78,6 +82,7 @@ pub struct App {
 
 pub enum Undo {
     Recent(Vec<String>),
+    History,
     Queue,
     Folder(PathBuf),
 }
@@ -157,6 +162,8 @@ impl App {
             progress_due: Cell::new(false),
             outputs: RefCell::default(),
             bands: Rc::new(VecModel::from(vec![0.5; BANDS])),
+            typed: RefCell::default(),
+            heard: Cell::default(),
             setting_group: Cell::new(0),
             #[cfg(windows)]
             frame: RefCell::default(),

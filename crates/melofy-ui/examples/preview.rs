@@ -377,12 +377,26 @@ impl Online for Shop {
         (HOME + WORDS_FROM..HOME + 100).contains(&id.0)
     }
     fn reload(&self, _: PlaylistId) {}
+    fn account(&self) -> &dyn Account {
+        self
+    }
     fn problem(&self, _: SongId) -> Option<Problem> {
         None
     }
     fn lyrics_problem(&self, _: SongId) -> Option<Problem> {
         None
     }
+}
+
+/// The state that a new user sees.
+impl Account for Shop {
+    fn account_state(&self) -> AccountState {
+        AccountState::default()
+    }
+    fn set_key(&self, _: &str, _: &str) {}
+    fn sign_in(&self) {}
+    fn cancel(&self) {}
+    fn sign_out(&self) {}
 }
 
 fn main() -> melofy_ui::Result<()> {

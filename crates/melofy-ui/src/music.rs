@@ -8,6 +8,7 @@ use melofy_api::{LibraryCommand, LibraryStatus};
 use slint::ComponentHandle;
 
 use crate::app::{App, Undo, post};
+use crate::collection::Page;
 use crate::text;
 
 /// What the Collection says when it has nothing to show: title, hint, and the name of a button.
@@ -72,6 +73,9 @@ impl App {
             let page = app.collection.borrow().page;
             if app.online_list(page).is_some() {
                 return app.load_list(false);
+            }
+            if page == Page::Playlists {
+                return app.open_setting("Account");
             }
             match app.status() {
                 Some(status) if !status.folders.is_empty() && status.folders.iter().all(|f| !f.available) => {

@@ -8,10 +8,22 @@ use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::System::SystemInformation::{GetLocalTime, GetSystemTimePreciseAsFileTime};
 use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+    SPI_GETCLIENTAREAANIMATION, SW_SHOWNORMAL, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
 };
-use windows::core::{BOOL, PCWSTR, w};
+use windows::core::{BOOL, HSTRING, PCWSTR, w};
+
+/// Shows a page in the user's own browser. Only addresses that begin with https are opened.
+pub fn open_page(address: &str) -> bool {
+    if !address.starts_with("https://") || address.contains(|sign: char| sign.is_control() || sign == '"') {
+        return false;
+    }
+    // SAFETY: the address lives until the call has ended. Windows starts the browser itself.
+    let opened = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(address), None, None, SW_SHOWNORMAL) };
+    // Numbers up to 32 are errors.
+    opened.0 as usize > 32
+}
 
 /// True if the user turned off "Animation effects" in Windows. False if unknown,
 /// since that is the Windows default.

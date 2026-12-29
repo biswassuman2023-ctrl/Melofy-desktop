@@ -15,4 +15,6 @@ pub mod presence;
 #[cfg(windows)]
 pub mod system;
 #[cfg(windows)]
+pub mod vault;
+#[cfg(windows)]
 pub mod window;

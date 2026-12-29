@@ -4,6 +4,7 @@
 //! For online music the answers come from memory ([`known`]); what is missing is loaded by threads
 //! of their own ([`load`]), and listeners hear when it is there.
 
+mod history;
 mod known;
 mod load;
 mod lyrics;
@@ -21,7 +22,9 @@ use melofy_net::HttpClient;
 use melofy_provider_api::{Item, ItemId, ItemKind, Provider, ProviderError};
 use melofy_providers::YouTubeMusic;
 use melofy_providers::youtube::Filter;
+use melofy_providers::youtube::account::GoogleAccount;
 
+pub use history::History;
 use known::Content;
 use load::Shared;
 pub use lyrics::Lrclib;
@@ -33,18 +36,63 @@ pub struct OnlineLibrary {
     shared: Arc<Shared>,
     lrclib: Lrclib,
     lyrics: Remembered,
+    browser: Browser,
+}
+
+/// Shows a page to the user. False if there is no way to.
+pub type Browser = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+
+/// What belongs to the user: the account, where history is kept, and their browser.
+pub struct Own {
+    pub account: GoogleAccount,
+    pub history: History,
+    pub browser: Browser,
+}
+
+impl Own {
+    /// Nothing is kept, and nobody can sign in.
+    pub fn nothing(client: HttpClient) -> Self {
+        Self {
+            account: GoogleAccount::new(client, Arc::new(MemoryVault::default())),
+            history: History::new(None),
+            browser: Arc::new(|_| false),
+        }
+    }
 }
 
 impl OnlineLibrary {
     /// Does not connect.
-    pub fn new(local: Arc<dyn Library>, client: HttpClient) -> io::Result<Self> {
+    pub fn new(
+        local: Arc<dyn Library>,
+        client: HttpClient,
+        vault: Arc<dyn Vault>,
+        history: PathBuf,
+        browser: Browser,
+    ) -> io::Result<Self> {
         let music = YouTubeMusic::new(client.clone());
         let lrclib = Lrclib::new(client.clone());
-        Self::with(local, client, music, lrclib)
+        let account = GoogleAccount::new(client.clone(), vault);
+        let own = Own { account, history: History::new(Some(history)), browser };
+        Self::with(local, client, music, lrclib, own)
     }
 
-    pub fn with(local: Arc<dyn Library>, client: HttpClient, music: YouTubeMusic, lrclib: Lrclib) -> io::Result<Self> {
-        Ok(Self { local, client, shared: Shared::start(music)?, lrclib, lyrics: Remembered::default() })
+    pub fn with(
+        local: Arc<dyn Library>,
+        client: HttpClient,
+        music: YouTubeMusic,
+        lrclib: Lrclib,
+        own: Own,
+    ) -> io::Result<Self> {
+        let shared = Shared::start(local.clone(), music, own.account, own.history)?;
+        Ok(Self { local, client, shared, lrclib, lyrics: Remembered::default(), browser: own.browser })
+    }
+
+    /// Reads the history again if somebody has looked at it.
+    fn history_changed(shared: &Shared) {
+        let list = shared.known().list(Content::History, HISTORY, HISTORY_NOTE);
+        if shared.known().loaded(list).is_some() {
+            shared.reload(list);
+        }
     }
 
     /// Lyrics with times first, then the plain text that YouTube Music itself shows.
@@ -103,6 +151,16 @@ impl OnlineLibrary {
             };
             Some(Arc::new(open) as Arc<OpenSource>)
         })
+    }
+}
+
+const HISTORY: &str = "History";
+const HISTORY_NOTE: &str = "What you heard here";
+
+impl Drop for OnlineLibrary {
+    fn drop(&mut self) {
+        self.shared.google.cancel();
+        self.shared.history.finish();
     }
 }
 
@@ -204,7 +262,27 @@ impl Library for OnlineLibrary {
     }
 
     fn playlists(&self, filter: &str) -> Arc<[PlaylistId]> {
-        self.local.playlists(filter)
+        let mut lists = Vec::new();
+        {
+            let mut known = self.shared.known();
+            if self.shared.history.on.load(Ordering::Acquire) {
+                lists.push(known.list(Content::History, HISTORY, HISTORY_NOTE));
+            }
+            if self.shared.account().stage == AccountStage::SignedIn {
+                lists.push(known.list(Content::Liked, "Liked songs", "From your account"));
+                let mine = known.list(Content::Mine, "", "");
+                drop(known);
+                lists.extend(self.shared.wanted(mine).lists.iter());
+            }
+        }
+        let filter = filter.to_lowercase();
+        let fits = |id: &PlaylistId| {
+            filter.is_empty()
+                || self.shared.known().playlist(*id).is_some_and(|list| list.title.to_lowercase().contains(&filter))
+        };
+        lists.retain(fits);
+        lists.extend(self.local.playlists(&filter).iter());
+        lists.into()
     }
 
     /// For an online song: what its row says about the album, and the colour of its cover.
@@ -282,6 +360,28 @@ impl Library for OnlineLibrary {
                     self.shared.changed();
                 }
             }
+            LibraryCommand::Heard(song) => {
+                let (Some(name), shared) = (self.lasting_name(song), self.shared.clone()) else { return };
+                // A sleeping disk must not hold up the window. Without the thread it is not kept.
+                let _ = std::thread::Builder::new().name("melofy-history".into()).spawn(move || {
+                    if shared.history.heard(&name) {
+                        Self::history_changed(&shared);
+                    }
+                });
+            }
+            LibraryCommand::KeepHistory(on) => {
+                if self.shared.history.on.swap(on, Ordering::AcqRel) != on {
+                    self.shared.changed();
+                }
+            }
+            LibraryCommand::ClearHistory => {
+                self.shared.history.clear();
+                Self::history_changed(&self.shared);
+            }
+            LibraryCommand::UndoHistory => {
+                self.shared.history.undo();
+                Self::history_changed(&self.shared);
+            }
             LibraryCommand::OnlineLyrics(on) => self.lyrics.on.store(on, Ordering::Release),
             command => self.local.manage(command),
         }
@@ -339,6 +439,10 @@ impl Online for OnlineLibrary {
         self.shared.reload(id);
     }
 
+    fn account(&self) -> &dyn Account {
+        self
+    }
+
     fn problem(&self, song: SongId) -> Option<Problem> {
         self.shared.known().problem(song)
     }
@@ -346,4 +450,57 @@ impl Online for OnlineLibrary {
     fn lyrics_problem(&self, song: SongId) -> Option<Problem> {
         self.lyrics.problem(song)
     }
+}
+
+impl Account for OnlineLibrary {
+    fn account_state(&self) -> AccountState {
+        self.shared.account()
+    }
+
+    fn set_key(&self, id: &str, secret: &str) {
+        let mut problem = None;
+        if id.is_empty() && secret.is_empty() {
+            self.shared.known().forget_account();
+            let shared = self.shared.clone();
+            return in_background(move || {
+                shared.google.forget_key();
+                shared.look_at_account(None);
+            });
+        }
+        if !self.shared.google.set_key(id, secret) {
+            problem = Some(Problem::Unsupported);
+        }
+        self.shared.look_at_account(problem);
+    }
+
+    fn sign_in(&self) {
+        if self.shared.account().stage != AccountStage::SignedOut {
+            return;
+        }
+        self.shared.set_account(AccountState { stage: AccountStage::Waiting, ..AccountState::default() });
+        let (shared, browser) = (self.shared.clone(), self.browser.clone());
+        in_background(move || {
+            let done = shared.google.sign_in(&|page| browser(page));
+            shared.known().forget_account();
+            shared.look_at_account(done.err().map(problem));
+        });
+    }
+
+    fn cancel(&self) {
+        self.shared.google.cancel();
+    }
+
+    fn sign_out(&self) {
+        let shared = self.shared.clone();
+        in_background(move || {
+            shared.google.sign_out();
+            shared.known().forget_account();
+            shared.look_at_account(None);
+        });
+    }
+}
+
+fn in_background(work: impl FnOnce() + Send + 'static) {
+    // Fails only when the computer has no room for one more thread.
+    let _ = std::thread::Builder::new().name("melofy-account".into()).spawn(work);
 }

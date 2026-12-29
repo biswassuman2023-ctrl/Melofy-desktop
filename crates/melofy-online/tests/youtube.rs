@@ -28,7 +28,7 @@ struct Room {
 
 impl Room {
     fn new() -> Self {
-        let library = Arc::new(OnlineLibrary::new(Arc::new(DemoLibrary::new(None)), HttpClient::new()).unwrap());
+        let library = Arc::new(service());
         let (output, probe) = MemoryOutput::new(RATE as u32);
         let session =
             Session::with(library.clone(), library.resolve(), Box::new(output), Config::default(), 1.0).unwrap();
@@ -231,4 +231,12 @@ fn lyrics_for_songs_of_many_languages() {
     }
     println!("none {}, text {}, lines {}, words {}, failed {}", count[0], count[1], count[2], count[3], count[4]);
     assert!(count[2] + count[3] >= 20 && count[4] == 0);
+}
+
+/// Without an account and without a history.
+fn service() -> OnlineLibrary {
+    let history = std::env::temp_dir().join("melofy-no-history");
+    let browser = Arc::new(|_: &str| false);
+    let vault = Arc::new(melofy_api::MemoryVault::default());
+    OnlineLibrary::new(Arc::new(DemoLibrary::new(None)), HttpClient::new(), vault, history, browser).unwrap()
 }

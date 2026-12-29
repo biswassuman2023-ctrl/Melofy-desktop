@@ -587,7 +587,10 @@ impl App {
                     _ => ("One moment".into(), format!("Asking {name}."), ""),
                 }
             }
-            (_, Page::Playlists, _) => ("No playlists yet".into(), "They come with a later version.".into(), ""),
+            (_, Page::Playlists, _) if self.library.online().is_some() => {
+                ("No playlists yet".into(), "Sign in with Google to see your own here.".into(), "Sign in")
+            }
+            (_, Page::Playlists, _) => ("No playlists yet".into(), "".into(), ""),
             (_, Page::Playlist(_), _) => ("Room for songs".into(), "Nothing is in this playlist yet.".into(), ""),
             _ => {
                 let nothing = music::nothing(status);

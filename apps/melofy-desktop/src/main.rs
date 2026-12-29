@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use melofy_api::{Command, Library, LibraryCommand, Player, Preferences, Settings, Sort};
+use melofy_api::{Command, Library, LibraryCommand, Player, Preferences, Settings, Sort, Vault};
 use melofy_core::{Session, SettingsService};
 use melofy_engine::{Config, CpalOutput};
 use melofy_library::LocalLibrary;
@@ -65,19 +65,39 @@ fn key(folder: &std::path::Path) -> String {
     format!("Melofy-{hash:016x}")
 }
 
+/// Each data folder has its own entries in the Credential Manager.
+struct WindowsVault(String);
+
+impl Vault for WindowsVault {
+    fn read(&self, name: &str) -> Option<String> {
+        melofy_platform::vault::read(&self.0, name)
+    }
+
+    fn write(&self, name: &str, value: &str) -> bool {
+        melofy_platform::vault::write(&self.0, name, value)
+    }
+
+    fn forget(&self, name: &str) {
+        melofy_platform::vault::forget(&self.0, name);
+    }
+}
+
 fn run() -> melofy_ui::Result<()> {
     let (mut options, rest) = melofy_ui::Options::from_args(std::env::args().skip(1))?;
     let start = start_options(rest)?;
     let folder = start.data.map_or_else(data_folder, Ok)?;
     let key = key(&folder);
     let Some(_alone) = melofy_platform::presence::alone(&key) else { return Ok(()) };
-    options.key = Some(key);
+    options.key = Some(key.clone());
     let library = Arc::new(LocalLibrary::open(&folder)?);
     if let Some(music) = start.folder {
         library.manage(LibraryCommand::AddFolder(music));
     }
     let lists: Arc<dyn Library> = library.clone();
-    let online = Arc::new(OnlineLibrary::new(lists, HttpClient::new())?);
+    let vault: Arc<dyn Vault> = Arc::new(WindowsVault(key.clone()));
+    let browser = Arc::new(melofy_platform::system::open_page);
+    let online = OnlineLibrary::new(lists, HttpClient::new(), vault, folder.join("history.tsv"), browser)?;
+    let online = Arc::new(online);
     let resolve = online.resolve();
     let lists: Arc<dyn Library> = online;
     let output = Box::new(CpalOutput::default());
@@ -88,6 +108,7 @@ fn run() -> melofy_ui::Result<()> {
     let usual = if last.keep_volume { last.volume } else { last.start_volume };
     lists.manage(LibraryCommand::HideExplicit(last.hide_explicit));
     lists.manage(LibraryCommand::OnlineLyrics(last.online_lyrics));
+    lists.manage(LibraryCommand::KeepHistory(last.keep_history));
     session.send(Command::Configure(Box::new(last)));
     session.send(Command::SetVolume(start.volume.unwrap_or(usual)));
     session.remember(library.clone());
