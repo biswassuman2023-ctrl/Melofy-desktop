@@ -1,7 +1,8 @@
 //! The Credential Manager of Windows. It locks each text with the user's own sign-in.
 
 use windows::Win32::Security::Credentials::{
-    CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree, CredReadW, CredWriteW,
+    CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredEnumerateW, CredFree, CredReadW,
+    CredWriteW,
 };
 use windows::core::{HSTRING, PWSTR};
 
@@ -36,6 +37,21 @@ pub fn write(owner: &str, name: &str, value: &str) -> bool {
 pub fn forget(owner: &str, name: &str) {
     // SAFETY: the name lives until the call has ended. A missing entry is no problem.
     let _ = unsafe { CredDeleteW(&target(owner, name), CRED_TYPE_GENERIC, None) };
+}
+
+/// Everything that this owner has stored.
+pub fn forget_all(owner: &str) {
+    let (mut count, mut list): (u32, *mut *mut CREDENTIALW) = (0, std::ptr::null_mut());
+    // SAFETY: Windows fills in a list of `count` credentials, which is read before it is given back.
+    unsafe {
+        if CredEnumerateW(&target(owner, "*"), None, &mut count, &mut list).is_err() {
+            return;
+        }
+        for credential in std::slice::from_raw_parts(list, count as usize) {
+            let _ = CredDeleteW((**credential).TargetName, CRED_TYPE_GENERIC, None);
+        }
+        CredFree(list.cast());
+    }
 }
 
 fn target(owner: &str, name: &str) -> HSTRING {

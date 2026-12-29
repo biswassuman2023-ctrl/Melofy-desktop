@@ -57,7 +57,7 @@ macro_rules! line {
     };
 }
 
-const ENTRIES: [Entry; 43] = [
+const ENTRIES: [Entry; 44] = [
     Entry {
         name: "appearance",
         version: 1,
@@ -167,6 +167,7 @@ const ENTRIES: [Entry; 43] = [
         write: |s| s.recent.join("\n"),
     },
     switch!("keep history", keep_history),
+    switch!("look for updates", look_for_updates),
     switch!("discord", discord),
     line!("discord application", discord_application),
     line!("together name", together_name),
@@ -399,6 +400,7 @@ mod tests {
             lyric_shift: -0.3,
             lyric_shifts: vec![("song:a b".into(), -400), ("17".into(), 1200)],
             keep_history: false,
+            look_for_updates: false,
             discord: true,
             discord_application: "123456789012345678".into(),
             together_name: "Dana".into(),

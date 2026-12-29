@@ -11,13 +11,18 @@ const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 
 /// Writes or removes the line called `name`. `switches` follow the path of this program.
 pub fn set(name: &str, on: bool, switches: &str) -> Result<()> {
-    let name = HSTRING::from(name);
     if !on {
+        let name = HSTRING::from(name);
         // SAFETY: both names end with a zero.
         let gone = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, &name) };
         return if gone == ERROR_FILE_NOT_FOUND { Ok(()) } else { gone.ok() };
     }
-    let program = std::env::current_exe()?;
+    set_program(name, &std::env::current_exe()?, switches)
+}
+
+/// The same for another program than this one.
+pub fn set_program(name: &str, program: &std::path::Path, switches: &str) -> Result<()> {
+    let name = HSTRING::from(name);
     let line: Vec<u16> = format!("\"{}\" {switches}", program.display()).encode_utf16().chain([0]).collect();
     let bytes = size_of_val(line.as_slice()) as u32;
     // SAFETY: the text ends with a zero, and its length is stated in bytes.

@@ -137,8 +137,13 @@ impl App {
     fn tell(self: &Rc<Self>, message: SharedString, undo: Option<Undo>) {
         let ui = self.ui();
         ui.set_notice(message);
-        ui.set_notice_action(if undo.is_some() { "Undo".into() } else { SharedString::new() });
-        let time = Duration::from_secs(if undo.is_some() { 9 } else { 5 });
+        let (action, seconds) = match undo {
+            None => ("", 5),
+            Some(Undo::Update) => ("Update", 20),
+            Some(_) => ("Undo", 9),
+        };
+        ui.set_notice_action(action.into());
+        let time = Duration::from_secs(seconds);
         self.undo.replace(undo);
         let clear = self.on(|app, ()| app.hush());
         self.timers.notice.start(TimerMode::SingleShot, time, move || clear(()));
@@ -160,6 +165,7 @@ impl App {
             }
             Some(Undo::History) => self.library.manage(LibraryCommand::UndoHistory),
             Some(Undo::Playlist) => self.library.manage(LibraryCommand::UndoPlaylist),
+            Some(Undo::Update) => self.install_update(),
             Some(Undo::Queue) => self.send(Command::UndoQueue),
             Some(Undo::Folder(folder)) => self.library.manage(LibraryCommand::AddFolder(folder)),
             None => {}

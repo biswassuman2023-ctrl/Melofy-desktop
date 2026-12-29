@@ -2977,6 +2977,7 @@ dependencies = [
  "melofy-online",
  "melofy-platform",
  "melofy-ui",
+ "melofy-update",
  "winresource",
 ]
 
@@ -3103,6 +3104,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "melofy-setup"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "melofy-platform",
+ "serde_json",
+ "windows",
+ "winresource",
+]
+
+[[package]]
 name = "melofy-ui"
 version = "0.1.0"
 dependencies = [
@@ -3113,6 +3125,18 @@ dependencies = [
  "png",
  "slint",
  "slint-build",
+]
+
+[[package]]
+name = "melofy-update"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "melofy-api",
+ "melofy-net",
+ "melofy-platform",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

@@ -11,7 +11,11 @@ pub mod autostart;
 #[cfg(windows)]
 pub mod frame;
 #[cfg(windows)]
+pub mod installed;
+#[cfg(windows)]
 pub mod presence;
+#[cfg(windows)]
+pub mod signature;
 #[cfg(windows)]
 pub mod system;
 #[cfg(windows)]

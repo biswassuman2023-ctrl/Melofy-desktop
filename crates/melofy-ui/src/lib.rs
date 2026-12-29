@@ -32,6 +32,7 @@ mod selection;
 mod side;
 mod text;
 mod timeline;
+mod updates;
 mod visits;
 mod walk;
 mod window;
@@ -39,7 +40,7 @@ mod worker;
 
 use std::sync::Arc;
 
-use melofy_api::{Extras, Library, Player, Preferences};
+use melofy_api::{Extras, Library, Player, Preferences, Updates};
 use slint::{BackendSelector, ComponentHandle};
 
 pub use options::{Options, Renderer, Scene, TestOptions};
@@ -52,12 +53,19 @@ use generated::*;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+/// Parts that a Melofy can do without.
+#[derive(Default)]
+pub struct More {
+    pub extras: Option<Arc<dyn Extras>>,
+    pub updates: Option<Arc<dyn Updates>>,
+}
+
 /// Opens the window and returns when it is closed. Must be called on the main thread.
 pub fn run(
     player: Arc<dyn Player>,
     library: Arc<dyn Library>,
     preferences: Arc<dyn Preferences>,
-    extras: Option<Arc<dyn Extras>>,
+    more: More,
     options: Options,
 ) -> Result<()> {
     choose_renderer(&options)?;
@@ -67,7 +75,7 @@ pub fn run(
     window.window().set_size(slint::LogicalSize::new(size.0, size.1));
 
     let options_tray = options.tray && options.key.is_some();
-    let app = app::App::create(window, player, library, preferences, extras, options)?;
+    let app = app::App::create(window, player, library, preferences, more, options)?;
     app.first_backdrop();
     app.settings_changed();
     app.start_page();
@@ -76,6 +84,7 @@ pub fn run(
     app.follow_player();
     app.follow_library();
     app.follow_extras();
+    app.follow_updates();
     app.follow_close();
     if !options_tray {
         app.open_window()?;

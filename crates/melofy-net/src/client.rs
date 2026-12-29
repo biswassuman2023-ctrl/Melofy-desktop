@@ -65,6 +65,35 @@ impl HttpClient {
         read(self.send(address, None, Limit::WholeCall(WHOLE_CALL))?, max_bytes)
     }
 
+    /// Fetches a file of any size up to `most` bytes, piece by piece. `arrived` hears after each piece
+    /// how many bytes there are, and ends the download by returning false.
+    pub fn download(
+        &self,
+        address: &Address,
+        most: u64,
+        to: &mut dyn std::io::Write,
+        arrived: &mut dyn FnMut(u64) -> bool,
+    ) -> Result<u64, NetError> {
+        let mut response = self.send(address, None, Limit::EachRead(WHOLE_CALL))?;
+        check_status(&response)?;
+        let mut reader = response.body_mut().with_config().limit(most + 1).reader();
+        let (mut piece, mut count) = (vec![0; 64 * 1024], 0);
+        loop {
+            let size = reader.read(&mut piece).map_err(|e| NetError::from(ureq::Error::from(e)))?;
+            if size == 0 {
+                return Ok(count);
+            }
+            count += size as u64;
+            if count > most {
+                return Err(NetError::TooLarge);
+            }
+            to.write_all(&piece[..size]).map_err(|_| NetError::TooLarge)?;
+            if !arrived(count) {
+                return Err(NetError::TimedOut);
+            }
+        }
+    }
+
     /// Sends a small JSON document and fetches the answer completely. A redirect is an error,
     /// because the document was meant for this server only.
     pub fn post_json(&self, address: &Address, json: &[u8], max_bytes: usize) -> Result<Answer, NetError> {

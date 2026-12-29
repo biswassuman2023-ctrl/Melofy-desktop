@@ -1,0 +1,31 @@
+[package]
+name = "melofy-setup"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Puts Melofy in its place, renews it and removes it, for one user"
+
+# The dialogs need a part of Windows that only the finished program asks for (build.rs).
+[[bin]]
+name = "melofy-setup"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+flate2 = "1.1"
+melofy-platform = { path = "../../crates/melofy-platform" }
+serde_json = "1.0.157"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Controls",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = { version = "0.1", default-features = false }
+
+[lints]
+workspace = true

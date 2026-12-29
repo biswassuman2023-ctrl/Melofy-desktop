@@ -169,6 +169,9 @@ impl App {
         all.push(known("Larger", "Ctrl++", "zoom size bigger", Action::Zoom(1)));
         all.push(known("Smaller", "Ctrl+-", "zoom size", Action::Zoom(-1)));
         all.push(known("Quit Melofy", "", "exit close end", Action::Quit));
+        if self.updates.is_some() {
+            all.push(known("Look for updates", "", "new version upgrade", Action::LookForUpdates));
+        }
         all.push(known("About Melofy", "", "version licence help", Action::Setting("About")));
         all
     }

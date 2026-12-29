@@ -17,6 +17,8 @@ Needs Windows 10 or 11 (64-bit) and a Rust GNU tool chain with gcc and cmake: [s
 .\target\release\melofy.exe
 ```
 
+An installer is made with [three steps](docs/RELEASE.md#steps).
+
 Type in the field at the top to search YouTube Music, or open Home. F1 lists all keys. For your own files, choose the folder with your music. Melofy only reads there. Its own data is in `%LOCALAPPDATA%\Melofy`.
 
 Run the tests, after [making the test files](docs/DEVELOPMENT.md#tests) once:
@@ -30,6 +32,7 @@ Run the tests, after [making the test files](docs/DEVELOPMENT.md#tests) once:
 | Folder | Contents |
 |---|---|
 | `apps/melofy-desktop` | **The product,** `melofy.exe` |
+| `apps/melofy-setup` | Installs, renews and removes Melofy |
 | `apps/melofy-window`, `apps/melofy-play` | Demo window with an invented library, console player |
 | `apps/melofy-relay` | Meeting place for listening together over the internet |
 | `crates/` | The parts: engine, library, interface and others. See [architecture](docs/ARCHITECTURE.md) |
@@ -49,6 +52,7 @@ Run the tests, after [making the test files](docs/DEVELOPMENT.md#tests) once:
 | [CONNECTIONS](docs/CONNECTIONS.md) | Google account, Discord, Last.fm, listening together, Spotify |
 | [DESIGN](docs/DESIGN.md) | Colours, type, components and their rules |
 | [DEVELOPMENT](docs/DEVELOPMENT.md) | Setup, tests, workflow |
+| [RELEASE](docs/RELEASE.md) | Making an installer and publishing updates |
 | [DECISIONS](docs/DECISIONS.md) | What was decided, and why |
 | [KNOWN_ISSUES](docs/KNOWN_ISSUES.md) | Faults, limits and postponed tests |
 | [LICENSING](LICENSING.md) | Independence rules and allowed licences |

@@ -120,6 +120,14 @@ What was decided during the work, and why. The 18 basic decisions about language
 - **The strong colour of a theme is made darker or lighter until signs on it can be read,** also for a colour the user types.
 - **Of Aeri, the README, the privacy page and the introductions of four files were read** for this. No code was copied; the remark about Aeri under "Sources" applies here as well.
 
+## Installer and updates (Phase 7)
+- **An installer of our own,** small and in Rust. It needs no outside tool, and the same program removes Melofy.
+- **For one user, without an administrator.** So an update needs no question from Windows either.
+- **Updates carry a signature (ECDSA P-256), checked by Windows' own functions.** Whoever could change the release page still could not give out a wrong Melofy. The size and SHA-256 of the installer are part of the signed text.
+- **Nothing installs itself unasked.** Melofy looks once a day, says that there is a new version, and waits for the button. A switch turns the looking off.
+- **No service in the background.** The timer sleeps in Melofy itself, and a thread exists only while it looks or loads.
+- **The program tells Windows its own name only when it is installed,** because Windows takes the name and icon from the shortcut in the Start menu.
+
 ## Known faults of others
 - `flacenc` 0.5.1 writes a wrong smallest block size into the FLAC header. The lab corrects it in our test files.
 - Windows' AAC and ALAC encoder states no padding. Songs encoded with it keep 5 to 51 ms of silence at the end, in every player that has only the file to go by.

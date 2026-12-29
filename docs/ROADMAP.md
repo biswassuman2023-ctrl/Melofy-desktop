@@ -61,6 +61,14 @@ Built in one night at the owner's wish. What to set up and where each part stops
 
 **Done when** the owner has signed in to the real services and tried it.
 
+## Phase 7: state
+
+- **Media keys and tray** were tested again with real key presses and Windows' own media controls.
+- **Installer** of our own, for one user and without an administrator. It also removes Melofy.
+- **Updates** with a signature of our own. How to publish them: [RELEASE.md](RELEASE.md).
+
+**Done when** the owner has published the first release and an installed copy has updated itself from it. Messages at a new song are still open.
+
 ## Phase 5: state
 
 Built before Phase 4, at the owner's wish. Details in [LYRICS.md](LYRICS.md).

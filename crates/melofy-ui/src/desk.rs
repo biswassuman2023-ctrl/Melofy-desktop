@@ -197,6 +197,9 @@ impl App {
         if let Some(extras) = &self.extras {
             extras.configure(new);
         }
+        if old.look_for_updates != new.look_for_updates {
+            self.plan_updates(crate::updates::SOON);
+        }
         if (old.theme, &old.own_colour) != (new.theme, &new.own_colour) {
             self.theme_changed();
         }

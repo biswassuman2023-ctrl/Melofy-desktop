@@ -74,6 +74,29 @@ fn wish(number: usize, position: isize) -> Option<Wish> {
 
 // ---- One Melofy for each data folder ---------------------------------------------------------------
 
+/// The name of a Melofy: one for each data folder, so that a test never meets the real one.
+pub fn key(folder: &std::path::Path) -> String {
+    let folder = std::path::absolute(folder).unwrap_or_else(|_| folder.into());
+    let text = folder.to_string_lossy().to_lowercase();
+    // FNV-1a: the same in every version of Melofy.
+    let hash = text
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3));
+    format!("Melofy-{hash:016x}")
+}
+
+/// Asks the Melofy with this key to end, as "Quit" in its menu does. Returns its process.
+pub fn ask_to_quit(key: &str) -> Option<u32> {
+    // SAFETY: the text ends with a zero and lives long enough; the message carries no pointers.
+    unsafe {
+        let window = FindWindowW(CLASS, &HSTRING::from(key)).ok()?;
+        let mut process = 0;
+        GetWindowThreadProcessId(window, Some(&mut process));
+        PostMessageW(Some(window), WISH, WPARAM(QUIT), LPARAM(0)).ok()?;
+        Some(process)
+    }
+}
+
 /// Held as long as this Melofy runs.
 pub struct Alone(#[allow(dead_code, reason = "Windows closes it with the program")] HANDLE);
 
@@ -438,7 +461,12 @@ mod tests {
         assert!(alone(&key).is_none(), "the first one is still there");
         run_messages();
         assert_eq!(*heard.borrow(), [Wish::Show]);
+        heard.borrow_mut().clear();
+        assert_eq!(ask_to_quit(&key), Some(std::process::id()));
+        run_messages();
+        assert_eq!(*heard.borrow(), [Wish::Quit]);
         drop(presence);
+        assert_eq!(ask_to_quit(&key), None);
     }
 
     #[test]

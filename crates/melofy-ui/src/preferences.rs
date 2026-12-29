@@ -178,7 +178,7 @@ impl App {
     fn setting_act(self: &Rc<Self>, id: &str) {
         let app = self;
         match id {
-            id if app.account_act(id) || app.extras_act(id) => {}
+            id if app.account_act(id) || app.extras_act(id) || app.update_act(id) => {}
             "add folder" => app.choose_folder(),
             "look" => app.act(Action::Rescan),
             "device" => app.change(|s| s.device = None),
@@ -600,6 +600,7 @@ impl App {
             (SettingLine { kind: 10, title: what.into(), value_text: keys.into(), ..blank() }, "shortcut shortcuts")
         }));
         lines.push((heading("About"), ""));
+        self.update_lines(s, &mut lines);
         lines.push((SettingLine { kind: 6, title: "Melofy".into(), ..blank() }, "version licence slint help"));
         lines
     }
@@ -673,6 +674,7 @@ fn switch<'a>(s: &'a mut Settings, id: &str) -> Option<&'a mut bool> {
         "equaliser" => &mut s.equaliser,
         "history" => &mut s.keep_history,
         "discord" => &mut s.discord,
+        "look for updates" => &mut s.look_for_updates,
         "tray" => &mut s.tray,
         "autostart" => &mut s.autostart,
         _ => return None,

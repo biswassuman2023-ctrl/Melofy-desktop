@@ -17,6 +17,7 @@ melofy-library = { path = "../../crates/melofy-library" }
 melofy-net = { path = "../../crates/melofy-net" }
 melofy-online = { path = "../../crates/melofy-online" }
 melofy-platform = { path = "../../crates/melofy-platform" }
+melofy-update = { path = "../../crates/melofy-update" }
 melofy-ui = { path = "../../crates/melofy-ui" }
 
 [target.'cfg(windows)'.build-dependencies]

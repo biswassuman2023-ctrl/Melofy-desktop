@@ -406,6 +406,27 @@ impl Account for Shop {
     fn sign_out(&self) {}
 }
 
+/// A new version that has just been found.
+struct Newer;
+
+impl Updates for Newer {
+    fn state(&self) -> UpdateState {
+        UpdateState {
+            stage: UpdateStage::Found,
+            version: "1.1.0".into(),
+            notes: "Smart shuffle, and faster searching.".into(),
+            problem: None,
+            installed: true,
+        }
+    }
+    fn look(&self) {}
+    fn install(&self) {}
+    fn page(&self) -> String {
+        String::new()
+    }
+    fn on_change(&self, _: Box<dyn Fn() + Send + Sync>) {}
+}
+
 struct Room;
 
 impl Extras for Room {
@@ -470,5 +491,7 @@ fn main() -> melofy_ui::Result<()> {
     }
     // The room of a host, in which nobody is.
     let extras: Option<Arc<dyn Extras>> = library.online().map(|_| Arc::new(Room) as Arc<dyn Extras>);
-    melofy_ui::run(player, library, Arc::new(melofy_core::SettingsService::temporary()), extras, options)
+    let updates: Option<Arc<dyn Updates>> = Some(Arc::new(Newer));
+    let more = melofy_ui::More { extras, updates };
+    melofy_ui::run(player, library, Arc::new(melofy_core::SettingsService::temporary()), more, options)
 }

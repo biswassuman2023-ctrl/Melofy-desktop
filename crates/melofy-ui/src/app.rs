@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use melofy_api::{
     AlbumId, BANDS, Command, Extras, Library, LibraryStatus, OutputDevice, Player, PlayerSnapshot, Preferences,
-    QueueSnapshot, Settings, SongId,
+    QueueSnapshot, Settings, SongId, Updates,
 };
 use slint::{ComponentHandle, Timer, VecModel};
 
@@ -33,6 +33,9 @@ pub struct App {
     pub preferences: Arc<dyn Preferences>,
     /// Discord, Last.fm and listening together, where this Melofy has them.
     pub extras: Option<Arc<dyn Extras>>,
+    pub updates: Option<Arc<dyn Updates>>,
+    /// The version of the last message about an update.
+    pub update_told: RefCell<String>,
     /// The last message of a room that was shown.
     pub news_seen: Cell<u64>,
     /// The settings as they are now.
@@ -88,6 +91,8 @@ pub enum Undo {
     Recent(Vec<String>),
     History,
     Playlist,
+    /// Not a way back, but a way forward: installs the new version.
+    Update,
     Queue,
     Folder(PathBuf),
 }
@@ -110,6 +115,7 @@ pub struct Timers {
     pub cover_size: Timer,
     pub online: Timer,
     pub mini: Timer,
+    pub updates: Timer,
 }
 
 thread_local! {
@@ -133,7 +139,7 @@ impl App {
         player: Arc<dyn Player>,
         library: Arc<dyn Library>,
         preferences: Arc<dyn Preferences>,
-        extras: Option<Arc<dyn Extras>>,
+        more: crate::More,
         options: Options,
     ) -> std::io::Result<Rc<Self>> {
         let jobs = Workers::start(&library, |done| post(move |app| app.delivered(done)))?;
@@ -148,7 +154,9 @@ impl App {
             library,
             settings: RefCell::new(preferences.get()),
             preferences,
-            extras,
+            extras: more.extras,
+            updates: more.updates,
+            update_told: RefCell::default(),
             news_seen: Cell::default(),
             setting_model: Rc::default(),
             shown_status: RefCell::default(),

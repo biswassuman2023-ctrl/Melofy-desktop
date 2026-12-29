@@ -27,7 +27,8 @@
 | A changed cover shows in the cover grid only after a restart or after much scrolling | 3 |
 | Loudness of a file on this computer is measured at ten places when it is loaded, not over the whole song | stays |
 | At most 30 seconds of silence at the end are skipped; a longer pause counts as part of the song | stays |
-| The media controls of Windows name the program by its file until there is an installer | 10 |
+| The media controls of Windows name a copy that was not installed by its file | 10 |
+| The installer has no certificate that Windows knows, so Windows may warn when it was loaded with a browser | 7 |
 | M4A files without padding data keep 5 to 51 ms of silence at the end; the file does not say more | 4 |
 | Playlists can be brought from Spotify and deleted, but not made or changed in Melofy | open |
 | Guests cannot hear songs from the host's own files; each Melofy plays the song itself | stays |

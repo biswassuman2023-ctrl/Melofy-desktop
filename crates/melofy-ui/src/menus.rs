@@ -48,6 +48,7 @@ pub enum Action {
     /// The size of everything: larger, smaller, or 0 for the usual one.
     Zoom(i32),
     Quit,
+    LookForUpdates,
     DeleteList(PlaylistId),
     /// Play, play next, add or clear: numbers of `selection_act`.
     Chosen(i32),
@@ -272,6 +273,10 @@ impl App {
             Action::Quit => {
                 // Fails only if the loop has ended already.
                 let _ = slint::quit_event_loop();
+            }
+            Action::LookForUpdates => {
+                self.open_setting("About");
+                self.update_act("update look");
             }
             Action::DeleteList(list) => {
                 let name = self.library.playlist(list).map(|list| list.title).unwrap_or_default();

@@ -7,11 +7,13 @@ mod account;
 mod extras;
 mod online;
 mod settings;
+mod updates;
 
 pub use account::*;
 pub use extras::*;
 pub use online::*;
 pub use settings::*;
+pub use updates::*;
 
 use std::path::PathBuf;
 use std::sync::Arc;

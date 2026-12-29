@@ -157,6 +157,8 @@ pub struct Settings {
 
     /// Writes down on this computer what is heard.
     pub keep_history: bool,
+    /// Asks once a day whether there is a new Melofy.
+    pub look_for_updates: bool,
     /// Lasting names of the songs that were played last, one for each album. The newest is first.
     pub recent: Vec<String>,
 
@@ -217,6 +219,7 @@ impl Default for Settings {
             lyric_shift: 0.0,
             lyric_shifts: Vec::new(),
             keep_history: true,
+            look_for_updates: true,
             recent: Vec::new(),
             discord: false,
             discord_application: String::new(),
